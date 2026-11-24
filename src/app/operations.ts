@@ -56,6 +56,7 @@ import type { PaneId } from './tabs';
 import { dateLocale, t } from './i18n';
 import { confirmAction, setUi, toast } from './ui';
 import { getSession, getState, run, runAll } from './workspace';
+import { noteFavorite } from './favoriteOrder';
 
 export function expandPage(id: PageId | null): void {
   if (!id) return;
@@ -603,7 +604,9 @@ export function setArchived(id: PageId, archived: boolean): void {
 
 export function toggleFavorite(id: PageId): void {
   const page = getState().pages[id];
-  if (page) run({ type: 'page.setFavorite', id, favorite: !page.favorite });
+  if (!page) return;
+  run({ type: 'page.setFavorite', id, favorite: !page.favorite });
+  void noteFavorite(id, !page.favorite);
 }
 
 async function fileIndex(): Promise<Record<FileId, FileMeta>> {

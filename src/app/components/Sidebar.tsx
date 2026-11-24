@@ -70,6 +70,10 @@ import { pageMenuEntries } from './pageMenu';
 import { Emoji } from './Emoji';
 import { Logo } from './primitives';
 import { PAGE_DRAG_TYPE } from '../editor/PageLink';
+import { placeFavorite, sortFavorites, useFavoriteOrder } from '../favoriteOrder';
+
+// a favourite being dragged within favourites, to give it a new place
+const FAVORITE_DRAG_TYPE = 'application/x-morrow-favorite';
 
 type DropZone = 'before' | 'inside' | 'after';
 
@@ -156,10 +160,18 @@ export function Sidebar() {
   const prefs = usePreferences();
   const activeId = route.name === 'page' ? route.id : null;
   const live = useMemo(() => livePages(state.pages), [state.pages]);
+  const favoriteOrder = useFavoriteOrder();
   const favorites = useMemo(
-    () => live.filter((page) => page.favorite).sort((a, b) => displayTitle(a).localeCompare(displayTitle(b))),
-    [live],
+    () =>
+      sortFavorites(
+        live.filter((page) => page.favorite),
+        favoriteOrder,
+        (a, b) => displayTitle(a).localeCompare(displayTitle(b)),
+      ),
+    [live, favoriteOrder],
   );
+  // where a favourite being dragged would go, above or below another
+  const [favoriteDrop, setFavoriteDrop] = useState<{ id: PageId; zone: 'before' | 'after' } | null>(null);
   const customSections = useSidebarSections();
   // a page put in a section of your own moves there from Pages, with its subpages. a hidden section gives
   // its pages back to Pages, so they never go out of sight
@@ -324,8 +336,40 @@ export function Sidebar() {
               <li key={page.id}>
                 <button
                   type="button"
-                  className={`tree-row flat${activeId === page.id ? ' is-active' : ''}`}
+                  data-page-id={page.id}
+                  className={`tree-row flat${activeId === page.id ? ' is-active' : ''}${favoriteDrop?.id === page.id ? ` drop-${favoriteDrop.zone}` : ''}`}
                   onClick={go(() => openPage(page.id))}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(PAGE_DRAG_TYPE, page.id);
+                    event.dataTransfer.setData(FAVORITE_DRAG_TYPE, page.id);
+                    event.dataTransfer.setData('text/plain', displayTitle(page));
+                    event.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(event) => {
+                    if (!event.dataTransfer.types.includes(FAVORITE_DRAG_TYPE)) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                    const box = event.currentTarget.getBoundingClientRect();
+                    const zone = event.clientY < box.top + box.height / 2 ? 'before' : 'after';
+                    if (favoriteDrop?.id !== page.id || favoriteDrop.zone !== zone)
+                      setFavoriteDrop({ id: page.id, zone });
+                  }}
+                  onDragLeave={() => setFavoriteDrop((current) => (current?.id === page.id ? null : current))}
+                  onDragEnd={() => setFavoriteDrop(null)}
+                  onDrop={(event) => {
+                    const id = event.dataTransfer.getData(FAVORITE_DRAG_TYPE);
+                    const zone = favoriteDrop?.zone ?? 'after';
+                    setFavoriteDrop(null);
+                    if (!id) return;
+                    event.preventDefault();
+                    void placeFavorite(
+                      favorites.map((item) => item.id),
+                      id,
+                      page.id,
+                      zone,
+                    );
+                  }}
                   // a favourite has the same menu as the page in the tree
                   onContextMenu={(event) => {
                     event.preventDefault();
