@@ -792,14 +792,33 @@ function Outline({ doc }: { doc: DocNode }) {
   // read from the page as it is drawn, so the list follows columns left to right and only shows what an
   // open toggle shows
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
+    let frame = 0;
+    const read = () => {
+      frame = 0;
       const next = elements().map((element) => ({
         level: headingLevel(element),
         text: element.textContent!.trim(),
       }));
       setHeadings((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    schedule();
+    // a toggle opens itself only once the page is drawn, after switching pages or at start, so the list is
+    // read again whenever what the page shows changes
+    const prose = ref.current?.closest('.view')?.querySelector('.editor-surface .prose');
+    const observer = prose ? new MutationObserver(schedule) : null;
+    observer?.observe(prose!, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['open', 'class', 'hidden', 'data-open'],
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      observer?.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [doc]);
   // measured on the view it sits in, so a narrow side of a split hides it
   useEffect(() => {
