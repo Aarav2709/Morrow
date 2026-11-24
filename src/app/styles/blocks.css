@@ -313,6 +313,12 @@
 .media-pdf.is-loading {
   min-height: 120px;
 }
+/* a post on x has its own card and frame, without the box around other players */
+.media-block.media-post {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
 .media-block .file-block.is-compact {
   border: 0;
   border-radius: 0;
