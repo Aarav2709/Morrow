@@ -373,7 +373,8 @@ export function Sidebar() {
             onDragOver={(event) => {
               if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
               event.preventDefault();
-              event.dataTransfer.dropEffect = 'link';
+              // the page tree lets its rows only be moved, a drop asking to link them is refused
+              event.dataTransfer.dropEffect = 'move';
               setDropSection(section.id);
             }}
             onDragLeave={(event) => {
