@@ -399,7 +399,7 @@ export function opensAtPlace(editor: Editor): boolean {
 // scrolls a block to the middle of the page and keeps it there for a moment, as pictures and embeds above it
 // load and push it down. scrolling, a click or a key lets go at once
 function holdInView(dom: HTMLElement): void {
-  const scroller = dom.closest<HTMLElement>('.page-scroll') ?? document.scrollingElement;
+  let scroller: Element | null = null;
   let frames = 0;
   let stopped = false;
   const stop = () => {
@@ -407,11 +407,21 @@ function holdInView(dom: HTMLElement): void {
     for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart'])
       scroller?.removeEventListener(type, stop);
   };
-  for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart'])
-    scroller?.addEventListener(type, stop, { passive: true, once: true });
   let last = Number.NaN;
   const step = () => {
-    if (stopped || !dom.isConnected) return stop();
+    if (stopped) return;
+    // a page opened from a link is made before it is put on screen, so its block waits to be there
+    if (!scroller) {
+      if (!dom.isConnected) {
+        if (++frames < 60) requestAnimationFrame(step);
+        return;
+      }
+      frames = 0;
+      scroller = dom.closest<HTMLElement>('.page-scroll') ?? document.scrollingElement;
+      for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart'])
+        scroller?.addEventListener(type, stop, { passive: true, once: true });
+    }
+    if (!dom.isConnected) return stop();
     const top = dom.getBoundingClientRect().top;
     if (Math.abs(top - last) > 1) dom.scrollIntoView({ block: 'center' });
     last = dom.getBoundingClientRect().top;
