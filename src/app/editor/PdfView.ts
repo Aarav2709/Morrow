@@ -4,13 +4,20 @@
 import { AnnotationEditorType, getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { EventBus, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
-import 'pdfjs-dist/web/pdf_viewer.css';
+import viewerCss from 'pdfjs-dist/web/pdf_viewer.css?inline';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { t } from '../i18n';
 import { getSession } from '../workspace';
 import { toast } from '../ui';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
+
+// pdf.js's styles have rules for its own .sidebar and .dialog, which morrow's sidebar and Settings share a
+// name with, so they took its borders and colours once a pdf showed. those two are renamed, the rest is its own
+const viewerStyle = document.createElement('style');
+viewerStyle.dataset.pdfViewer = '';
+viewerStyle.textContent = viewerCss.replace(/\.(sidebar|dialog)(?![\w-])/g, '.pdfjs-$1');
+document.head.prepend(viewerStyle);
 
 // highlights are saved a moment after the last change, not after every stroke
 const SAVE_DELAY_MS = 1500;
