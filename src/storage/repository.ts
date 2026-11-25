@@ -53,6 +53,8 @@ export interface WorkspaceRepository {
   fileUrl?(id: FileId): string | null;
   // called with changes made outside morrow, returns the pages it accepted
   onExternalChange?(listener: (patch: ExternalPatch) => PageId[]): () => void;
+  // called when files that are not pages arrive or go, such as a picture deleted in the vault folder
+  onFilesChange?(listener: () => void): () => void;
   // a name for the storage location, shown in settings
   readonly location?: string;
   // gives storage the live workspace, to read outside edits against unsaved changes

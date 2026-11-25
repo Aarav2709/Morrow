@@ -1438,6 +1438,10 @@ export const es: TranslationSchema = {
     unused: 'Sin usar',
     empty: 'Todavía no hay archivos aquí.',
     notUsed: 'No se usa en ninguna página',
+    delete: 'Eliminar archivo',
+    deleteTitle: '¿Eliminar {name}?',
+    deleteBody: 'Ninguna página lo usa. Va a la papelera del sistema.',
+    deleteFailed: 'No se pudo eliminar el archivo.',
   },
   tags: {
     title: 'Etiquetas',

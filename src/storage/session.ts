@@ -287,6 +287,11 @@ export class WorkspaceSession {
     return this.repository.deleteFiles(ids);
   }
 
+  // files that are not pages arriving or going, outside morrow or from it
+  onFilesChange(listener: () => void): () => void {
+    return this.repository.onFilesChange?.(listener) ?? (() => {});
+  }
+
   listSnapshots(pageId: PageId): Promise<Snapshot[]> {
     return this.repository.listSnapshots(pageId);
   }

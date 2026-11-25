@@ -112,6 +112,7 @@ export class VaultRepository implements WorkspaceRepository {
   private registryDirty = false;
   private readonly history = new Map<PageId, Snapshot[]>();
   private readonly listeners = new Set<(patch: ExternalPatch) => PageId[]>();
+  private readonly fileListeners = new Set<() => void>();
   private stopWatching: (() => void) | null = null;
   private currentState: () => WorkspaceState | null = () => null;
   private lastState: WorkspaceState | null = null;
@@ -821,6 +822,7 @@ export class VaultRepository implements WorkspaceRepository {
     const paths = ids.map((id) => this.currentFileId(id));
     const results = await this.bridge.apply(paths.map((path) => ({ op: 'remove', path })));
     for (const path of paths) this.others.delete(path);
+    this.fileListeners.forEach((listener) => listener());
     const failed = results.find((result) => !result.ok);
     if (failed && !failed.ok) throw new Error(failed.message);
   }
@@ -835,6 +837,11 @@ export class VaultRepository implements WorkspaceRepository {
     return () => this.listeners.delete(listener);
   }
 
+  onFilesChange(listener: () => void): () => void {
+    this.fileListeners.add(listener);
+    return () => this.fileListeners.delete(listener);
+  }
+
   // ---- edits made by other apps, sync tools or git
 
   private onChanges(changes: VaultChange[]): void {
@@ -842,6 +849,9 @@ export class VaultRepository implements WorkspaceRepository {
       this.held.push(...changes);
       return;
     }
+    // files that are not pages, which Files lists, are read again there
+    if (changes.some((change) => change.other && !isHiddenPath(change.path)))
+      queueMicrotask(() => this.fileListeners.forEach((listener) => listener()));
     const state = this.currentState() ?? this.lastState;
     if (!state || this.listeners.size === 0) return;
     const result = this.readChanges(changes, state);

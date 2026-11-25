@@ -1428,6 +1428,10 @@ export const en = {
     unused: 'Not used',
     empty: 'No files here yet.',
     notUsed: 'Not used in any page',
+    delete: 'Delete file',
+    deleteTitle: 'Delete {name}?',
+    deleteBody: "No page uses it. It goes to the system's trash.",
+    deleteFailed: 'The file could not be deleted.',
   },
   tags: {
     title: 'Tags',

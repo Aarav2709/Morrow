@@ -1439,6 +1439,10 @@ export const pt: TranslationSchema = {
     unused: 'Sem uso',
     empty: 'Ainda não há arquivos aqui.',
     notUsed: 'Não usado em nenhuma página',
+    delete: 'Excluir arquivo',
+    deleteTitle: 'Excluir {name}?',
+    deleteBody: 'Nenhuma página o usa. Ele vai para a lixeira do sistema.',
+    deleteFailed: 'Não foi possível excluir o arquivo.',
   },
   tags: {
     title: 'Tags',
