@@ -791,6 +791,15 @@ export function calloutNodeView(): NodeViewRenderer {
         ? (current.attrs.tone as CalloutTone)
         : 'note';
       dom.dataset.tone = tone;
+      // a background picked for the callout from Turn into, or none for its tone's own
+      const background =
+        typeof current.attrs.backgroundColor === 'string' ? current.attrs.backgroundColor : '';
+      if (dom.dataset.background !== background) {
+        for (const name of [...dom.classList]) if (name.startsWith('block-bg')) dom.classList.remove(name);
+        if (background) dom.classList.add('block-bg', `block-bg-${background}`);
+        if (background) dom.dataset.background = background;
+        else delete dom.dataset.background;
+      }
       const own = calloutIcon(current.attrs.icon);
       icon.hidden = own === 'none';
       dom.classList.toggle('no-icon', icon.hidden);

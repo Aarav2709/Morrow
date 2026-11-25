@@ -17,7 +17,7 @@ import {
   imageWidth,
   toggleLevel,
 } from './serialize';
-import { COLUMN_WIDTHS_PATTERN } from './serialize';
+import { blockBackground, COLUMN_WIDTHS_PATTERN } from './serialize';
 
 export interface ParseOptions {
   // resolves a [[wiki link]] target, a title or a path inside the vault, to a page id
@@ -992,6 +992,8 @@ function toCallout(quote: DocNode): DocNode {
     .trim();
   const kind = match[1]!.toLowerCase();
   const attrs: Record<string, unknown> = { tone: calloutTone(kind), kind };
+  // a background from the comment above the quote stays with the callout it becomes
+  if (blockBackground(quote)) attrs.backgroundColor = quote.attrs!.backgroundColor;
   if (title) attrs.title = title;
   if (match[3]) attrs.fold = match[3];
   // morrow keeps a callout's icon as icon:🔥 in the metadata, anything else there is kept as it was

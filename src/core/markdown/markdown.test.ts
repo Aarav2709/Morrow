@@ -185,6 +185,21 @@ describe('markdown import', () => {
     expect(docToMarkdown({ type: 'doc', content: [wide] }).trimEnd()).toBe('> [!note|wide]- Folded\n> Body');
   });
 
+  it('keeps a callout background through a save and load', () => {
+    const doc: DocNode = {
+      type: 'doc',
+      content: [
+        { type: 'callout', attrs: { tone: 'note', backgroundColor: 'red' }, content: [p(text('Careful'))] },
+      ],
+    };
+    const markdown = docToMarkdown(doc);
+    expect(markdown).toContain('<!-- background: red -->');
+    expect(markdownToDoc(markdown).content![0]!).toMatchObject({
+      type: 'callout',
+      attrs: { backgroundColor: 'red' },
+    });
+  });
+
   it('keeps a table header column through a save and load', () => {
     const cell = (type: string, value: string): DocNode => ({ type, content: [p(text(value))] });
     const doc: DocNode = {

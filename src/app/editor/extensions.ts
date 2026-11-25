@@ -178,6 +178,7 @@ const BlockBackground = Extension.create({
           'listItem',
           'taskItem',
           'details',
+          'callout',
         ],
         attributes: {
           backgroundColor: {

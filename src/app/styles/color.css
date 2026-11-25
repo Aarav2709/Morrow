@@ -338,6 +338,17 @@
 .prose ol.block-bg {
   padding-left: calc(1.45em + 6px);
 }
+/* a callout given a background takes it in place of its tone's, with a border to match */
+.prose .callout.block-bg {
+  --callout-bg: var(--block-bg);
+  --callout-border: color-mix(in srgb, var(--block-bg) 70%, var(--border));
+  padding: 14px 16px 14px 14px;
+  margin-left: 0;
+  margin-right: 0;
+  border-radius: var(--radius-lg);
+  background: var(--callout-bg);
+  box-shadow: none;
+}
 /* an item of a list on its own is coloured where its text is, its bullet and its words stay put */
 .prose li.block-bg {
   padding-left: 0;
