@@ -102,6 +102,21 @@ export function unwrapHolders(slice: Slice): Slice {
   return content === slice.content ? slice : new Slice(content, openStart, openEnd);
 }
 
+// words copied from inside one line, both ends in it, are only those words. a few words of a list item come
+// with the list around them, which pasted on an empty line of another list put a list inside its item
+export function wordsOnly(slice: Slice): Slice {
+  let { content, openStart, openEnd } = slice;
+  while (openStart > 0 && openEnd > 0 && content.childCount === 1 && !content.firstChild!.isTextblock) {
+    content = content.firstChild!.content;
+    openStart -= 1;
+    openEnd -= 1;
+  }
+  const line = content.childCount === 1 ? content.firstChild! : null;
+  if (!line?.isTextblock || openStart !== 1 || openEnd !== 1) return slice;
+  // a code block keeps its words as they are, pasting them into another one
+  return new Slice(line.content, 0, 0);
+}
+
 export const CopyFromInside = Extension.create({
   name: 'copyFromInside',
   addProseMirrorPlugins() {
@@ -109,9 +124,9 @@ export const CopyFromInside = Extension.create({
       new Plugin({
         key: new PluginKey('copyFromInside'),
         props: {
-          transformCopied: (slice) => unwrapHolders(slice),
+          transformCopied: (slice) => wordsOnly(unwrapHolders(slice)),
           // a copy made before this, or in another morrow window, is unwrapped as it comes in
-          transformPasted: (slice) => unwrapHolders(slice),
+          transformPasted: (slice) => wordsOnly(unwrapHolders(slice)),
         },
       }),
     ];

@@ -491,6 +491,47 @@ describe('copying from inside a toggle', () => {
   });
 });
 
+describe('copying words from inside a list item', () => {
+  it('pastes only the words, not a list inside the item', async () => {
+    const { wordsOnly } = await import('./MarkdownPaste');
+    const target = make({
+      type: 'doc',
+      content: [
+        {
+          type: 'bulletList',
+          content: [{ type: 'listItem', content: [p('Buy fresh bread today')] }],
+        },
+      ],
+    });
+    let from = 0;
+    target.state.doc.descendants((node, pos) => {
+      if (node.isText) from = pos + 'Buy '.length;
+    });
+    const slice = wordsOnly(target.state.doc.slice(from, from + 'fresh bread'.length));
+    expect(slice.openStart).toBe(0);
+    expect(slice.content.firstChild!.isText).toBe(true);
+    expect(slice.content.firstChild!.text).toBe('fresh bread');
+  });
+
+  it('keeps the list when more than one item is copied', async () => {
+    const { wordsOnly } = await import('./MarkdownPaste');
+    const target = make({
+      type: 'doc',
+      content: [
+        {
+          type: 'bulletList',
+          content: [
+            { type: 'listItem', content: [p('One')] },
+            { type: 'listItem', content: [p('Two')] },
+          ],
+        },
+      ],
+    });
+    const slice = target.state.doc.slice(4, 13);
+    expect(wordsOnly(slice)).toBe(slice);
+  });
+});
+
 describe('turning a line into a toggle', () => {
   it('folds the blocks under it into the toggle, stopping at the next heading of any level', () => {
     const heading = (level: number, text: string) => ({
