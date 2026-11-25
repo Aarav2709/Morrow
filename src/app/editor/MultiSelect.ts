@@ -44,7 +44,13 @@ export function piecesForClipboard(view: EditorView, pieces: Piece[]): { html: s
   const text: string[] = [];
   for (const piece of pieces) {
     const slice = view.state.doc.slice(piece.from, piece.to);
-    const serialized = view.serializeForClipboard(new Slice(Fragment.from(slice.content), 0, 0));
+    // words from inside a line are put in a line of their own, joined straight onto the next piece they
+    // would run into its words, Text 1.Text 2
+    const inline = slice.content.firstChild?.isInline ?? false;
+    const content = inline
+      ? Fragment.from(view.state.schema.nodes.paragraph!.create(null, slice.content))
+      : slice.content;
+    const serialized = view.serializeForClipboard(new Slice(content, 0, 0));
     html.push(serialized.dom.innerHTML);
     text.push(view.state.doc.textBetween(piece.from, piece.to, '\n', '\n'));
   }
