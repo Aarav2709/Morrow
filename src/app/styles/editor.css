@@ -163,7 +163,6 @@
   padding-inline-start: 1em;
   border-inline-start: 3px solid var(--border-strong);
   color: var(--text-muted);
-  font-style: italic;
 }
 
 .prose blockquote p + p {
