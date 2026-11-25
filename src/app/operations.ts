@@ -764,6 +764,14 @@ export async function exportPagePdf(id: PageId): Promise<void> {
   // nothing selected or focused shows up on paper
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   window.getSelection()?.removeAllRanges();
+  // nor the spellchecker's red underlines, which go once spelling is off and come back after
+  const checked = Array.from(
+    document.querySelectorAll<HTMLElement>('[spellcheck], [contenteditable="true"], input, textarea'),
+  ).map((element) => [element, element.getAttribute('spellcheck')] as const);
+  const spelling = root.spellcheck;
+  root.spellcheck = false;
+  for (const [element] of checked) element.spellcheck = false;
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   try {
     const result = await desktop.exportPdf(displayTitle(page));
     if (result.ok) toast(t('toasts.pdfSaved', { filename: result.path.split(/[\\/]/).pop() ?? 'PDF' }));
@@ -771,6 +779,11 @@ export async function exportPagePdf(id: PageId): Promise<void> {
   } finally {
     root.classList.remove('is-printing');
     delete root.dataset.printPane;
+    root.spellcheck = spelling;
+    for (const [element, was] of checked) {
+      if (was === null) element.removeAttribute('spellcheck');
+      else element.setAttribute('spellcheck', was);
+    }
     if (theme) root.dataset.theme = theme;
     root.style.colorScheme = scheme;
   }

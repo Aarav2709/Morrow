@@ -1142,3 +1142,12 @@ html.is-dragging-blocks * {
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
 }
+/* paper never shows them */
+.is-printing .ProseMirror .spell-error {
+  text-decoration: none;
+}
+@media print {
+  .ProseMirror .spell-error {
+    text-decoration: none;
+  }
+}
