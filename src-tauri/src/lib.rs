@@ -111,6 +111,52 @@ fn allow_frame(url: String) -> bool {
     true
 }
 
+// whether a website lets itself be shown inside another page. many say no with x-frame-options or the
+// frame-ancestors of their content security policy, and a frame of one shows only an error, so the page shows
+// a card that opens it in the browser instead. a site that can't be reached is tried in the frame anyway
+#[tauri::command]
+async fn frame_allowed(url: String) -> bool {
+    if site_of(&url).is_none() {
+        return false;
+    }
+    let Ok(client) = reqwest::Client::builder()
+        .user_agent(concat!(
+            "Mozilla/5.0 (compatible; Morrow/",
+            env!("CARGO_PKG_VERSION"),
+            ")"
+        ))
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+    else {
+        return true;
+    };
+    let Ok(response) = client.get(&url).header("accept", "text/html").send().await else {
+        return true;
+    };
+    let headers = response.headers();
+    let refused_by_options = headers
+        .get_all("x-frame-options")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|value| {
+            let value = value.trim().to_ascii_lowercase();
+            value == "deny" || value == "sameorigin"
+        });
+    let refused_by_policy = headers
+        .get_all("content-security-policy")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|directive| {
+            let directive = directive.trim().to_ascii_lowercase();
+            directive
+                .strip_prefix("frame-ancestors")
+                .map(|sources| sources.trim().to_string())
+        })
+        .any(|sources| !sources.split_whitespace().any(|source| source == "*"));
+    !(refused_by_options || refused_by_policy)
+}
+
 // the quick capture box, made the first time and kept hidden between notes. it shows the same app as the
 // main window, which sees it is the box and draws only that
 #[cfg(desktop)]
@@ -1737,6 +1783,7 @@ pub fn run() {
             fetch_image,
             fetch_page_head,
             allow_frame,
+            frame_allowed,
             capture_submit,
             capture_open,
             capture_hide,

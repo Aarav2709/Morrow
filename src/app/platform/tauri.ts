@@ -197,6 +197,7 @@ export function tauriBridge(): DesktopBridge | null {
       : {}),
     fetchPageHead: (url) => invoke<string>('fetch_page_head', { url }),
     allowFrame: (url) => invoke<boolean>('allow_frame', { url }),
+    frameAllowed: (url) => invoke<boolean>('frame_allowed', { url }),
     ...(['win32', 'darwin', 'linux'].includes(info.platform)
       ? {
           backgroundSettings: () => invoke<BackgroundSettings>('background_settings'),

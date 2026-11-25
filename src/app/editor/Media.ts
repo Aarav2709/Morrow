@@ -12,6 +12,7 @@ import { selectedBlocks } from './BlockSelect';
 import { getSession } from '../workspace';
 import { t } from '../i18n';
 import type { PdfViewHandle } from './PdfView';
+import { getPreferences } from '../platform/preferences';
 
 export const Image = Node.create({
   name: 'image',
@@ -368,7 +369,7 @@ export function postId(src: string): string | null {
   return POST.exec(src)?.[1] ?? null;
 }
 
-// a post shows as a link to it, and is only loaded from x once asked, so opening a page never contacts anyone.
+// a post shows as a link to it, and loads from x by itself unless web content waits to be asked for in Settings.
 // x's own embed tells the page how tall the post is, so the frame fits it
 function postEmbed(dom: HTMLElement, src: string, id: string): HTMLElement {
   dom.className = 'image-block media-block media-post';
@@ -387,13 +388,7 @@ function postEmbed(dom: HTMLElement, src: string, id: string): HTMLElement {
   load.className = 'button small';
   load.textContent = t('editor.showPost');
   card.append(label, link, load);
-  card.addEventListener('click', (event) => {
-    event.preventDefault();
-    // ctrl or cmd click opens it on x instead
-    if (event.ctrlKey || event.metaKey) {
-      openExternal(src);
-      return;
-    }
+  const show = () => {
     const dark = document.documentElement.dataset.theme === 'dark';
     const frame = document.createElement('iframe');
     frame.className = 'post-frame';
@@ -417,8 +412,19 @@ function postEmbed(dom: HTMLElement, src: string, id: string): HTMLElement {
     };
     window.addEventListener('message', resize);
     dom.replaceChildren(frame);
+  };
+  card.addEventListener('click', (event) => {
+    event.preventDefault();
+    // ctrl or cmd click opens it on x instead
+    if (event.ctrlKey || event.metaKey) {
+      openExternal(src);
+      return;
+    }
+    show();
   });
   dom.append(card);
+  // shown straight away unless web content waits to be asked for in Settings
+  if (getPreferences().webContent) show();
   return dom;
 }
 

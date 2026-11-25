@@ -389,6 +389,8 @@ export interface DesktopBridge {
   onCaptureText?(listener: (text: string) => void): () => void;
   // lets a website load in a frame of the page, rather than opening in the browser
   allowFrame?(url: string): Promise<boolean>;
+  // whether a website lets itself be shown in another page's frame, many refuse
+  frameAllowed?(url: string): Promise<boolean>;
   // a file made in the app, saved where the person picks. the webview has no downloads of its own
   saveFile?(
     name: string,

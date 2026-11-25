@@ -160,6 +160,9 @@ export const en = {
       backlinks: 'Linked from',
       mentions: 'Find mentions',
       mentionsHelp: "The button at the bottom that looks for the page's title written in other pages.",
+      webContent: 'Load websites by themselves',
+      webContentHelp:
+        "Websites and posts on X shown in a page load as it opens, and links show their site's icon. Off, they wait for a click and opening a page contacts no one.",
     },
     language: {
       region: 'Dates and time',
@@ -963,6 +966,7 @@ export const en = {
     web: {
       openInBrowser: 'Open in browser',
       load: 'Load website',
+      refused: "This site doesn't let itself be shown inside another page.",
       pasteMention: 'Paste as mention',
       pasteBookmark: 'Paste as bookmark',
       pasteEmbed: 'Show the website in the page',

@@ -1321,3 +1321,41 @@ html.is-printing body {
   outline: none;
   min-height: 1.5em;
 }
+
+/* the icon of the site a link goes to, or a globe */
+.site-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+.site-icon img {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  object-fit: contain;
+}
+/* a website that won't be shown in another page: what it is and a button to open it in the browser */
+.web-embed-refused {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 20px 24px;
+  box-sizing: border-box;
+}
+.web-embed-refused-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.web-embed-refused-text {
+  max-width: 560px;
+  color: var(--text-muted);
+  font-size: 13px;
+}

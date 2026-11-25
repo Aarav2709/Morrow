@@ -163,6 +163,9 @@ export const es: TranslationSchema = {
       backlinks: 'Enlazada desde',
       mentions: 'Buscar menciones',
       mentionsHelp: 'El botón del final que busca el título de la página escrito en otras páginas.',
+      webContent: 'Cargar sitios web solos',
+      webContentHelp:
+        'Los sitios web y las publicaciones de X en una página se cargan al abrirla, y los enlaces muestran el icono de su sitio. Desactivado, esperan un clic y abrir una página no contacta a nadie.',
     },
     language: {
       region: 'Fechas y hora',
@@ -973,6 +976,7 @@ export const es: TranslationSchema = {
     web: {
       openInBrowser: 'Abrir en el navegador',
       load: 'Cargar sitio web',
+      refused: 'Este sitio no deja que se muestre dentro de otra página.',
       pasteMention: 'Pegar como mención',
       pasteBookmark: 'Pegar como marcador',
       pasteEmbed: 'Mostrar el sitio web en la página',
