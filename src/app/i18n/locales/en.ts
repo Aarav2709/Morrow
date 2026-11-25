@@ -958,6 +958,7 @@ export const en = {
     clearFormatting: 'Clear formatting',
     alignText: 'Align',
     synced: {
+      gone: 'The block this showed was deleted from its page.',
       label: 'Synced block',
       hint: 'Edits here change the block in its own page and everywhere it is shown.',
       copy: 'Copy as synced block',

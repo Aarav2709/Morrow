@@ -213,10 +213,16 @@ export const PageLink = Node.create<PageLinkOptions>({
         if (body && !mounted) {
           wrapper?.classList.remove('is-live');
           const html = id ? this.options.renderEmbed(id, anchor) : null;
-          if (html !== lastHtml) {
-            lastHtml = html;
-            body.innerHTML = html ?? '';
-            body.hidden = !html;
+          // a synced block whose block was deleted in its own page clears out, its ^id goes with it and a
+          // line says the block is gone
+          const gone = html === null && title !== null && !!anchor?.startsWith('^');
+          wrapper?.classList.toggle('is-gone', gone);
+          if (gone) dom.textContent = alias ?? name;
+          const shown = gone ? `<p class="page-embed-gone">${escapeHtml(t('editor.synced.gone'))}</p>` : html;
+          if (shown !== lastHtml) {
+            lastHtml = shown;
+            body.innerHTML = shown ?? '';
+            body.hidden = !shown;
           }
         }
       };
@@ -423,3 +429,7 @@ export const PageLink = Node.create<PageLinkOptions>({
     ];
   },
 });
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
+}

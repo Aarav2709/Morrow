@@ -968,6 +968,7 @@ export const pt: TranslationSchema = {
     clearFormatting: 'Limpar a formatação',
     alignText: 'Alinhar',
     synced: {
+      gone: 'O bloco que isto mostrava foi excluído da sua página.',
       label: 'Bloco sincronizado',
       hint: 'O que mudar aqui muda o bloco na sua página e em todos os lugares onde aparece.',
       copy: 'Copiar como bloco sincronizado',
