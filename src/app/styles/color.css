@@ -1386,6 +1386,7 @@ button.home-stat:hover {
 }
 .emoji-top {
   display: flex;
+  align-items: center;
   gap: 6px;
 }
 .emoji-top .text-input {
@@ -1653,6 +1654,7 @@ button.home-stat:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  margin-top: 8px;
   padding: 0 0 8px;
 }
 .icon-colour {
