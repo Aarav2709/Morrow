@@ -51,10 +51,10 @@ export const Image = Node.create({
       { tag: 'img[data-src]' },
       // a picture pasted from the web or another app, such as notion, saved into the vault once it lands
       {
-        tag: 'img[src]',
+        tag: 'img',
         getAttrs: (element) => {
-          const src = pastedSrc(element.getAttribute('src') ?? '');
-          return PASTED_IMAGE.test(src) ? { src, alt: element.getAttribute('alt') ?? '' } : false;
+          const src = pastedImageSrc(element);
+          return src ? { src, alt: element.getAttribute('alt') ?? '' } : false;
         },
       },
     ];
@@ -522,6 +522,28 @@ const PASTED_IMAGE = /^(https?:\/\/|data:image\/|file:\/\/)/i;
 export function pastedSrc(src: string): string {
   const trimmed = src.trim();
   return trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
+}
+
+// the address of a pasted picture. pages that load pictures as they scroll keep a tiny stand in as its src
+// and the real one in data-src, and a picture in several sizes may have only srcset, its first is taken
+const LAZY_SOURCES = ['data-src', 'data-original', 'data-lazy-src', 'data-actualsrc'];
+export function pastedImageSrc(element: HTMLElement): string | null {
+  const src = pastedSrc(element.getAttribute('src') ?? '');
+  const placeholder = !src || /^data:image\/(gif|svg)/i.test(src);
+  const lazy = LAZY_SOURCES.map((name) => pastedSrc(element.getAttribute(name) ?? '')).find((value) =>
+    /^https?:\/\//i.test(value),
+  );
+  const sets = [
+    element.getAttribute('srcset'),
+    ...Array.from(element.parentElement?.matches('picture') ? element.parentElement.children : [])
+      .filter((child) => child.tagName === 'SOURCE')
+      .map((child) => child.getAttribute('srcset')),
+  ];
+  const fromSet = sets
+    .map((set) => pastedSrc(set?.split(',')[0]?.trim().split(/\s+/)[0] ?? ''))
+    .find((value) => /^https?:\/\//i.test(value));
+  const chosen = placeholder ? (lazy ?? fromSet ?? src) : src;
+  return chosen && PASTED_IMAGE.test(chosen) ? chosen : null;
 }
 
 // notion shows pictures through an address of its own, notion.so/image/ with the picture's real address
