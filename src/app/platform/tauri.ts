@@ -1,6 +1,8 @@
 // the desktop bridge on top of tauri. the interface talks to window.morrow the way it always has, this turns
 // each call into a command for morrow's native side
 import { invoke } from '@tauri-apps/api/core';
+import { pressLineKey } from './lineKeys';
+import type { LineKey } from './lineKeys';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { BackgroundSettings, DesktopBridge } from './desktop';
@@ -93,6 +95,11 @@ export function tauriBridge(): DesktopBridge | null {
     const done = run(id);
     // the native side waits for this before closing the window
     if (id === 'app.prepareToClose') void done.finally(() => invoke('close_ready'));
+  });
+
+  // home and end, which the web view on windows keeps from the page, come from the desktop side
+  subscribe<LineKey>('morrow:line-key', (payload) => {
+    if (payload && (payload.key === 'Home' || payload.key === 'End')) pressLineKey(payload);
   });
 
   // the quick capture box is a window of its own without the main window's buttons

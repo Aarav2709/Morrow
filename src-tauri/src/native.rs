@@ -336,8 +336,55 @@ pub async fn capture<R: Runtime>(
     crop_png(&png, area, viewport_width)
 }
 
+// home and end never reach the page on windows, the web view takes them as keys of its own before the page
+// sees them. they are caught here as they go down and handed to the page, which moves the cursor itself
 #[cfg(windows)]
-pub fn setup_webview<R: Runtime>(_window: &WebviewWindow<R>) {}
+pub fn setup_webview<R: Runtime>(window: &WebviewWindow<R>) {
+    use tauri::Emitter;
+    use webview2_com::AcceleratorKeyPressedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyState, VK_CONTROL, VK_END, VK_HOME, VK_MENU, VK_SHIFT,
+    };
+    let target = window.clone();
+    let _ = window.with_webview(move |webview| {
+        let controller = webview.controller();
+        let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else {
+                return Ok(());
+            };
+            let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
+            let mut key = 0u32;
+            unsafe {
+                args.KeyEventKind(&mut kind)?;
+                args.VirtualKey(&mut key)?;
+            }
+            let down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
+            let held = |code: u16| unsafe { GetKeyState(code as i32) } < 0;
+            if key != VK_HOME.0 as u32 && key != VK_END.0 as u32 || held(VK_MENU.0) {
+                return Ok(());
+            }
+            unsafe { args.SetHandled(true)? };
+            if down {
+                let _ = target.emit_to(
+                    target.label(),
+                    "morrow:line-key",
+                    serde_json::json!({
+                        "key": if key == VK_HOME.0 as u32 { "Home" } else { "End" },
+                        "shift": held(VK_SHIFT.0),
+                        "ctrl": held(VK_CONTROL.0),
+                    }),
+                );
+            }
+            Ok(())
+        }));
+        let mut token = Default::default();
+        let _ = unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token) };
+    });
+}
 
 // webview2 checks spelling only in the language windows shows itself in. the electron app checked the
 // first three of the languages windows is set up for, so writing in english, spanish and portuguese at
