@@ -1021,6 +1021,39 @@ button.crumb:hover {
   color: var(--text);
 }
 
+/* the title's words drawn again over it, clear but for the red line under words no language picked knows.
+   flow-root keeps the title's margin inside, so both sit in the same place */
+.page-title-wrap {
+  position: relative;
+  display: flow-root;
+}
+.page-title.page-title-spelling {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  user-select: none;
+}
+.is-printing .page-title-spelling {
+  display: none;
+}
+@media print {
+  .page-title-spelling {
+    display: none;
+  }
+}
+.page-title-spelling .spell-error {
+  text-decoration: underline wavy #e5484d;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
 .page.font-serif .page-title {
   font-family: var(--font-serif);
 }

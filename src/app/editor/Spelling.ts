@@ -86,6 +86,27 @@ export function forgetSpelling(word?: string): void {
   for (const listener of listeners) listener();
 }
 
+// the words of a line of plain text no language picked knows, such as a page's title, which is not part of
+// the editor. words not known about yet are asked, and come back through subscribeSpelling
+export function misspelledIn(text: string): Array<{ word: string; from: number; to: number }> {
+  if (!ownSpelling()) return [];
+  const found: Array<{ word: string; from: number; to: number }> = [];
+  for (const match of text.matchAll(WORD)) {
+    const word = match[0].replace(/’/g, "'");
+    const at = match.index ?? 0;
+    const before = text[at - 1];
+    if (before === '#' || before === '@' || before === '/' || before === '\\') continue;
+    if (checkable(word)) found.push({ word, from: at, to: at + match[0].length });
+  }
+  ask(found.map((item) => item.word));
+  return found.filter((item) => verdicts.get(item.word) === false);
+}
+
+export function subscribeSpelling(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 const key = new PluginKey<DecorationSet>('spelling');
 
 function decorate(state: EditorState): DecorationSet {

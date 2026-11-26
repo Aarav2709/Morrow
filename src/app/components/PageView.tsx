@@ -3,6 +3,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import {
   ArchiveRestore,
   ArrowUpRight,
+  BookPlus,
   Columns2,
   FileWarning,
   Image as ImageIcon,
@@ -48,7 +49,9 @@ import { readingPlace, rememberPlace } from '../readingPlace';
 import { navigate, openPage, routeHash } from '../router';
 import { openSide, usePane } from '../tabs';
 import { getUi, openDialog, setUi, useUi } from '../ui';
-import { getSession, run, useWorkspace } from '../workspace';
+import { getSession, getState, run, useWorkspace } from '../workspace';
+import { desktop } from '../platform/desktop';
+import { forgetSpelling, misspelledIn, ownSpelling, subscribeSpelling } from '../editor/Spelling';
 import { Menu } from './Menu';
 import type { MenuEntry } from './Menu';
 import { getLocale, t } from '../i18n';
@@ -558,43 +561,137 @@ function TitleField({
     if (getUi().focusTitle === page.id) setUi({ focusTitle: null });
   }, [ui.focusTitle, page.id, inputRef]);
 
+  // on windows morrow checks spelling itself in every language picked, which the web view does only in the
+  // body. the title's text is drawn again behind it, clear but for a red line under each word none knows
+  const [, setChecked] = useState(0);
+  useEffect(() => subscribeSpelling(() => setChecked((count) => count + 1)), []);
+  usePreferences();
+  const own = ownSpelling();
+  const wrong = own && !readOnly ? misspelledIn(page.title) : [];
+  const [spellMenu, setSpellMenu] = useState<{
+    word: string;
+    from: number;
+    to: number;
+    rect: DOMRect;
+    suggestions: string[] | null;
+  } | null>(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  const pieces: React.ReactNode[] = [];
+  let at = 0;
+  for (const item of wrong) {
+    pieces.push(page.title.slice(at, item.from));
+    pieces.push(
+      <span key={item.from} className="spell-error" data-from={item.from}>
+        {page.title.slice(item.from, item.to)}
+      </span>,
+    );
+    at = item.to;
+  }
+  pieces.push(page.title.slice(at));
+
   return (
-    <textarea
-      ref={inputRef}
-      className="page-title"
-      // a title in arabic or hebrew reads from the right, like the page under it
-      dir="auto"
-      rows={1}
-      placeholder={t('page.untitled')}
-      aria-label={t('page.titleAria')}
-      value={page.title}
-      readOnly={readOnly}
-      spellCheck
-      onChange={(event) =>
-        run({ type: 'page.rename', id: page.id, title: event.target.value, now: Date.now() })
-      }
-      onKeyDown={(event) => {
-        const target = event.currentTarget;
-        const atEnd =
-          target.selectionStart === target.value.length && target.selectionEnd === target.value.length;
-        if (event.key === 'ArrowDown' && atEnd) {
+    <div className="page-title-wrap">
+      {wrong.length > 0 && (
+        <div ref={mirrorRef} className="page-title page-title-spelling" dir="auto" aria-hidden="true">
+          {pieces}
+        </div>
+      )}
+      <textarea
+        ref={inputRef}
+        className="page-title"
+        // a title in arabic or hebrew reads from the right, like the page under it
+        dir="auto"
+        rows={1}
+        placeholder={t('page.untitled')}
+        aria-label={t('page.titleAria')}
+        value={page.title}
+        readOnly={readOnly}
+        // the web view's own check stays off where morrow checks, or a word would be marked twice
+        spellCheck={!own}
+        onContextMenu={(event) => {
+          // a right click on a word marked as misspelled offers what it might have meant
+          const hit = Array.from(mirrorRef.current?.querySelectorAll<HTMLElement>('.spell-error') ?? []).find(
+            (span) =>
+              Array.from(span.getClientRects()).some(
+                (rect) =>
+                  event.clientX >= rect.left &&
+                  event.clientX <= rect.right &&
+                  event.clientY >= rect.top &&
+                  event.clientY <= rect.bottom,
+              ),
+          );
+          const item = hit ? wrong.find((entry) => String(entry.from) === hit.dataset.from) : undefined;
+          if (!item) return;
           event.preventDefault();
-          onEnter(null);
-        } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          if (readOnly) return onEnter(null);
-          const rest = target.value.slice(target.selectionEnd).trim();
-          if (rest)
-            run({
-              type: 'page.rename',
-              id: page.id,
-              title: target.value.slice(0, target.selectionStart).trimEnd(),
-              now: Date.now(),
-            });
-          onEnter(rest);
+          setSpellMenu({ ...item, rect: new DOMRect(event.clientX, event.clientY, 0, 0), suggestions: null });
+          void desktop
+            ?.spellSuggest?.(item.word)
+            .then((suggestions) =>
+              setSpellMenu((current) =>
+                current?.from === item.from ? { ...current, suggestions } : current,
+              ),
+            );
+        }}
+        onChange={(event) =>
+          run({ type: 'page.rename', id: page.id, title: event.target.value, now: Date.now() })
         }
-      }}
-    />
+        onKeyDown={(event) => {
+          const target = event.currentTarget;
+          const atEnd =
+            target.selectionStart === target.value.length && target.selectionEnd === target.value.length;
+          if (event.key === 'ArrowDown' && atEnd) {
+            event.preventDefault();
+            onEnter(null);
+          } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            if (readOnly) return onEnter(null);
+            const rest = target.value.slice(target.selectionEnd).trim();
+            if (rest)
+              run({
+                type: 'page.rename',
+                id: page.id,
+                title: target.value.slice(0, target.selectionStart).trimEnd(),
+                now: Date.now(),
+              });
+            onEnter(rest);
+          }
+        }}
+      />
+      {spellMenu && (
+        <Menu
+          anchor={spellMenu.rect}
+          label={t('editor.spelling.menu')}
+          onClose={() => setSpellMenu(null)}
+          entries={[
+            ...(spellMenu.suggestions === null
+              ? [{ label: t('editor.spelling.looking'), disabled: true, onSelect: () => {} }]
+              : spellMenu.suggestions.length === 0
+                ? [{ label: t('editor.spelling.none'), disabled: true, onSelect: () => {} }]
+                : spellMenu.suggestions.map((suggestion) => ({
+                    label: suggestion,
+                    onSelect: () => {
+                      const { from, to, word } = spellMenu;
+                      const title = getState().pages[page.id]?.title ?? '';
+                      if (title.slice(from, to).replace(/’/g, "'") !== word) return;
+                      run({
+                        type: 'page.rename',
+                        id: page.id,
+                        title: title.slice(0, from) + suggestion + title.slice(to),
+                        now: Date.now(),
+                      });
+                    },
+                  }))),
+            { separator: true as const },
+            {
+              label: t('editor.spelling.add', { word: spellMenu.word }),
+              icon: BookPlus,
+              onSelect: () =>
+                void desktop?.spellAdd?.(spellMenu.word).then(() => forgetSpelling(spellMenu.word)),
+            },
+          ]}
+        />
+      )}
+    </div>
   );
 }
 
