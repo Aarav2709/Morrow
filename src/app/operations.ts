@@ -682,7 +682,7 @@ export async function exportPageHtml(id: PageId): Promise<void> {
       katex.renderToString(latex, { output: 'mathml', displayMode: display, throwOnError: false }),
   });
   const title = displayTitle(page);
-  const html = standalonePage(title, body);
+  const html = standalonePage(title, body, { font: getPreferences().font, icon: page.icon });
   saveFile(`${safeFileName(title)}.html`, html, 'text/html;charset=utf-8');
 }
 
@@ -844,6 +844,7 @@ export async function publishSite(rootId: PageId | null = null): Promise<void> {
       : 'Morrow';
   try {
     const site = buildSite(state, {
+      font: getPreferences().font,
       rootId,
       title,
       // mathml shows formulas in every current browser without shipping fonts

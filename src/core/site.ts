@@ -8,12 +8,16 @@ import type { DocMark, DocNode, FileId, PageId, PageMeta, WorkspaceState } from 
 import { childrenOf, descendantsOf, livePages } from './tree';
 import { safeFileName } from './vault/paths';
 
+// the writing font picked in settings, which the page is shown in
+export type SiteFont = 'serif' | 'sans' | 'mono';
+
 export interface SiteOptions {
   // publish this page and its subpages, or every page when null
   rootId: PageId | null;
   title: string;
   // formulas as html, the app renders them with katex into mathml so no fonts are needed
   renderMath?: (latex: string, display: boolean) => string;
+  font?: SiteFont;
 }
 
 export interface SiteFile {
@@ -145,12 +149,12 @@ export function buildSite(state: WorkspaceState, options: SiteOptions): Site {
 <title>${escape(displayTitle(page))} · ${escape(options.title)}</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="has-nav font-${options.font ?? 'serif'}">
 <nav class="site-nav" aria-label="Pages"><a class="site-title" href="${root ? 'index.html' : (names.get(topLevel[0]?.id ?? '') ?? 'index.html')}">${escape(options.title)}</a>${nav(page.id)}</nav>
 <main>
-<article>
-<h1>${page.icon ? `<span class="icon">${escape(page.icon)}</span> ` : ''}${escape(displayTitle(page))}</h1>
-${tags}${main}
+<article class="page">
+<header><h1 class="page-title" dir="auto">${page.icon && !/^(icon|emoji):/.test(page.icon) ? `<span class="icon">${escape(page.icon)}</span> ` : ''}${escape(displayTitle(page))}</h1>${tags}</header>
+<div class="page-body">${main}</div>
 </article>
 ${sub}${back ? `<section class="backlinks"><h2>Linked from</h2><ul>${back}</ul></section>` : ''}
 </main>
@@ -165,7 +169,7 @@ ${sub}${back ? `<section class="backlinks"><h2>Linked from</h2><ul>${back}</ul><
       path: 'index.html',
       content: `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(options.title)}</title><link rel="stylesheet" href="style.css"></head>
-<body><nav class="site-nav" aria-label="Pages"><a class="site-title" href="index.html">${escape(options.title)}</a>${nav('')}</nav><main><article><h1>${escape(options.title)}</h1><ul>${topLevel
+<body class="has-nav font-${options.font ?? 'serif'}"><nav class="site-nav" aria-label="Pages"><a class="site-title" href="index.html">${escape(options.title)}</a>${nav('')}</nav><main><article class="page"><header><h1 class="page-title">${escape(options.title)}</h1></header><ul>${topLevel
         .map((page) => `<li><a href="${names.get(page.id)}">${escape(displayTitle(page))}</a></li>`)
         .join('')}</ul></article></main></body></html>
 `,
@@ -174,8 +178,17 @@ ${sub}${back ? `<section class="backlinks"><h2>Linked from</h2><ul>${back}</ul><
   return { files, assets };
 }
 
-// one page as a file of its own, with the site's look written inside it
-export function standalonePage(title: string, body: string): string {
+// one page as a file of its own, with the site's look written inside it, in the page's font and always light,
+// as paper is
+export function standalonePage(
+  title: string,
+  body: string,
+  options: { font?: SiteFont; icon?: string | null } = {},
+): string {
+  const icon =
+    options.icon && !/^(icon|emoji):/.test(options.icon)
+      ? `<span class="icon">${escape(options.icon)}</span> `
+      : '';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -185,11 +198,11 @@ export function standalonePage(title: string, body: string): string {
 <title>${escape(title)}</title>
 <style>${SITE_CSS}</style>
 </head>
-<body>
+<body class="font-${options.font ?? 'serif'}">
 <main>
-<article>
-<h1>${escape(title)}</h1>
-${body}
+<article class="page">
+<header><h1 class="page-title" dir="auto">${icon}${escape(title)}</h1></header>
+<div class="page-body">${body}</div>
 </article>
 </main>
 </body>
@@ -207,11 +220,28 @@ export interface RenderContext {
 const MARK_TAGS: Record<string, [string, string]> = {
   bold: ['<strong>', '</strong>'],
   italic: ['<em>', '</em>'],
-  underline: ['<u>', '</u>'],
-  strike: ['<s>', '</s>'],
+  // the tags notion's own export writes, so pages read the same in tools made for it
+  underline: ['<span style="border-bottom:0.05em solid">', '</span>'],
+  strike: ['<del>', '</del>'],
   code: ['<code>', '</code>'],
-  highlight: ['<mark>', '</mark>'],
 };
+
+// morrow's colours by the names notion gives them, its green is notion's teal
+const NOTION_COLORS: Record<string, string> = {
+  gray: 'gray',
+  brown: 'brown',
+  orange: 'orange',
+  yellow: 'yellow',
+  green: 'teal',
+  blue: 'blue',
+  purple: 'purple',
+  pink: 'pink',
+  red: 'red',
+};
+
+export function notionColor(color: unknown): string | null {
+  return typeof color === 'string' ? (NOTION_COLORS[color] ?? null) : null;
+}
 
 function wrapMarks(html: string, marks: DocMark[] = []): string {
   let out = html;
@@ -219,6 +249,12 @@ function wrapMarks(html: string, marks: DocMark[] = []): string {
     if (mark.type === 'link') {
       const target = String(mark.attrs?.href ?? '');
       out = SAFE_HREF.test(target) ? `<a href="${escape(target)}" rel="noopener noreferrer">${out}</a>` : out;
+    } else if (mark.type === 'textColor' || mark.type === 'highlight') {
+      // coloured words and highlights in each of their colours, a highlight with none is yellow
+      const color = notionColor(mark.attrs?.color) ?? (mark.type === 'highlight' ? 'yellow' : null);
+      if (!color) continue;
+      const name = mark.type === 'highlight' ? `${color}_background` : color;
+      out = `<mark class="highlight-${name}" data-notion-highlight="${name}">${out}</mark>`;
     } else {
       const tags = MARK_TAGS[mark.type];
       if (tags) out = `${tags[0]}${out}${tags[1]}`;
@@ -244,9 +280,10 @@ function inline(nodes: DocNode[] = [], context: RenderContext): string {
           return '<br>';
         case 'inlineMath': {
           const latex = String(node.attrs?.latex ?? '');
-          return context.renderMath
+          const math = context.renderMath
             ? context.renderMath(latex, false)
             : `<code class="math">${escape(latex)}</code>`;
+          return `<span data-notion-inline-equation="${escape(latex)}" class="notion-text-equation-token">${math}</span>`;
         }
         case 'linkMention': {
           const href = String(node.attrs?.href ?? '');
@@ -280,80 +317,187 @@ function inline(nodes: DocNode[] = [], context: RenderContext): string {
     .join('');
 }
 
+// the languages code blocks are written in, by the names prism, which notion uses, knows them
+const PRISM_NAMES: Record<string, string> = {
+  ts: 'typescript',
+  tsx: 'tsx',
+  js: 'javascript',
+  jsx: 'jsx',
+  mjs: 'javascript',
+  py: 'python',
+  rb: 'ruby',
+  rs: 'rust',
+  sh: 'bash',
+  shell: 'bash',
+  zsh: 'bash',
+  ps1: 'powershell',
+  yml: 'yaml',
+  md: 'markdown',
+  'c++': 'cpp',
+  'c#': 'csharp',
+  cs: 'csharp',
+  kt: 'kotlin',
+  golang: 'go',
+  html: 'markup',
+  xml: 'markup',
+  svg: 'markup',
+  plaintext: 'none',
+  text: 'none',
+};
+
+// a block's background picked in morrow, as notion's class for it
+const background = (node: DocNode) => {
+  const color = notionColor(node.attrs?.backgroundColor);
+  return color ? `block-color-${color}_background` : '';
+};
+const classes = (...names: string[]) => {
+  const list = names.filter(Boolean).join(' ');
+  return list ? ` class="${list}"` : '';
+};
+
+// an id for each heading made from its words, the same every time the page is exported, so links to a part of
+// a page keep working. headings inside toggles and columns get one too
+export function headingIds(doc: DocNode): Map<DocNode, string> {
+  const ids = new Map<DocNode, string>();
+  const used = new Set<string>();
+  const visit = (node: DocNode) => {
+    if (node.type === 'heading' || (node.type === 'detailsSummary' && Number(node.attrs?.level) >= 1)) {
+      const base =
+        inlineText(node)
+          .toLowerCase()
+          .trim()
+          .replace(/[^\p{L}\p{N}]+/gu, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 60) || 'section';
+      let id = base;
+      for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+      used.add(id);
+      ids.set(node, id);
+    }
+    for (const child of node.content ?? []) visit(child);
+  };
+  visit(doc);
+  return ids;
+}
+
+const CALLOUT_COLORS: Record<string, string> = {
+  note: 'blue',
+  tip: 'teal',
+  warning: 'yellow',
+  danger: 'red',
+};
+
 export function docToHtml(doc: DocNode, context: RenderContext): string {
+  const ids = headingIds(doc);
   const block = (node: DocNode): string => {
     const children = () => (node.content ?? []).map(block).join('\n');
     switch (node.type) {
       case 'paragraph':
-        return `<p>${inline(node.content, context)}</p>`;
+        return `<p dir="auto"${classes(background(node))}>${inline(node.content, context)}</p>`;
       case 'heading': {
-        const level = Math.min(6, Math.max(2, Number(node.attrs?.level ?? 1) + 1));
-        return `<h${level}>${inline(node.content, context)}</h${level}>`;
+        // headings keep their own level, the page's title is its only h1 above them
+        const level = Math.min(6, Math.max(1, Number(node.attrs?.level ?? 1)));
+        const id = ids.get(node);
+        return `<h${level} dir="auto"${id ? ` id="${id}"` : ''}${classes(background(node))}>${inline(node.content, context)}</h${level}>`;
       }
       case 'bulletList':
-        return `<ul>${children()}</ul>`;
+        return `<ul class="bulleted-list">${children()}</ul>`;
       case 'orderedList':
-        return `<ol start="${Number(node.attrs?.start ?? 1) || 1}"${node.attrs?.type === 'a' ? ' type="a"' : ''}>${children()}</ol>`;
+        return `<ol class="numbered-list" start="${Number(node.attrs?.start ?? 1) || 1}"${node.attrs?.type === 'a' ? ' type="a"' : ''}>${children()}</ol>`;
       case 'listItem':
-        return `<li>${children()}</li>`;
+        return `<li dir="auto"${classes(background(node))}>${children()}</li>`;
       case 'taskList':
-        return `<ul class="tasks">${children()}</ul>`;
-      case 'taskItem':
-        return `<li><input type="checkbox" disabled${node.attrs?.checked ? ' checked' : ''}> ${children()}</li>`;
+        return `<ul class="to-do-list">${children()}</ul>`;
+      case 'taskItem': {
+        // a ticked item is struck through and faded the way notion shows it, what is under it is indented
+        const checked = node.attrs?.checked === true;
+        const [first, ...rest] = node.content ?? [];
+        const text = first?.type === 'paragraph' ? inline(first.content, context) : first ? block(first) : '';
+        const nested = (first?.type === 'paragraph' ? rest : []).map(block).join('\n');
+        return `<li dir="auto"${classes(background(node))}><input type="checkbox" class="checkbox ${checked ? 'checkbox-on' : 'checkbox-off'}" disabled${checked ? ' checked' : ''}> <span class="to-do-children-${checked ? 'checked' : 'unchecked'}">${text}</span>${nested ? `<div class="indented">${nested}</div>` : ''}</li>`;
+      }
       case 'blockquote':
-        return `<blockquote>${children()}</blockquote>`;
+        return `<blockquote dir="auto"${classes(node.attrs?.size === 'large' ? 'quote-large' : '', background(node))}>${children()}</blockquote>`;
       case 'callout': {
         const title =
           typeof node.attrs?.title === 'string' && node.attrs.title
             ? `<p class="callout-title">${escape(node.attrs.title)}</p>`
             : '';
-        return `<aside class="callout tone-${escape(String(node.attrs?.tone ?? 'note'))}">${title}${children()}</aside>`;
+        const tone = String(node.attrs?.tone ?? 'note');
+        const color =
+          notionColor(node.attrs?.backgroundColor) ?? CALLOUT_COLORS[tone] ?? CALLOUT_COLORS.note!;
+        const icon =
+          typeof node.attrs?.icon === 'string' &&
+          node.attrs.icon !== 'none' &&
+          !/^(icon|emoji):/.test(node.attrs.icon)
+            ? `<div class="icon">${escape(node.attrs.icon)}</div>`
+            : '';
+        return `<aside class="callout tone-${escape(tone)} block-color-${color}_background" data-notion-callout="" data-notion-callout-background="${color}_background">${icon}<div class="callout-body">${title}${children()}</div></aside>`;
       }
       case 'columns':
-        return `<div class="columns" style="--columns:${(node.content ?? []).length}">${children()}</div>`;
+        return `<div class="column-list columns" style="--columns:${(node.content ?? []).length}">${children()}</div>`;
       case 'column':
         return `<div class="column">${children()}</div>`;
       case 'tableOfContents': {
-        const headings = (doc.content ?? []).filter((child) => child.type === 'heading');
+        // every heading on the page, those in toggles and columns too, each a link to it and indented under
+        // the bigger one before it
+        const headings: DocNode[] = [];
+        const visit = (child: DocNode) => {
+          if (ids.has(child)) headings.push(child);
+          for (const inner of child.content ?? []) visit(inner);
+        };
+        visit(doc);
         if (!headings.length) return '';
-        return `<nav class="toc">${headings
-          .map(
-            (heading) =>
-              `<p class="toc-${Math.min(3, Number(heading.attrs?.level ?? 1))}">${escape(inlineText(heading))}</p>`,
-          )
+        const top = Math.min(...headings.map((heading) => Number(heading.attrs?.level ?? 1) || 1));
+        return `<nav class="block-color-gray table_of_contents">${headings
+          .map((heading) => {
+            const indent = Math.min(3, Math.max(0, (Number(heading.attrs?.level ?? 1) || 1) - top));
+            return `<div class="table_of_contents-item table_of_contents-indent-${indent}"><a class="table_of_contents-link" href="#${ids.get(heading)}">${escape(inlineText(heading))}</a></div>`;
+          })
           .join('')}</nav>`;
       }
       case 'details': {
         const [summary, content] = node.content ?? [];
         const level = Number(summary?.attrs?.level);
         const title = inline(summary?.content, context);
-        return `<details><summary>${level >= 1 && level <= 6 ? `<h${level}>${title}</h${level}>` : title}</summary>${(content?.content ?? []).map(block).join('\n')}</details>`;
+        const id = summary ? ids.get(summary) : undefined;
+        const heading =
+          level >= 1 && level <= 6 ? `<h${level}${id ? ` id="${id}"` : ''}>${title}</h${level}>` : title;
+        return `<details class="toggle"${node.attrs?.open === false ? '' : ' open'}><summary dir="auto">${heading}</summary><div class="indented">${(content?.content ?? []).map(block).join('\n')}</div></details>`;
       }
       case 'codeBlock': {
-        const language =
-          typeof node.attrs?.language === 'string' ? ` class="language-${escape(node.attrs.language)}"` : '';
-        return `<pre><code${language}>${escape((node.content ?? []).map((child) => child.text ?? '').join(''))}</code></pre>`;
+        const raw = typeof node.attrs?.language === 'string' ? node.attrs.language.toLowerCase() : '';
+        const language = raw ? (PRISM_NAMES[raw] ?? raw) : 'none';
+        const code = escape((node.content ?? []).map((child) => child.text ?? '').join(''));
+        return `<pre class="code code-wrap"><code class="language-${escape(language)}" data-notion-code-syntax="${escape(language)}">${code}</code></pre>`;
       }
       case 'blockMath': {
         const latex = String(node.attrs?.latex ?? '');
-        return `<div class="math-block">${context.renderMath ? context.renderMath(latex, true) : `<pre>${escape(latex)}</pre>`}</div>`;
+        const math = context.renderMath ? context.renderMath(latex, true) : `<pre>${escape(latex)}</pre>`;
+        return `<figure class="equation"><div class="equation-container"><span class="katex-display">${math}</span></div></figure>`;
       }
       case 'rawBlock':
         return `<pre class="raw">${escape(String(node.attrs?.text ?? ''))}</pre>`;
       case 'horizontalRule':
         return '<hr>';
       case 'table':
-        return `<div class="table"><table>${children()}</table></div>`;
+        return `<div class="table"><table class="simple-table">${children()}</table></div>`;
       case 'tableRow':
         return `<tr>${children()}</tr>`;
       case 'tableHeader':
-        return `<th>${(node.content ?? []).map((child) => inline(child.content, context)).join('<br>')}</th>`;
+        return `<th${classes(background(node))}>${(node.content ?? []).map((child) => inline(child.content, context)).join('<br>')}</th>`;
       case 'tableCell':
-        return `<td>${(node.content ?? []).map((child) => inline(child.content, context)).join('<br>')}</td>`;
+        return `<td${classes(background(node))}>${(node.content ?? []).map((child) => inline(child.content, context)).join('<br>')}</td>`;
       case 'image': {
         const alt = escape(String(node.attrs?.alt ?? ''));
-        if (typeof node.attrs?.fileId === 'string')
-          return `<figure><img src="${context.assetPath(node.attrs.fileId)}" alt="${alt}" loading="lazy"></figure>`;
+        if (typeof node.attrs?.fileId === 'string') {
+          const src = context.assetPath(node.attrs.fileId);
+          const width = Number(node.attrs?.width);
+          const style = width > 0 ? ` style="width:${Math.round(width)}px"` : '';
+          const align =
+            node.attrs?.align === 'left' || node.attrs?.align === 'right' ? ` image-${node.attrs.align}` : '';
+          return `<figure class="image${align}"><a href="${src}"><img${style} src="${src}" alt="${alt}"></a></figure>`;
+        }
         // a published page never loads anything from elsewhere, remote images become links
         const src = typeof node.attrs?.src === 'string' ? node.attrs.src : '';
         return SAFE_HREF.test(src)
@@ -427,21 +571,32 @@ function canvasHtml(doc: DocNode | undefined, context: RenderContext): string {
   return `<div class="cards">${cards}</div>`;
 }
 
-const SITE_CSS = `:root{color-scheme:light dark;--bg:#fbfaf7;--text:#22201c;--muted:#6b665d;--line:#e6e2d9;--accent:#b04f29;--soft:rgba(192,88,47,.1);--code:#f1eee8}
-@media (prefers-color-scheme:dark){:root{--bg:#1b1a18;--text:#e9e5dd;--muted:#a49e93;--line:#2f2d2a;--accent:#e27d50;--soft:rgba(226,125,80,.15);--code:#262421}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:17px/1.7 Georgia,'Iowan Old Style',serif;display:grid;grid-template-columns:260px minmax(0,1fr)}
-.site-nav{position:sticky;top:0;height:100vh;overflow:auto;padding:24px 16px;border-right:1px solid var(--line);font:14px/1.5 system-ui,sans-serif}
+const SITE_CSS = `:root{color-scheme:light;--bg:#fff;--text:#37352f;--muted:#787774;--line:#e9e9e7;--accent:#b04f29;--soft:rgba(55,53,47,.06);--code:#f7f6f3;--font-ui:Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;--font-serif:'Source Serif 4',Lyon-Text,Georgia,ui-serif,serif;--font-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:2em auto;max-width:900px;padding:0 24px;background:var(--bg);color:var(--text);font:16px/1.65 var(--font-serif)}
+body.font-sans{font-family:var(--font-ui)}body.font-mono{font-family:var(--font-mono);font-size:14px}
+body.has-nav{margin:0;max-width:none;padding:0;display:grid;grid-template-columns:260px minmax(0,1fr)}
+.site-nav{position:sticky;top:0;height:100vh;overflow:auto;padding:24px 16px;border-right:1px solid var(--line);font:14px/1.5 var(--font-ui)}
 .site-nav ul{list-style:none;margin:0;padding-left:12px}.site-nav>ul{padding:0}.site-nav a{display:block;padding:3px 6px;border-radius:5px;color:var(--muted);text-decoration:none}
 .site-nav a:hover,.site-nav a[aria-current]{background:var(--soft);color:var(--text)}.site-title{font-weight:600;color:var(--text)!important;margin-bottom:12px}
-main{max-width:760px;width:100%;margin:0 auto;padding:56px 32px}h1{font-size:2.2em;line-height:1.2}a{color:var(--accent)}
-.page-link{text-decoration:none;background:var(--soft);border-radius:3px;padding:0 .2em}.page-link.missing{color:var(--muted);background:none}
-code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em;background:var(--code);border-radius:5px}code{padding:.1em .3em}pre{padding:14px 16px;overflow:auto}pre code{padding:0;background:none}
-blockquote{margin:0;padding-left:16px;border-left:3px solid var(--line);color:var(--muted)}mark{background:rgba(214,160,40,.3);color:inherit}
-.callout{padding:10px 16px;margin:1em 0;border-left:3px solid #4f7aa8;background:rgba(79,122,168,.09);border-radius:6px}.tone-tip{border-color:#4d8a5c;background:rgba(77,138,92,.1)}.tone-warning{border-color:#b7791f;background:rgba(183,121,31,.11)}.tone-danger{border-color:#b3261e;background:rgba(179,38,30,.08)}.callout-title{font-weight:600;margin:0}summary>h1,summary>h2,summary>h3{display:inline}
-.table{overflow:auto}table{border-collapse:collapse;font:15px/1.5 system-ui,sans-serif}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left}th{color:var(--muted);font-weight:500}
-ul.tasks{list-style:none;padding-left:4px}img{max-width:100%;border-radius:6px}figure{margin:1em 0}.math-block{overflow:auto;text-align:center}
-.tags span{font:13px system-ui,sans-serif;color:var(--accent);background:var(--soft);padding:2px 8px;border-radius:99px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:15px/1.5 system-ui,sans-serif}.card p{margin:0}
-.subpages,.backlinks{margin-top:3em;padding-top:1em;border-top:1px solid var(--line);font:15px/1.6 system-ui,sans-serif}.subpages h2,.backlinks h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-@media (max-width:800px){body{display:block}.site-nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:32px 20px}}
+main{width:100%}.has-nav main{max-width:760px;margin:0 auto;padding:56px 32px}a{color:inherit}
+.page-title{font-family:var(--font-ui);font-size:2.5em;font-weight:700;line-height:1.2;margin:.5em 0 .4em}
+h1{font-size:1.875em;margin:1.2em 0 .3em}h2{font-size:1.5em;margin:1.1em 0 .3em}h3{font-size:1.25em;margin:1em 0 .2em}h4{font-size:1.1em;margin:1em 0 .2em}h5,h6{font-size:1em;margin:1em 0 .2em}
+h1,h2,h3,h4,h5,h6{font-family:var(--font-ui);font-weight:600;line-height:1.3}.font-serif h1,.font-serif h2,.font-serif h3,.font-serif h4{font-family:var(--font-serif)}.font-mono h1,.font-mono h2,.font-mono h3,.font-mono h4,.font-mono .page-title{font-family:var(--font-mono)}
+.page-link{text-decoration:underline;text-decoration-color:rgba(55,53,47,.4)}.page-link.missing{color:var(--muted);text-decoration:none}
+code,pre{font-family:var(--font-mono);font-size:.85em}code{padding:.15em .35em;border-radius:4px;background:rgba(135,131,120,.15);color:#eb5757}
+pre.code{padding:30px 16px 24px;background:var(--code);border-radius:4px;overflow:auto;tab-size:2}pre.code-wrap{white-space:pre-wrap;word-break:break-all}pre code{padding:0;background:none;color:inherit}
+blockquote{margin:.4em 0;padding:0 .9em;border-left:3px solid currentColor;font-size:1em}blockquote.quote-large{font-size:1.2em}
+.callout{display:flex;gap:10px;padding:16px 16px 16px 12px;margin:.6em 0;border-radius:4px}.callout .icon{flex:none;width:1.5em;text-align:center}.callout-body{flex:1;min-width:0}.callout-body>:first-child{margin-top:0}.callout-body>:last-child{margin-bottom:0}.callout-title{font-weight:600;margin:0}
+details.toggle>summary{cursor:pointer}details.toggle>summary>h1,details.toggle>summary>h2,details.toggle>summary>h3,details.toggle>summary>h4{display:inline}.indented{padding-left:1.5em}
+ul.to-do-list{list-style:none;padding-left:0}ul.to-do-list .checkbox{margin:0 .4em 0 0;vertical-align:-.1em}.to-do-children-checked{text-decoration:line-through;opacity:.375}
+.table_of_contents{margin:.5em 0}.table_of_contents-item{padding:2px 0}.table_of_contents-link{color:inherit;opacity:.7;text-decoration:none;border-bottom:1px solid rgba(55,53,47,.18)}.table_of_contents-indent-1{margin-left:1.5em}.table_of_contents-indent-2{margin-left:3em}.table_of_contents-indent-3{margin-left:4.5em}
+.column-list{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:2em}
+.table{overflow:auto}table{border-collapse:collapse;font:14px/1.5 var(--font-ui)}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:#f7f6f3;font-weight:500}
+img{max-width:100%;border-radius:3px}figure{margin:1em 0}figure.image{text-align:center}figure.image-left{text-align:left}figure.image-right{text-align:right}.equation-container{overflow:auto;text-align:center}
+mark{color:inherit;background:none;border-radius:2px}.highlight-gray,.block-color-gray{color:#787774;fill:#787774}.highlight-gray_background,.block-color-gray_background{background:#f1f1ef}.highlight-brown,.block-color-brown{color:#9f6b53;fill:#9f6b53}.highlight-brown_background,.block-color-brown_background{background:#f4eeee}.highlight-orange,.block-color-orange{color:#d9730d;fill:#d9730d}.highlight-orange_background,.block-color-orange_background{background:#fbecdd}.highlight-yellow,.block-color-yellow{color:#cb912f;fill:#cb912f}.highlight-yellow_background,.block-color-yellow_background{background:#fbf3db}.highlight-teal,.block-color-teal{color:#448361;fill:#448361}.highlight-teal_background,.block-color-teal_background{background:#edf3ec}.highlight-blue,.block-color-blue{color:#337ea9;fill:#337ea9}.highlight-blue_background,.block-color-blue_background{background:#e7f3f8}.highlight-purple,.block-color-purple{color:#9065b0;fill:#9065b0}.highlight-purple_background,.block-color-purple_background{background:#f6f3f9}.highlight-pink,.block-color-pink{color:#c14c8a;fill:#c14c8a}.highlight-pink_background,.block-color-pink_background{background:#faf1f5}.highlight-red,.block-color-red{color:#d44c47;fill:#d44c47}.highlight-red_background,.block-color-red_background{background:#fdebec}
+.tags span{font:13px var(--font-ui);color:var(--muted);background:var(--soft);padding:2px 8px;border-radius:99px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:15px/1.5 var(--font-ui)}.card p{margin:0}
+.subpages,.backlinks{margin-top:3em;padding-top:1em;border-top:1px solid var(--line);font:15px/1.6 var(--font-ui)}.subpages h2,.backlinks h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+@media (max-width:800px){body.has-nav{display:block}.site-nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.has-nav main{padding:32px 20px}.column-list{display:block}}
+@media print{body{margin:0;max-width:none}.site-nav{display:none}body.has-nav{display:block}}
 `;

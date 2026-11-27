@@ -1057,6 +1057,66 @@ button.home-stat:hover {
   max-width: 100%;
 }
 
+/* coloured words and highlights in a page shown inside another, written with notion's names */
+.prose .page-embed-body mark[data-notion-highlight] {
+  background: none;
+  color: inherit;
+}
+.prose .page-embed-body mark.highlight-gray {
+  color: var(--c-gray-text);
+}
+.prose .page-embed-body mark.highlight-gray_background {
+  background: var(--c-gray);
+}
+.prose .page-embed-body mark.highlight-brown {
+  color: var(--c-brown-text);
+}
+.prose .page-embed-body mark.highlight-brown_background {
+  background: var(--c-brown);
+}
+.prose .page-embed-body mark.highlight-orange {
+  color: var(--c-orange-text);
+}
+.prose .page-embed-body mark.highlight-orange_background {
+  background: var(--c-orange);
+}
+.prose .page-embed-body mark.highlight-yellow {
+  color: var(--c-yellow-text);
+}
+.prose .page-embed-body mark.highlight-yellow_background {
+  background: var(--c-yellow);
+}
+.prose .page-embed-body mark.highlight-teal {
+  color: var(--c-green-text);
+}
+.prose .page-embed-body mark.highlight-teal_background {
+  background: var(--c-green);
+}
+.prose .page-embed-body mark.highlight-blue {
+  color: var(--c-blue-text);
+}
+.prose .page-embed-body mark.highlight-blue_background {
+  background: var(--c-blue);
+}
+.prose .page-embed-body mark.highlight-purple {
+  color: var(--c-purple-text);
+}
+.prose .page-embed-body mark.highlight-purple_background {
+  background: var(--c-purple);
+}
+.prose .page-embed-body mark.highlight-pink {
+  color: var(--c-pink-text);
+}
+.prose .page-embed-body mark.highlight-pink_background {
+  background: var(--c-pink);
+}
+.prose .page-embed-body mark.highlight-red {
+  color: var(--c-red-text);
+}
+.prose .page-embed-body mark.highlight-red_background {
+  background: var(--c-red);
+}
+
 /* flashcards */
 
 .review {
