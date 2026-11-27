@@ -30,4 +30,27 @@ describe('importing html', () => {
     );
     expect(doc.content!.map((node) => node.type)).toEqual(['heading', 'paragraph', 'heading', 'blockquote']);
   });
+
+  it('brings in notion callouts, colours and its table of contents as morrow blocks', () => {
+    const markdown = htmlFileToMarkdown(
+      `<article><div class="page-body">
+      <nav class="block-color-gray table_of_contents"><div class="table_of_contents-item table_of_contents-indent-0"><a class="table_of_contents-link" href="#a">Plan</a></div></nav>
+      <h2 id="a">Plan</h2>
+      <aside class="block-color-red_background callout" data-notion-callout="" data-notion-callout-background="red_background"><div style="font-size:1.5em"><span class="icon">🔥</span></div><div style="width:100%"><p>Hot <mark class="highlight-blue" data-notion-highlight="blue">blue</mark> and <mark class="highlight-yellow_background">marked</mark></p></div></aside>
+      </div></article>`,
+      'Note',
+    );
+    const doc = markdownToDoc(markdown);
+    const types = doc.content!.map((node) => node.type);
+    expect(types).toEqual(['heading', 'tableOfContents', 'heading', 'callout']);
+    const callout = doc.content![3]!;
+    expect(callout.attrs).toMatchObject({ tone: 'danger', icon: '🔥', backgroundColor: 'red' });
+    const words = callout.content![0]!.content!;
+    expect(words.find((node) => node.text === 'blue')!.marks).toEqual([
+      { type: 'textColor', attrs: { color: 'blue' } },
+    ]);
+    expect(words.find((node) => node.text === 'marked')!.marks).toEqual([
+      { type: 'highlight', attrs: { color: 'yellow' } },
+    ]);
+  });
 });

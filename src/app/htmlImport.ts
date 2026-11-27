@@ -1,6 +1,36 @@
 // html pages brought into morrow, from a file or inside a zip such as notion's html export, turned into the
 // markdown morrow keeps. pictures and links keep their addresses, a picture beside the page in the zip
 // comes in with it the way it would from markdown
+import { BACKGROUND_HEX, TEXT_HEX } from '../core/model';
+import type { ColorName } from '../core/model';
+
+// notion's colour names as morrow's, its teal is morrow's green
+const FROM_NOTION: Record<string, ColorName> = {
+  gray: 'gray',
+  brown: 'brown',
+  orange: 'orange',
+  yellow: 'yellow',
+  teal: 'green',
+  green: 'green',
+  blue: 'blue',
+  purple: 'purple',
+  pink: 'pink',
+  red: 'red',
+};
+
+// the colour notion gave something, from its highlight-red or block-color-red_background class, and
+// whether it is a background
+function notionColor(element: Element): { color: ColorName; background: boolean } | null {
+  const named =
+    element.getAttribute('data-notion-highlight') ??
+    element.getAttribute('data-notion-callout-background') ??
+    /(?:^|\s)(?:highlight|block-color)-([a-z]+(?:_background)?)(?:\s|$)/.exec(element.className)?.[1] ??
+    null;
+  if (!named) return null;
+  const background = named.endsWith('_background');
+  const color = FROM_NOTION[named.replace(/_background$/, '')];
+  return color ? { color, background } : null;
+}
 
 const BLOCK = new Set([
   'P',
@@ -45,7 +75,21 @@ function inline(node: Node): string {
     case 'U':
       return `<u>${inner()}</u>`;
     case 'MARK':
+    case 'SPAN': {
+      // notion's coloured words and highlights, in morrow's own colours
+      const found = notionColor(element);
+      if (found)
+        return found.background
+          ? `<mark style="background: ${BACKGROUND_HEX[found.color]}">${inner()}</mark>`
+          : `<span style="color: ${TEXT_HEX[found.color]}">${inner()}</span>`;
+      if (element.tagName === 'SPAN') {
+        // notion's underline
+        if (/border-bottom:\s*0?\.05em solid/.test(element.getAttribute('style') ?? ''))
+          return `<u>${inner()}</u>`;
+        return inner();
+      }
       return `==${inner()}==`;
+    }
     case 'CODE':
       return `\`${(element.textContent ?? '').replace(/`/g, "'")}\``;
     case 'BR':
@@ -172,6 +216,14 @@ function blocks(parent: Element): string[] {
       flush();
       const text = image(node);
       if (text) out.push(text);
+    } else if (node.matches('nav.table_of_contents, .table_of_contents')) {
+      // notion's table of contents, a list of links to its headings, becomes morrow's own that keeps up
+      flush();
+      out.push('<!-- toc -->');
+    } else if (tag === 'ASIDE' || node.hasAttribute('data-notion-callout')) {
+      // a notion callout with its emoji and colour
+      flush();
+      out.push(callout(node));
     } else if (tag === 'DETAILS') {
       flush();
       const summary = node.querySelector(':scope > summary');
@@ -190,6 +242,29 @@ function blocks(parent: Element): string[] {
   }
   flush();
   return out;
+}
+
+const TONE_OF: Partial<Record<ColorName, string>> = {
+  red: 'danger',
+  orange: 'warning',
+  yellow: 'warning',
+  green: 'tip',
+};
+
+function callout(element: Element): string {
+  const found = notionColor(element);
+  const icon = element.querySelector(':scope > div > .icon, :scope > .icon')?.textContent?.trim() ?? '';
+  const iconHolder = element.querySelector(':scope > div > .icon, :scope > .icon')?.closest('aside > *');
+  const body = document.createElement('div');
+  for (const child of [...element.childNodes]) if (child !== iconHolder) body.append(child.cloneNode(true));
+  const inner = blocks(body).join('\n\n');
+  const tone = (found && TONE_OF[found.color]) || 'note';
+  const meta = icon && [...icon].length <= 16 ? `|icon:${icon}` : '';
+  const quote = `[!${tone}${meta}]\n${inner}`
+    .split('\n')
+    .map((line) => (line ? `> ${line}` : '>'))
+    .join('\n');
+  return found ? `<!-- background: ${found.color} -->\n${quote}` : quote;
 }
 
 // an html page as markdown, with its title from the page's own title or first heading
