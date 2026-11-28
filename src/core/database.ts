@@ -274,6 +274,12 @@ export function formulaResult(
       if (other.type === 'formula') return formulaResult(page, other, database, depth + 1).value;
       const value = page.properties[other.id] ?? null;
       if (other.type === 'checkbox') return value === true;
+      // a property holding several things is a list, as in notion, so prop("Tags").length() counts them
+      if (other.type === 'multiSelect')
+        return (Array.isArray(value) ? value : [])
+          .map((id) => other.options.find((option) => option.id === id)?.name ?? '')
+          .filter(Boolean);
+      if (other.type === 'relation') return (Array.isArray(value) ? value : value ? [value] : []).map(String);
       if (other.type === 'number' || typeof value === 'boolean') return value as FormulaValue;
       const text = formatValue(other, value);
       return text === '' ? null : text;

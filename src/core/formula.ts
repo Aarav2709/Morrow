@@ -1,8 +1,12 @@
-// formula properties: a small expression language in the style of notion's, read and run without eval
+// formula properties: a small expression language that reads notion's formulas as notion runs them, without eval
 //   prop("Price") * prop("Count")
 //   if(prop("Done"), "✅", "⏳")
 //   dateBetween(prop("Due"), today(), "days")
+//   prop("Tags").filter(current != "Old").length()
+//   lets(total, prop("Price") * prop("Count"), total > 100 ? "Big" : "Small")
 export type FormulaValue = number | string | boolean | null;
+// what a formula works with on the way, lists too. a list it ends with is written out as text
+export type FormulaInput = FormulaValue | FormulaInput[];
 
 type Token =
   | { kind: 'number'; value: number }
@@ -12,11 +16,14 @@ type Token =
 
 type Expr =
   | { kind: 'literal'; value: FormulaValue }
+  | { kind: 'list'; items: Expr[] }
+  | { kind: 'name'; name: string }
   | { kind: 'call'; name: string; args: Expr[] }
   | { kind: 'unary'; op: string; arg: Expr }
-  | { kind: 'binary'; op: string; left: Expr; right: Expr };
+  | { kind: 'binary'; op: string; left: Expr; right: Expr }
+  | { kind: 'ternary'; test: Expr; yes: Expr; no: Expr };
 
-const MAX_LENGTH = 2000;
+const MAX_LENGTH = 4000;
 const MAX_DEPTH = 64;
 const OPERATORS = [
   '==',
@@ -25,6 +32,9 @@ const OPERATORS = [
   '>=',
   '&&',
   '||',
+  '≠',
+  '≤',
+  '≥',
   '+',
   '-',
   '*',
@@ -36,8 +46,14 @@ const OPERATORS = [
   '!',
   '(',
   ')',
+  '[',
+  ']',
   ',',
+  '?',
+  ':',
+  '.',
 ];
+const SAME_AS: Record<string, string> = { '≠': '!=', '≤': '<=', '≥': '>=' };
 
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
@@ -48,18 +64,30 @@ function tokenize(source: string): Token[] {
       i++;
       continue;
     }
-    if (/[0-9.]/.test(char)) {
+    // notion lets a formula carry notes between /* and */
+    if (source.startsWith('/*', i)) {
+      const close = source.indexOf('*/', i + 2);
+      if (close < 0) throw new Error('A note is missing its closing */');
+      i = close + 2;
+      continue;
+    }
+    if (/[0-9]/.test(char) || (char === '.' && /[0-9]/.test(source[i + 1] ?? ''))) {
       const match = /^\d*\.?\d+(e[+-]?\d+)?/i.exec(source.slice(i));
       if (!match) throw new Error(`Unexpected “${char}”`);
       tokens.push({ kind: 'number', value: Number(match[0]) });
       i += match[0].length;
       continue;
     }
-    if (char === '"' || char === "'") {
+    if (char === '"' || char === "'" || char === '“') {
+      const close = char === '“' ? '”' : char;
       let value = '';
       let j = i + 1;
-      for (; j < source.length && source[j] !== char; j++) {
-        if (source[j] === '\\' && j + 1 < source.length) j++;
+      for (; j < source.length && source[j] !== close; j++) {
+        if (source[j] === '\\' && j + 1 < source.length) {
+          j++;
+          value += source[j] === 'n' ? '\n' : source[j] === 't' ? '\t' : source[j];
+          continue;
+        }
         value += source[j];
       }
       if (j >= source.length) throw new Error('A piece of text is missing its closing quote');
@@ -67,15 +95,15 @@ function tokenize(source: string): Token[] {
       i = j + 1;
       continue;
     }
-    if (/[A-Za-z_]/.test(char)) {
-      const match = /^[A-Za-z_][A-Za-z0-9_]*/.exec(source.slice(i))!;
+    if (/[\p{L}_]/u.test(char)) {
+      const match = /^[\p{L}_][\p{L}\p{N}_]*/u.exec(source.slice(i))!;
       tokens.push({ kind: 'name', value: match[0] });
       i += match[0].length;
       continue;
     }
     const op = OPERATORS.find((candidate) => source.startsWith(candidate, i));
     if (!op) throw new Error(`Unexpected “${char}”`);
-    tokens.push({ kind: 'op', value: op });
+    tokens.push({ kind: 'op', value: SAME_AS[op] ?? op });
     i += op.length;
   }
   return tokens;
@@ -108,6 +136,27 @@ export function parseFormula(source: string): Expr {
     if (!isOp(value)) throw new Error(`Expected “${value}”`);
     pos++;
   };
+  const list = (close: string, depth: number): Expr[] => {
+    const items: Expr[] = [];
+    if (!isOp(close)) {
+      do {
+        items.push(ternary(depth + 1));
+      } while (isOp(',') && ++pos);
+    }
+    expect(close);
+    return items;
+  };
+  // test ? yes : no, the loosest of all
+  const ternary = (depth: number): Expr => {
+    if (depth > MAX_DEPTH) throw new Error('This formula is nested too deeply');
+    const test = level(0, depth + 1);
+    if (!isOp('?')) return test;
+    pos++;
+    const yes = ternary(depth + 1);
+    expect(':');
+    const no = ternary(depth + 1);
+    return { kind: 'ternary', test, yes, no };
+  };
   const level = (index: number, depth: number): Expr => {
     if (depth > MAX_DEPTH) throw new Error('This formula is nested too deeply');
     if (index === LEVELS.length) return unary(depth);
@@ -121,12 +170,31 @@ export function parseFormula(source: string): Expr {
     }
   };
   const unary = (depth: number): Expr => {
-    if (isOp('-') || isOp('!') || isOp('not')) {
+    if (depth > MAX_DEPTH) throw new Error('This formula is nested too deeply');
+    if (isOp('-') || isOp('+') || isOp('!') || isOp('not')) {
       const op = peek()!.value === 'not' ? '!' : String(peek()!.value);
       pos++;
-      return { kind: 'unary', op, arg: unary(depth + 1) };
+      const arg = unary(depth + 1);
+      return op === '+' ? { kind: 'call', name: 'tonumber', args: [arg] } : { kind: 'unary', op, arg };
     }
-    return primary(depth);
+    return postfix(depth);
+  };
+  // value.method(more) is method(value, more), the way notion writes prop("Name").length()
+  const postfix = (depth: number): Expr => {
+    let expr = primary(depth);
+    while (isOp('.')) {
+      pos++;
+      const token = peek();
+      if (!token || token.kind !== 'name') throw new Error('A name is needed after “.”');
+      pos++;
+      let more: Expr[] = [];
+      if (isOp('(')) {
+        pos++;
+        more = list(')', depth);
+      }
+      expr = { kind: 'call', name: token.value.toLowerCase(), args: [expr, ...more] };
+    }
+    return expr;
   };
   const primary = (depth: number): Expr => {
     const token = peek();
@@ -134,53 +202,74 @@ export function parseFormula(source: string): Expr {
     pos++;
     if (token.kind === 'number' || token.kind === 'string') return { kind: 'literal', value: token.value };
     if (token.kind === 'op' && token.value === '(') {
-      const inner = level(0, depth + 1);
+      const inner = ternary(depth + 1);
       expect(')');
       return inner;
     }
+    if (token.kind === 'op' && token.value === '[') return { kind: 'list', items: list(']', depth) };
     if (token.kind === 'name') {
       if (token.value === 'true' || token.value === 'false')
         return { kind: 'literal', value: token.value === 'true' };
-      if (!isOp('(')) throw new Error(`“${token.value}” needs brackets, like ${token.value}()`);
+      // a name without brackets is a variable from let, lets, map or filter, or a constant such as pi
+      if (!isOp('(')) return { kind: 'name', name: token.value };
       pos++;
-      const args: Expr[] = [];
-      if (!isOp(')')) {
-        do {
-          args.push(level(0, depth + 1));
-        } while (isOp(',') && ++pos);
-      }
-      expect(')');
-      return { kind: 'call', name: token.value.toLowerCase(), args };
+      return { kind: 'call', name: token.value.toLowerCase(), args: list(')', depth) };
     }
     throw new Error(`Unexpected “${token.value}”`);
   };
-  const expr = level(0, 0);
+  const expr = ternary(0);
   if (pos < tokens.length) throw new Error(`Unexpected “${String(tokens[pos]!.value)}”`);
   return expr;
 }
 
-const toNumber = (value: FormulaValue): number => {
+const DAY = 86_400_000;
+function toDate(value: FormulaInput): Date | null {
+  if (typeof value === 'number') return new Date(value);
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(value);
+  if (!match) return null;
+  return new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4] ?? 0),
+    Number(match[5] ?? 0),
+  );
+}
+
+const toNumber = (value: FormulaInput): number => {
   if (typeof value === 'number') return value;
   if (typeof value === 'boolean') return value ? 1 : 0;
   if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
     return Number(value);
   return NaN;
 };
-const toText = (value: FormulaValue): string =>
-  value === null ? '' : typeof value === 'number' ? String(Math.round(value * 1e10) / 1e10) : String(value);
-const truthy = (value: FormulaValue): boolean =>
-  value !== null && value !== false && value !== 0 && value !== '';
+const toText = (value: FormulaInput): string =>
+  value === null
+    ? ''
+    : Array.isArray(value)
+      ? value.map(toText).join(', ')
+      : typeof value === 'number'
+        ? String(Math.round(value * 1e10) / 1e10)
+        : String(value);
+const truthy = (value: FormulaInput): boolean =>
+  Array.isArray(value) ? value.length > 0 : value !== null && value !== false && value !== 0 && value !== '';
+const toList = (value: FormulaInput): FormulaInput[] =>
+  Array.isArray(value) ? value : value === null || value === '' ? [] : [value];
+const same = (a: FormulaInput, b: FormulaInput): boolean =>
+  typeof a === 'number' && typeof b === 'number' ? a === b : toText(a) === toText(b);
+const order = (a: FormulaInput, b: FormulaInput): number =>
+  typeof a === 'number' || typeof b === 'number'
+    ? toNumber(a) - toNumber(b)
+    : toText(a).localeCompare(toText(b), undefined, { numeric: true });
 
-const DAY = 86_400_000;
-function toDate(value: FormulaValue): Date | null {
-  if (typeof value === 'number') return new Date(value);
-  if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (!match) return null;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-}
-const dateText = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const pad = (value: number) => String(value).padStart(2, '0');
+const dateText = (date: Date) => {
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return date.getHours() || date.getMinutes()
+    ? `${day}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+    : day;
+};
 
 const UNITS: Record<string, number> = {
   days: DAY,
@@ -189,11 +278,128 @@ const UNITS: Record<string, number> = {
   week: 7 * DAY,
   hours: 3_600_000,
   hour: 3_600_000,
+  minutes: 60_000,
+  minute: 60_000,
+  seconds: 1000,
+  second: 1000,
+  milliseconds: 1,
+  millisecond: 1,
+};
+const MONTHS_IN: Record<string, number> = {
+  month: 1,
+  months: 1,
+  quarter: 3,
+  quarters: 3,
+  year: 12,
+  years: 12,
 };
 
-const FUNCTIONS: Record<string, (args: FormulaValue[], now: Date) => FormulaValue> = {
-  if: ([test, yes = null, no = null]) => (truthy(test ?? null) ? yes : no),
+function shift(value: FormulaInput, amount: number, unit: FormulaInput): FormulaValue {
+  const start = toDate(value);
+  if (!start) return null;
+  const step = toText(unit).toLowerCase();
+  const result = new Date(start);
+  if (MONTHS_IN[step]) result.setMonth(result.getMonth() + amount * MONTHS_IN[step]!);
+  else result.setTime(result.getTime() + amount * (UNITS[step] ?? DAY));
+  return dateText(result);
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ordinal = (n: number) =>
+  `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
+function isoWeek(date: Date): number {
+  const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
+  const first = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
+  return Math.ceil(((day.getTime() - first.getTime()) / DAY + 1) / 7);
+}
+
+// a date written the way formatDate's pattern asks, with the tokens notion takes from moment.js
+function formatDate(date: Date, how: string): string {
+  const hours12 = date.getHours() % 12 || 12;
+  const tokens: Record<string, () => string> = {
+    YYYY: () => String(date.getFullYear()),
+    YY: () => String(date.getFullYear()).slice(-2),
+    Q: () => String(Math.floor(date.getMonth() / 3) + 1),
+    MMMM: () => MONTH_NAMES[date.getMonth()]!,
+    MMM: () => MONTH_NAMES[date.getMonth()]!.slice(0, 3),
+    MM: () => pad(date.getMonth() + 1),
+    M: () => String(date.getMonth() + 1),
+    Do: () => ordinal(date.getDate()),
+    DD: () => pad(date.getDate()),
+    D: () => String(date.getDate()),
+    dddd: () => DAY_NAMES[date.getDay()]!,
+    ddd: () => DAY_NAMES[date.getDay()]!.slice(0, 3),
+    d: () => String(date.getDay()),
+    ww: () => pad(isoWeek(date)),
+    w: () => String(isoWeek(date)),
+    HH: () => pad(date.getHours()),
+    H: () => String(date.getHours()),
+    hh: () => pad(hours12),
+    h: () => String(hours12),
+    mm: () => pad(date.getMinutes()),
+    m: () => String(date.getMinutes()),
+    ss: () => pad(date.getSeconds()),
+    A: () => (date.getHours() < 12 ? 'AM' : 'PM'),
+    a: () => (date.getHours() < 12 ? 'am' : 'pm'),
+  };
+  return how.replace(
+    /\[([^\]]*)\]|YYYY|YY|Q|MMMM|MMM|MM|M|Do|DD|D|dddd|ddd|d|ww|w|HH|H|hh|h|mm|m|ss|A|a/g,
+    (token: string, literal: string | undefined) =>
+      literal !== undefined ? literal : (tokens[token]?.() ?? token),
+  );
+}
+
+// a pattern from a formula, which notion writes as a regular expression. one that isn't valid is its words
+function pattern(source: FormulaInput, flags = ''): RegExp {
+  const text = toText(source);
+  try {
+    return new RegExp(text, flags);
+  } catch {
+    return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+  }
+}
+
+const flatten = (value: FormulaInput): FormulaValue[] =>
+  Array.isArray(value) ? value.flatMap(flatten) : [value];
+const numbers = (args: FormulaInput[]) =>
+  args
+    .flatMap(flatten)
+    .map(toNumber)
+    .filter((value) => !Number.isNaN(value));
+const sizeOf = (value: FormulaInput) => Math.max(0, Math.min(1000, toNumber(value) || 0));
+
+const FUNCTIONS: Record<string, (args: FormulaInput[], now: Date) => FormulaInput> = {
   empty: ([value = null]) => !truthy(value),
+  equal: ([a = null, b = null]) => same(a, b),
+  unequal: ([a = null, b = null]) => !same(a, b),
+  and: (args) => args.every(truthy),
+  or: (args) => args.some(truthy),
+  not: ([value = null]) => !truthy(value),
+  // numbers
+  add: ([a = null, b = null]) =>
+    typeof a === 'string' || typeof b === 'string' ? toText(a) + toText(b) : toNumber(a) + toNumber(b),
+  subtract: ([a = null, b = null]) => toNumber(a) - toNumber(b),
+  multiply: ([a = null, b = null]) => toNumber(a) * toNumber(b),
+  divide: ([a = null, b = null]) => (toNumber(b) === 0 ? null : toNumber(a) / toNumber(b)),
+  mod: ([a = null, b = null]) => toNumber(a) % toNumber(b),
+  pow: ([a = null, b = null]) => toNumber(a) ** toNumber(b),
+  unaryminus: ([value = null]) => -toNumber(value),
+  unaryplus: ([value = null]) => toNumber(value),
   round: ([value = null, places = 0]) => {
     const factor = 10 ** Math.max(0, Math.min(10, toNumber(places)));
     return Math.round(toNumber(value) * factor) / factor;
@@ -202,74 +408,236 @@ const FUNCTIONS: Record<string, (args: FormulaValue[], now: Date) => FormulaValu
   ceil: ([value = null]) => Math.ceil(toNumber(value)),
   abs: ([value = null]) => Math.abs(toNumber(value)),
   sqrt: ([value = null]) => Math.sqrt(toNumber(value)),
-  min: (args) => Math.min(...args.map(toNumber)),
-  max: (args) => Math.max(...args.map(toNumber)),
-  sum: (args) =>
-    args.reduce<number>((total, value) => total + (Number.isNaN(toNumber(value)) ? 0 : toNumber(value)), 0),
-  length: ([value = null]) => toText(value).length,
-  concat: (args) => args.map(toText).join(''),
-  join: ([separator = '', ...args]) => args.map(toText).filter(Boolean).join(toText(separator)),
+  cbrt: ([value = null]) => Math.cbrt(toNumber(value)),
+  exp: ([value = null]) => Math.exp(toNumber(value)),
+  ln: ([value = null]) => Math.log(toNumber(value)),
+  log10: ([value = null]) => Math.log10(toNumber(value)),
+  log2: ([value = null]) => Math.log2(toNumber(value)),
+  sign: ([value = null]) => Math.sign(toNumber(value)),
+  pi: () => Math.PI,
+  e: () => Math.E,
+  min: (args) => (numbers(args).length ? Math.min(...numbers(args)) : null),
+  max: (args) => (numbers(args).length ? Math.max(...numbers(args)) : null),
+  sum: (args) => numbers(args).reduce((total, value) => total + value, 0),
+  mean: (args) => {
+    const list = numbers(args);
+    return list.length ? list.reduce((total, value) => total + value, 0) / list.length : null;
+  },
+  median: (args) => {
+    const list = numbers(args).sort((a, b) => a - b);
+    if (!list.length) return null;
+    const middle = Math.floor(list.length / 2);
+    return list.length % 2 ? list[middle]! : (list[middle - 1]! + list[middle]!) / 2;
+  },
+  number: ([value = null]) => toNumber(value),
+  // a date as a number is its time, as in notion
+  tonumber: ([value = null]) =>
+    typeof value === 'string' && Number.isNaN(toNumber(value)) && toDate(value)
+      ? toDate(value)!.getTime()
+      : toNumber(value),
+  // text
+  length: ([value = null]) => (Array.isArray(value) ? value.length : toText(value).length),
+  // lists joined into one, or text put together
+  concat: (args) =>
+    args.length && args.every(Array.isArray)
+      ? args.flatMap((arg) => arg as FormulaInput[])
+      : args.map(toText).join(''),
+  // notion's join(list, separator), and the older join(separator, text, text)
+  join: ([first = null, ...rest]) =>
+    Array.isArray(first)
+      ? first.map(toText).join(toText(rest[0] ?? ''))
+      : rest.map(toText).filter(Boolean).join(toText(first)),
   upper: ([value = null]) => toText(value).toUpperCase(),
   lower: ([value = null]) => toText(value).toLowerCase(),
+  trim: ([value = null]) => toText(value).trim(),
   contains: ([text = null, part = null]) => toText(text).toLowerCase().includes(toText(part).toLowerCase()),
-  replace: ([text = null, from = null, to = null]) => toText(text).split(toText(from)).join(toText(to)),
-  slice: ([text = null, start = 0, end = null]) =>
-    toText(text).slice(toNumber(start), end === null ? undefined : toNumber(end)),
-  number: ([value = null]) => toNumber(value),
+  startswith: ([text = null, part = null]) => toText(text).startsWith(toText(part)),
+  endswith: ([text = null, part = null]) => toText(text).endsWith(toText(part)),
+  test: ([text = null, find = null]) => pattern(find).test(toText(text)),
+  match: ([text = null, find = null]) => toText(text).match(pattern(find, 'g')) ?? [],
+  replace: ([text = null, find = null, to = null]) => toText(text).replace(pattern(find), toText(to)),
+  replaceall: ([text = null, find = null, to = null]) => toText(text).replace(pattern(find, 'g'), toText(to)),
+  substring: ([text = null, start = 0, end = null]) =>
+    toText(text).substring(toNumber(start), end === null ? undefined : toNumber(end)),
+  slice: ([value = null, start = 0, end = null]) => {
+    const to = end === null ? undefined : toNumber(end);
+    return Array.isArray(value) ? value.slice(toNumber(start), to) : toText(value).slice(toNumber(start), to);
+  },
+  repeat: ([text = null, times = 1]) => toText(text).repeat(sizeOf(times)),
+  padstart: ([text = null, size = 0, fill = ' ']) => toText(text).padStart(sizeOf(size), toText(fill) || ' '),
+  padend: ([text = null, size = 0, fill = ' ']) => toText(text).padEnd(sizeOf(size), toText(fill) || ' '),
+  split: ([text = null, separator = '']) => toText(text).split(toText(separator)),
   text: ([value = null]) => toText(value),
   format: ([value = null]) => toText(value),
+  // colours, styles and links are notion's way of showing text, here they are its words
+  style: ([value = null]) => toText(value),
+  unstyle: ([value = null]) => toText(value),
+  link: ([label = null, url = null]) => toText(label) || toText(url),
+  // dates
   now: (_args, now) => now.getTime(),
-  today: (_args, now) => dateText(now),
-  dateadd: ([date = null, amount = 0, unit = 'days']) => {
-    const start = toDate(date);
-    if (!start) return null;
-    const step = toText(unit).toLowerCase();
-    const result = new Date(start);
-    if (step.startsWith('month')) result.setMonth(result.getMonth() + toNumber(amount));
-    else if (step.startsWith('year')) result.setFullYear(result.getFullYear() + toNumber(amount));
-    else result.setTime(result.getTime() + toNumber(amount) * (UNITS[step] ?? DAY));
-    return dateText(result);
-  },
+  today: (_args, now) => dateText(new Date(now.getFullYear(), now.getMonth(), now.getDate())),
+  timestamp: ([date = null]) => toDate(date)?.getTime() ?? null,
+  fromtimestamp: ([ms = null]) => (Number.isFinite(toNumber(ms)) ? dateText(new Date(toNumber(ms))) : null),
+  dateadd: ([date = null, amount = 0, unit = 'days']) => shift(date, toNumber(amount), unit),
+  datesubtract: ([date = null, amount = 0, unit = 'days']) => shift(date, -toNumber(amount), unit),
   datebetween: ([a = null, b = null, unit = 'days']) => {
     const first = toDate(a);
     const second = toDate(b);
     if (!first || !second) return null;
-    return Math.trunc((first.getTime() - second.getTime()) / (UNITS[toText(unit).toLowerCase()] ?? DAY));
+    const step = toText(unit).toLowerCase();
+    if (MONTHS_IN[step]) {
+      let months = (first.getFullYear() - second.getFullYear()) * 12 + first.getMonth() - second.getMonth();
+      // a month not yet full isn't counted, the way days and weeks aren't
+      if (months > 0 && first.getDate() < second.getDate()) months--;
+      if (months < 0 && first.getDate() > second.getDate()) months++;
+      return Math.trunc(months / MONTHS_IN[step]!);
+    }
+    return Math.trunc((first.getTime() - second.getTime()) / (UNITS[step] ?? DAY));
+  },
+  // a date in morrow is one day, so its start and its end are that day
+  datestart: ([date = null]) => (toDate(date) ? dateText(toDate(date)!) : null),
+  dateend: ([date = null]) => (toDate(date) ? dateText(toDate(date)!) : null),
+  formatdate: ([date = null, how = 'MMMM D, YYYY']) => {
+    const value = toDate(date);
+    return value ? formatDate(value, toText(how)) : null;
+  },
+  parsedate: ([text = null]) => {
+    const value = toDate(toText(text)) ?? new Date(toText(text));
+    return Number.isNaN(value.getTime()) ? null : dateText(value);
   },
   year: ([date = null]) => toDate(date)?.getFullYear() ?? null,
   month: ([date = null]) => (toDate(date) ? toDate(date)!.getMonth() + 1 : null),
-  day: ([date = null]) => toDate(date)?.getDate() ?? null,
+  // notion's day() is the day of the week, monday 1 to sunday 7, and date() is the day of the month
+  day: ([date = null]) => (toDate(date) ? toDate(date)!.getDay() || 7 : null),
+  date: ([date = null]) => toDate(date)?.getDate() ?? null,
+  week: ([date = null]) => (toDate(date) ? isoWeek(toDate(date)!) : null),
+  hour: ([date = null]) => toDate(date)?.getHours() ?? null,
+  minute: ([date = null]) => toDate(date)?.getMinutes() ?? null,
+  // lists
+  at: ([list = null, index = 0]) => toList(list).at(toNumber(index)) ?? null,
+  first: ([list = null]) => toList(list)[0] ?? null,
+  last: ([list = null]) => toList(list).at(-1) ?? null,
+  sort: ([list = null]) => [...toList(list)].sort(order),
+  reverse: ([list = null]) => [...toList(list)].reverse(),
+  unique: ([list = null]) =>
+    toList(list).filter((item, index, all) => all.findIndex((other) => same(other, item)) === index),
+  includes: ([list = null, value = null]) =>
+    Array.isArray(list) ? list.some((item) => same(item, value)) : toText(list).includes(toText(value)),
+  flat: ([list = null]) => flatten(toList(list)),
 };
 
+// the functions, by the names formulas use, for the help under a formula
+export const FORMULA_NAMES = [
+  'prop',
+  'if',
+  'ifs',
+  'let',
+  'lets',
+  'empty',
+  'round',
+  'floor',
+  'ceil',
+  'abs',
+  'min',
+  'max',
+  'sum',
+  'mean',
+  'median',
+  'mod',
+  'pow',
+  'sqrt',
+  'toNumber',
+  'length',
+  'concat',
+  'join',
+  'split',
+  'upper',
+  'lower',
+  'trim',
+  'contains',
+  'startsWith',
+  'endsWith',
+  'test',
+  'match',
+  'replace',
+  'replaceAll',
+  'substring',
+  'slice',
+  'repeat',
+  'padStart',
+  'format',
+  'today',
+  'now',
+  'dateAdd',
+  'dateSubtract',
+  'dateBetween',
+  'formatDate',
+  'timestamp',
+  'fromTimestamp',
+  'year',
+  'month',
+  'week',
+  'date',
+  'day',
+  'hour',
+  'minute',
+  'at',
+  'first',
+  'last',
+  'sort',
+  'reverse',
+  'unique',
+  'includes',
+  'map',
+  'filter',
+  'find',
+  'some',
+  'every',
+  'count',
+  'flat',
+  'rollup',
+];
+
 // what rollup("Relation", "Property", "sum") works out from the rows a relation points at
-export type Rollup = (relation: string, prop: string, how: string) => FormulaValue;
+export type Rollup = (relation: string, prop: string, how: string) => FormulaInput;
+
+type Scope = ReadonlyMap<string, FormulaInput>;
 
 export function evaluateFormula(
   expr: Expr,
-  prop: (name: string) => FormulaValue,
+  prop: (name: string) => FormulaInput,
   now = new Date(),
   rollup?: Rollup,
 ): FormulaValue {
   let steps = 0;
-  const run = (node: Expr): FormulaValue => {
-    if (++steps > 10_000) throw new Error('This formula takes too long');
+  const run = (node: Expr, scope: Scope): FormulaInput => {
+    if (++steps > 50_000) throw new Error('This formula takes too long');
     switch (node.kind) {
       case 'literal':
         return node.value;
+      case 'list':
+        return node.items.map((item) => run(item, scope));
+      case 'name': {
+        if (scope.has(node.name)) return scope.get(node.name)!;
+        const lower = node.name.toLowerCase();
+        if (lower === 'pi') return Math.PI;
+        if (lower === 'e') return Math.E;
+        throw new Error(`“${node.name}” needs brackets, like ${node.name}(), or a let() that names it`);
+      }
+      case 'ternary':
+        return truthy(run(node.test, scope)) ? run(node.yes, scope) : run(node.no, scope);
       case 'unary': {
-        const value = run(node.arg);
+        const value = run(node.arg, scope);
         return node.op === '!' ? !truthy(value) : -toNumber(value);
       }
       case 'binary': {
-        if (node.op === '&&') return truthy(run(node.left)) && truthy(run(node.right));
-        if (node.op === '||') return truthy(run(node.left)) || truthy(run(node.right));
-        const left = run(node.left);
-        const right = run(node.right);
+        if (node.op === '&&') return truthy(run(node.left, scope)) && truthy(run(node.right, scope));
+        if (node.op === '||') return truthy(run(node.left, scope)) || truthy(run(node.right, scope));
+        const left = run(node.left, scope);
+        const right = run(node.right, scope);
         switch (node.op) {
           case '+':
-            return typeof left === 'string' || typeof right === 'string'
-              ? toText(left) + toText(right)
-              : toNumber(left) + toNumber(right);
+            return FUNCTIONS.add!([left, right], now);
           case '-':
             return toNumber(left) - toNumber(right);
           case '*':
@@ -281,46 +649,110 @@ export function evaluateFormula(
           case '^':
             return toNumber(left) ** toNumber(right);
           case '==':
-            return toText(left) === toText(right);
+            return same(left, right);
           case '!=':
-            return toText(left) !== toText(right);
+            return !same(left, right);
           default: {
-            const order =
-              typeof left === 'number' || typeof right === 'number'
-                ? toNumber(left) - toNumber(right)
-                : toText(left).localeCompare(toText(right));
-            return node.op === '<'
-              ? order < 0
-              : node.op === '<='
-                ? order <= 0
-                : node.op === '>'
-                  ? order > 0
-                  : order >= 0;
+            const sign = order(left, right);
+            if (node.op === '<') return sign < 0;
+            if (node.op === '<=') return sign <= 0;
+            if (node.op === '>') return sign > 0;
+            return sign >= 0;
           }
         }
       }
       case 'call': {
-        if (node.name === 'prop') {
-          const name = node.args[0] ? toText(run(node.args[0])) : '';
-          return prop(name);
-        }
-        if (node.name === 'rollup') {
-          const [relation, target, how] = node.args.map((arg) => toText(run(arg)));
-          return rollup ? rollup(relation ?? '', target ?? '', how || 'count') : null;
-        }
+        const special = SPECIAL[node.name];
+        if (special) return special(node.args, scope);
         const fn = FUNCTIONS[node.name];
         if (!fn) throw new Error(`There is no function called ${node.name}()`);
-        // if only runs the branch it needs
-        if (node.name === 'if') {
-          const test = node.args[0] ? run(node.args[0]) : null;
-          const branch = truthy(test) ? node.args[1] : node.args[2];
-          return branch ? run(branch) : null;
-        }
-        return fn(node.args.map(run), now);
+        return fn(
+          node.args.map((arg) => run(arg, scope)),
+          now,
+        );
       }
     }
   };
-  const result = run(expr);
+  // runs a part once for each item of a list, with the item as current and where it is as index
+  const eachItem = (args: Expr[], scope: Scope) => {
+    const list = toList(args[0] ? run(args[0], scope) : null);
+    const body = args[1];
+    if (!body) throw new Error('This needs a list and what to work out for each item');
+    const scoped = new Map(scope);
+    return {
+      list,
+      check: (item: FormulaInput, index: number) => {
+        scoped.set('current', item);
+        scoped.set('index', index);
+        return run(body, scoped);
+      },
+    };
+  };
+  const binding = (name: string) => (args: Expr[], scope: Scope) => {
+    const scoped = new Map(scope);
+    let i = 0;
+    for (; i < args.length - 1; i += 2) {
+      const variable = args[i]!;
+      if (variable.kind !== 'name') throw new Error(`${name}() needs a name for each value`);
+      if (i + 1 >= args.length - 1) throw new Error(`${name}() needs what to work out last`);
+      scoped.set(variable.name, run(args[i + 1]!, scoped));
+    }
+    const result = args[i];
+    if (!result) throw new Error(`${name}() needs what to work out last`);
+    return run(result, scoped);
+  };
+  // functions that only run the parts they need, or run a part once for each item of a list
+  const SPECIAL: Record<string, (args: Expr[], scope: Scope) => FormulaInput> = {
+    prop: (args, scope) => prop(args[0] ? toText(run(args[0], scope)) : ''),
+    rollup: (args, scope) => {
+      const [relation, target, how] = args.map((arg) => toText(run(arg, scope)));
+      return rollup ? rollup(relation ?? '', target ?? '', how || 'count') : null;
+    },
+    if: (args, scope) => {
+      const branch = truthy(args[0] ? run(args[0], scope) : null) ? args[1] : args[2];
+      return branch ? run(branch, scope) : null;
+    },
+    // ifs(test, value, test, value, ..., otherwise)
+    ifs: (args, scope) => {
+      for (let i = 0; i + 1 < args.length; i += 2)
+        if (truthy(run(args[i]!, scope))) return run(args[i + 1]!, scope);
+      return args.length % 2 ? run(args.at(-1)!, scope) : null;
+    },
+    // let(name, value, result) and lets(name, value, name, value, ..., result)
+    let: binding('let'),
+    lets: binding('lets'),
+    map: (args, scope) => {
+      const { list, check } = eachItem(args, scope);
+      return list.map(check);
+    },
+    filter: (args, scope) => {
+      const { list, check } = eachItem(args, scope);
+      return list.filter((item, index) => truthy(check(item, index)));
+    },
+    find: (args, scope) => {
+      const { list, check } = eachItem(args, scope);
+      return list.find((item, index) => truthy(check(item, index))) ?? null;
+    },
+    findindex: (args, scope) => {
+      const { list, check } = eachItem(args, scope);
+      return list.findIndex((item, index) => truthy(check(item, index)));
+    },
+    some: (args, scope) => {
+      const { list, check } = eachItem(args, scope);
+      return list.some((item, index) => truthy(check(item, index)));
+    },
+    every: (args, scope) => {
+      const { list, check } = eachItem(args, scope);
+      return list.every((item, index) => truthy(check(item, index)));
+    },
+    count: (args, scope) => {
+      if (args.length < 2) return toList(args[0] ? run(args[0], scope) : null).length;
+      const { list, check } = eachItem(args, scope);
+      return list.filter((item, index) => truthy(check(item, index))).length;
+    },
+  };
+  const result = run(expr, new Map());
+  if (Array.isArray(result)) return toText(result);
   return typeof result === 'number' && !Number.isFinite(result) ? null : result;
 }
 
@@ -329,7 +761,7 @@ const cache = new Map<string, Expr | Error>();
 // runs a formula's source, a mistake in it becomes a message instead of a value
 export function computeFormula(
   source: string,
-  prop: (name: string) => FormulaValue,
+  prop: (name: string) => FormulaInput,
   now = new Date(),
   rollup?: Rollup,
 ): { value: FormulaValue; error: string | null } {

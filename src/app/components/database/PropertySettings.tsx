@@ -2,6 +2,7 @@ import { EyeOff, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Command } from '../../../core/commands';
 import { convertValue, formatValue, formulaResult, optionsFromValues, rowsOf } from '../../../core/database';
+import { FORMULA_NAMES } from '../../../core/formula';
 import { COLORS, displayTitle, PROP_TYPES } from '../../../core/model';
 import type { ColorName, DatabaseDef, PageId, PropDef, PropType, ViewDef } from '../../../core/model';
 import { reservedPropertyName } from '../../../core/vault/pageFile';
@@ -321,8 +322,7 @@ export function PropertySettings({
 }
 
 // the formula language's functions, by their names in formulas, which stay the same in every language
-const FORMULA_FUNCTIONS =
-  'if, empty, round, floor, ceil, abs, min, max, sum, length, concat, join, upper, lower, contains, replace, slice, today, now, dateAdd, dateBetween, year, month, day, rollup';
+const FORMULA_FUNCTIONS = FORMULA_NAMES.join(', ');
 
 // which pages a relation picks from: any page, or the rows of one database, this one or another
 function RelationTarget({ dbId, prop }: { dbId: PageId; prop: PropDef }) {
@@ -363,6 +363,8 @@ const FORMULA_EXAMPLES = [
   'if(prop("Done"), "✅", "⏳")',
   'dateBetween(prop("Due"), today(), "days")',
   'concat(prop("Name"), " · ", prop("Status"))',
+  'prop("Tags").filter(current != "Old").length()',
+  'formatDate(prop("Due"), "ddd, MMM D")',
 ];
 
 // the expression a formula property runs, checked against the first row as you type
