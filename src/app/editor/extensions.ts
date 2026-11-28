@@ -218,6 +218,20 @@ const ToggleSummary = DetailsSummary.extend({
 
 // typing " and a space starts a quote and > and a space starts a toggle, the way notion does
 const Quote = Blockquote.extend({
+  // a quote is shown at the size of the words around it, or large as a pull quote
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      size: {
+        default: null,
+        parseHTML: (element) =>
+          element.getAttribute('data-size') === 'large' || element.classList.contains('quote-large')
+            ? 'large'
+            : null,
+        renderHTML: (attrs) => (attrs.size === 'large' ? { 'data-size': 'large', class: 'quote-large' } : {}),
+      },
+    };
+  },
   addInputRules() {
     return [wrappingInputRule({ find: /^\s*["“]\s$/, type: this.type })];
   },

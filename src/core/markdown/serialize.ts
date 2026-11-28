@@ -66,6 +66,7 @@ function blocks(nodes: DocNode[], options: SerializeOptions): string {
       ...(node.type === 'orderedList' && node.attrs?.type === 'a' ? [LETTERS_COMMENT] : []),
       ...(node.type === 'paragraph' && node.attrs?.embedTitle === false ? [EMBED_TITLE_COMMENT] : []),
       ...(node.type === 'codeBlock' && node.attrs?.preview === true ? [PREVIEW_COMMENT] : []),
+      ...(node.type === 'blockquote' && node.attrs?.size === 'large' ? [LARGE_QUOTE_COMMENT] : []),
       ...(node.type === 'image' && (node.attrs?.align === 'left' || node.attrs?.align === 'right')
         ? [ALIGN_COMMENT(String(node.attrs.align))]
         : []),
@@ -283,6 +284,8 @@ export const EMBED_TITLE_COMMENT = '<!-- embed: no title -->';
 export const PREVIEW_COMMENT = '<!-- preview -->';
 // a numbered list counted a, b, c. markdown only has numbers, so other apps show it numbered
 export const LETTERS_COMMENT = '<!-- letters -->';
+// a quote shown large, as a pull quote
+export const LARGE_QUOTE_COMMENT = '<!-- quote: large -->';
 
 export function blockBackground(node: DocNode): ColorName | null {
   const color = node.attrs?.backgroundColor;

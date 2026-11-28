@@ -169,6 +169,13 @@
   margin-top: 0.4em;
 }
 
+/* a pull quote, larger than the words around it */
+.prose blockquote.quote-large {
+  font-size: 1.35em;
+  line-height: 1.45;
+  color: var(--text);
+}
+
 .prose hr {
   border: 0;
   border-top: 1px solid var(--border-strong);

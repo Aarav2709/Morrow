@@ -185,6 +185,19 @@ describe('markdown import', () => {
     expect(docToMarkdown({ type: 'doc', content: [wide] }).trimEnd()).toBe('> [!note|wide]- Folded\n> Body');
   });
 
+  it('keeps a large quote large through a save and load', () => {
+    const doc: DocNode = {
+      type: 'doc',
+      content: [{ type: 'blockquote', attrs: { size: 'large' }, content: [p(text('Said'))] }],
+    };
+    const markdown = docToMarkdown(doc);
+    expect(markdown).toBe('<!-- quote: large -->\n> Said\n');
+    expect(markdownToDoc(markdown).content![0]).toMatchObject({
+      type: 'blockquote',
+      attrs: { size: 'large' },
+    });
+  });
+
   it('keeps a callout background through a save and load', () => {
     const doc: DocNode = {
       type: 'doc',

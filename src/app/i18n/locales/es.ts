@@ -1042,6 +1042,8 @@ export const es: TranslationSchema = {
     duplicate: 'Duplicar',
     delete: 'Eliminar',
     callout: 'Nota destacada',
+    quoteSize: 'Tamaño de la cita',
+    quoteSizes: { default: 'Normal', large: 'Grande' },
     note: 'Nota',
     tip: 'Consejo',
     warning: 'Aviso',

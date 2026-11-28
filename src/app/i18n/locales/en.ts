@@ -1032,6 +1032,8 @@ export const en = {
     duplicate: 'Duplicate',
     delete: 'Delete',
     callout: 'Callout',
+    quoteSize: 'Quote size',
+    quoteSizes: { default: 'Default', large: 'Large' },
     note: 'Note',
     tip: 'Tip',
     warning: 'Warning',

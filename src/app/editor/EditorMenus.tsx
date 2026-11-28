@@ -1375,6 +1375,24 @@ export function BlockMenu({
       })),
     },
     { separator: true },
+    // a quote at the size of the page's words, or large as a pull quote
+    ...(block?.type.name === 'blockquote' && !range
+      ? [
+          {
+            label: t('editor.quoteSize'),
+            icon: Quote,
+            submenu: (['default', 'large'] as const).map((size) => ({
+              label: t(`editor.quoteSizes.${size}`),
+              checked: (block.attrs.size === 'large' ? 'large' : 'default') === size,
+              onSelect: () => {
+                editor.view.dispatch(
+                  editor.state.tr.setNodeAttribute(request.pos, 'size', size === 'large' ? 'large' : null),
+                );
+              },
+            })),
+          },
+        ]
+      : []),
     ...(alignable
       ? [
           {

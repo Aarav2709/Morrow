@@ -13,6 +13,7 @@ import {
   PREVIEW_COMMENT,
   calloutIcon,
   LETTERS_COMMENT,
+  LARGE_QUOTE_COMMENT,
   HEADER_COLUMN,
   imageWidth,
   toggleLevel,
@@ -365,6 +366,10 @@ export function markdownToDoc(source: string, options: ParseOptions = {}): DocNo
           }
           if (token.content.trim() === LETTERS_COMMENT) {
             note({ type: 'a' });
+            break;
+          }
+          if (token.content.trim() === LARGE_QUOTE_COMMENT) {
+            note({ size: 'large' });
             break;
           }
         }
