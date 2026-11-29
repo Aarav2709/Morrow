@@ -8,6 +8,7 @@ import {
   FileWarning,
   Image as ImageIcon,
   ListPlus,
+  TableOfContents,
   RotateCcw,
   Smile,
   Trash2,
@@ -25,6 +26,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { docToPlainText, findUnknownTypes, isDocEmpty } from '../../core/doc';
 import { backlinksTo, unlinkedMentions } from '../../core/links';
 import { displayTitle, emptyDoc } from '../../core/model';
@@ -927,6 +929,12 @@ function Outline({ doc }: { doc: DocNode }) {
     observer.observe(view);
     return () => observer.disconnect();
   }, [enough]);
+  // too narrow for the list beside the page, as a side of a split is, it opens from a button in the top bar
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    setSlot(ref.current?.closest('.view')?.querySelector<HTMLElement>('.topbar-outline-slot') ?? null);
+  }, [enough]);
   useEffect(() => {
     const view = ref.current?.closest('.view');
     const scroller = view?.querySelector('.page-scroll');
@@ -977,6 +985,34 @@ function Outline({ doc }: { doc: DocNode }) {
       if (!next.delete(index)) next.add(index);
       return next;
     });
+  const list = (
+    <ul>
+      {headings.map((heading, index) =>
+        hidden.has(index) ? null : (
+          <li
+            key={index}
+            className={index === marked ? 'is-active' : undefined}
+            style={{ '--level': heading.level } as React.CSSProperties}
+          >
+            {hasChildren(index) && (
+              <button
+                type="button"
+                className="outline-fold"
+                aria-expanded={!folded.has(index)}
+                aria-label={folded.has(index) ? t('common.expand') : t('common.collapse')}
+                onClick={() => toggle(index)}
+              >
+                <ChevronRight size={12} />
+              </button>
+            )}
+            <button type="button" className="outline-link" onClick={() => jump(index)}>
+              {heading.text}
+            </button>
+          </li>
+        ),
+      )}
+    </ul>
+  );
   return (
     <nav
       ref={ref}
@@ -985,32 +1021,34 @@ function Outline({ doc }: { doc: DocNode }) {
       aria-label={t('page.outlineAria')}
     >
       <p className="page-outline-title">{t('page.onThisPage')}</p>
-      <ul>
-        {headings.map((heading, index) =>
-          hidden.has(index) ? null : (
-            <li
-              key={index}
-              className={index === marked ? 'is-active' : undefined}
-              style={{ '--level': heading.level } as React.CSSProperties}
+      {roomy && list}
+      {!roomy &&
+        slot &&
+        createPortal(
+          <span
+            className={`outline-pop${opened ? ' is-open' : ''}`}
+            onMouseEnter={() => setOpened(true)}
+            onMouseLeave={() => setOpened(false)}
+          >
+            <button
+              type="button"
+              className={`icon-button${opened ? ' is-active' : ''}`}
+              aria-label={t('page.onThisPage')}
+              title={t('page.onThisPage')}
+              aria-expanded={opened}
+              onClick={() => setOpened((current) => !current)}
             >
-              {hasChildren(index) && (
-                <button
-                  type="button"
-                  className="outline-fold"
-                  aria-expanded={!folded.has(index)}
-                  aria-label={folded.has(index) ? t('common.expand') : t('common.collapse')}
-                  onClick={() => toggle(index)}
-                >
-                  <ChevronRight size={12} />
-                </button>
-              )}
-              <button type="button" className="outline-link" onClick={() => jump(index)}>
-                {heading.text}
-              </button>
-            </li>
-          ),
+              <TableOfContents size={16} strokeWidth={1.75} />
+            </button>
+            {opened && (
+              <div className="outline-pop-panel page-outline-panel popover" role="navigation">
+                <p className="page-outline-title">{t('page.onThisPage')}</p>
+                {list}
+              </div>
+            )}
+          </span>,
+          slot,
         )}
-      </ul>
     </nav>
   );
 }

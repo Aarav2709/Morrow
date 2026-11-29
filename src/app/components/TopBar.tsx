@@ -275,6 +275,8 @@ export function TopBar({
             >
               {t('topBar.edited', { time: relativeTime(page.updatedAt) })}
             </span>
+            {/* a page's outline opens from here when the page is too narrow to show it beside itself */}
+            <span className="topbar-outline-slot" />
             <ReadingToggle />
             <button
               type="button"

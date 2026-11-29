@@ -1599,20 +1599,44 @@ td:hover .prop-empty,
 .page-outline.is-roomy {
   visibility: visible;
 }
-.page-outline-title {
+/* the outline opened from the top bar, when the page is too narrow to show it beside itself */
+.topbar-outline-slot {
+  display: contents;
+}
+.outline-pop {
+  position: relative;
+  display: inline-flex;
+}
+.outline-pop-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 50;
+  width: 240px;
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+  /* right under the button with no gap, so the pointer stays on it moving down into the list */
+  padding: 10px 8px 10px 10px;
+  font: var(--text-sm) var(--font-ui);
+  text-align: left;
+}
+.page-outline-title,
+.page-outline-panel .page-outline-title {
   color: var(--text-faint);
   margin: 0 0 6px;
   font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
-.page-outline ul {
+.page-outline ul,
+.page-outline-panel ul {
   list-style: none;
   margin: 0;
   padding: 0;
   border-left: 1px solid var(--border);
 }
-.page-outline li {
+.page-outline li,
+.page-outline-panel li {
   position: relative;
   padding-left: calc((var(--level) - 1) * 12px);
 }
@@ -1633,7 +1657,8 @@ td:hover .prop-empty,
   color: var(--text);
   background: var(--hover);
 }
-.page-outline li.is-active > .outline-link {
+.page-outline li.is-active > .outline-link,
+.page-outline-panel li.is-active > .outline-link {
   color: var(--text);
   font-weight: 550;
   border-left-color: var(--accent);
@@ -1661,6 +1686,7 @@ td:hover .prop-empty,
 }
 .outline-fold[aria-expanded='false'],
 .page-outline:hover .outline-fold,
+.page-outline-panel:hover .outline-fold,
 .outline-fold:focus-visible {
   opacity: 1;
 }
