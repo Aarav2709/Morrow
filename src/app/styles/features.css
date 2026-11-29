@@ -761,6 +761,24 @@ textarea.text-input.small {
 .db-table .is-frozen-last {
   box-shadow: inset -1px 0 0 var(--border-strong);
 }
+/* the header and first rows kept in place while the table scrolls up and down. the table scrolls in a box of
+   its own then, a box that scrolls sideways is also the one a row sticks to */
+.db-table-wrap.has-frozen-rows {
+  max-height: min(70vh, 720px);
+  overflow: auto;
+}
+.has-frozen-rows .db-table tr.is-pinned > * {
+  position: sticky;
+  top: var(--pin-top, 0);
+  z-index: 3;
+  background: var(--bg);
+}
+.has-frozen-rows .db-table tr.is-pinned > .is-frozen {
+  z-index: 4 !important;
+}
+.has-frozen-rows .db-table tr.is-pinned-last > * {
+  box-shadow: inset 0 -1px 0 var(--border-strong);
+}
 /* a tick box sits in the middle of its column, the box is a block of its own so it is centred by its margins */
 .db-table td.db-col-checkbox .prop-checkbox {
   margin: 0 auto;

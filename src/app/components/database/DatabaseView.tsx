@@ -928,6 +928,33 @@ function Toolbar({
               </select>
             </label>
           )}
+          {view.type === 'table' && (
+            <label className="field">
+              <span>{t('database.frozenRows')}</span>
+              <select
+                className="text-input small"
+                value={String(view.frozenRows ?? 0)}
+                onChange={(event) =>
+                  updateView(dbId, view.id, (current) => {
+                    const { frozenRows: _old, ...rest } = current;
+                    const frozenRows = Number(event.target.value);
+                    return frozenRows > 0 ? { ...rest, frozenRows } : rest;
+                  })
+                }
+              >
+                <option value="0">{t('database.frozenNone')}</option>
+                {[1, 2, 3, 4].map((count) => (
+                  <option key={count} value={count}>
+                    {count === 1
+                      ? t('database.frozenHeader')
+                      : count === 2
+                        ? t('database.frozenHeaderAndFirst')
+                        : t('database.frozenHeaderAndCount', { count: count - 1 })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {view.type !== 'calendar' && view.type !== 'board' && view.type !== 'timeline' && (
             <label className="field">
               <span>{t('database.loadLimit')}</span>
@@ -1271,6 +1298,23 @@ function TableView({
   const [dragging, setDragging] = useState<{ key: string; width: number } | null>(null);
   // the column being dragged to another place
   const [moving, setMoving] = useState<string | null>(null);
+  // where each of the rows kept in place starts, measured from the table as it is drawn
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [rowTops, setRowTops] = useState<number[]>([]);
+  const frozenRowCount = view.frozenRows ?? 0;
+  useEffect(() => {
+    const table = wrapRef.current?.querySelector('table');
+    if (!table || frozenRowCount === 0) return;
+    const measure = () => {
+      const next = Array.from(table.rows)
+        .slice(0, frozenRowCount)
+        .map((row) => row.offsetTop);
+      setRowTops((current) => (current.join() === next.join() ? current : next));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [frozenRowCount, rows.length]);
   const columns = viewColumns(view, props);
   const keyOf = (column: (typeof columns)[number]) => (column === TITLE_PROP ? TITLE_PROP : column.id);
   const moveColumn = (key: string, before: string) =>
@@ -1322,8 +1366,18 @@ function TableView({
     index < frozen ? ` is-frozen${index === frozen - 1 ? ' is-frozen-last' : ''}` : '';
   const selectStuck: React.CSSProperties | undefined =
     frozen > 0 ? { position: 'sticky', left: 0, zIndex: 2 } : undefined;
+  // the header row and the first rows the view keeps in place while the table scrolls up and down. the
+  // table then scrolls in a box of its own, as a spreadsheet does, each kept row from where the ones above
+  // it end
+  const frozenRows = view.frozenRows ?? 0;
+  const pinned = (row: number): React.CSSProperties | undefined =>
+    row < frozenRows ? ({ '--pin-top': `${rowTops[row] ?? 0}px` } as React.CSSProperties) : undefined;
   return (
-    <div className="db-table-wrap">
+    <div
+      className={`db-table-wrap${frozenRows > 0 ? ' has-frozen-rows' : ''}`}
+      ref={wrapRef}
+      data-frozen-rows={frozenRows || undefined}
+    >
       <table className={`db-table${editable ? ' is-filled' : ''}`} style={{ width: total }}>
         <colgroup>
           {editable && <col className="db-col-select" style={{ width: SELECT_WIDTH }} />}
@@ -1334,7 +1388,10 @@ function TableView({
           {editable && <col />}
         </colgroup>
         <thead>
-          <tr>
+          <tr
+            className={frozenRows > 0 ? `is-pinned${frozenRows === 1 ? ' is-pinned-last' : ''}` : undefined}
+            style={pinned(0)}
+          >
             {editable && (
               <th
                 scope="col"
@@ -1425,10 +1482,23 @@ function TableView({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
+          {rows.map((row, index) => {
             const isSelected = editable && selectedIds.has(row.id);
+            const isPinned = index + 1 < frozenRows;
             return (
-              <tr key={row.id} className={isSelected ? 'is-selected' : undefined}>
+              <tr
+                key={row.id}
+                className={
+                  [
+                    isSelected ? 'is-selected' : '',
+                    isPinned ? 'is-pinned' : '',
+                    isPinned && index + 2 === frozenRows ? 'is-pinned-last' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                style={isPinned ? pinned(index + 1) : undefined}
+              >
                 {editable && (
                   <td className={`db-col-select${frozen > 0 ? ' is-frozen' : ''}`} style={selectStuck}>
                     <input

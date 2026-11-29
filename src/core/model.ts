@@ -148,6 +148,8 @@ export interface ViewDef {
   limit?: number;
   // how many of a table's first columns stay in place while it scrolls sideways
   frozen?: number;
+  // how many of a table's top rows stay in place while it scrolls up and down, the header row first
+  frozenRows?: number;
   // the tiles of a dashboard view, in order
   widgets?: Widget[];
 }
