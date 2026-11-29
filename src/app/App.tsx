@@ -476,18 +476,17 @@ function ZoomLevel() {
   );
 }
 
-// true for a moment after the sidebar is shown or hidden, while it slides
+// true for a moment after the sidebar is shown or hidden, while it slides. it is true in the same render that
+// shows or hides it, so the sidebar has its transition when it moves, set a render later it snapped
 function useSidebarSlide(open: boolean): boolean {
-  const [sliding, setSliding] = useState(false);
-  const was = useRef(open);
+  const [slide, setSlide] = useState({ open, sliding: false });
+  if (slide.open !== open) setSlide({ open, sliding: true });
   useEffect(() => {
-    if (was.current === open) return;
-    was.current = open;
-    setSliding(true);
-    const timer = setTimeout(() => setSliding(false), 240);
+    if (!slide.sliding) return;
+    const timer = setTimeout(() => setSlide((current) => ({ ...current, sliding: false })), 240);
     return () => clearTimeout(timer);
-  }, [open]);
-  return sliding;
+  }, [slide]);
+  return slide.sliding || slide.open !== open;
 }
 
 let started = false;
