@@ -53,4 +53,11 @@ describe('importing html', () => {
       { type: 'highlight', attrs: { color: 'yellow' } },
     ]);
   });
+
+  it('keeps the caption under a picture', () => {
+    const { markdown } = htmlToMarkdown(
+      '<figure class="image"><a href="a.png"><img src="a.png" alt="A"></a><figcaption>The view</figcaption></figure>',
+    );
+    expect(markdown).toBe('![A](a.png "The view")\n');
+  });
 });

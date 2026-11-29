@@ -744,6 +744,83 @@
   background: var(--hover);
 }
 
+/* the words under a picture */
+.prose .image-caption {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.875em;
+  line-height: 1.5;
+  color: var(--text-muted);
+  text-align: left;
+  outline: none;
+  cursor: text;
+}
+.prose .image-block.is-align-right .image-caption {
+  text-align: right;
+}
+.prose .image-caption:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-faint);
+  opacity: 0.7;
+}
+.prose .image-caption[hidden],
+.prose .image-block.is-missing .image-caption {
+  display: none;
+}
+
+/* a small ALT badge in the picture's corner, its field describes the picture to someone who can't see it */
+.prose .image-alt-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font: 600 10px/16px var(--font-ui);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.prose .image-alt-badge.has-alt {
+  background: rgba(0, 0, 0, 0.75);
+}
+.prose .image-block:hover .image-alt-badge,
+.prose .image-block.ProseMirror-selectednode .image-alt-badge,
+.prose .image-alt-badge:focus-visible {
+  opacity: 1;
+}
+.prose .image-alt-box {
+  position: absolute;
+  right: 8px;
+  bottom: 32px;
+  width: min(300px, calc(100% - 16px));
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  box-shadow: var(--shadow-popover);
+  z-index: 5;
+}
+.prose .image-alt-box textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: var(--text-sm) / 1.4 var(--font-ui);
+}
+@media print {
+  .prose .image-alt-badge,
+  .prose .image-alt-box {
+    display: none;
+  }
+}
+
 .prose .file-block {
   display: flex;
   align-items: center;

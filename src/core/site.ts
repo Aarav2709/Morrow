@@ -496,7 +496,10 @@ export function docToHtml(doc: DocNode, context: RenderContext): string {
           const style = width > 0 ? ` style="width:${Math.round(width)}px"` : '';
           const align =
             node.attrs?.align === 'left' || node.attrs?.align === 'right' ? ` image-${node.attrs.align}` : '';
-          return `<figure class="image${align}"><a href="${src}"><img${style} src="${src}" alt="${alt}"></a></figure>`;
+          const caption = node.attrs?.caption
+            ? `<figcaption>${escape(String(node.attrs.caption))}</figcaption>`
+            : '';
+          return `<figure class="image${align}"><a href="${src}"><img${style} src="${src}" alt="${alt}"></a>${caption}</figure>`;
         }
         // a published page never loads anything from elsewhere, remote images become links
         const src = typeof node.attrs?.src === 'string' ? node.attrs.src : '';
@@ -592,7 +595,7 @@ ul.to-do-list{list-style:none;padding-left:0}ul.to-do-list .checkbox{margin:0 .4
 .table_of_contents{margin:.5em 0}.table_of_contents-item{padding:2px 0}.table_of_contents-link{color:inherit;opacity:.7;text-decoration:none;border-bottom:1px solid rgba(55,53,47,.18)}.table_of_contents-indent-1{margin-left:1.5em}.table_of_contents-indent-2{margin-left:3em}.table_of_contents-indent-3{margin-left:4.5em}
 .column-list{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:2em}
 .table{overflow:auto}table{border-collapse:collapse;font:14px/1.5 var(--font-ui)}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:#f7f6f3;font-weight:500}
-img{max-width:100%;border-radius:3px}figure{margin:1em 0}figure.image{text-align:center}figure.image-left{text-align:left}figure.image-right{text-align:right}.equation-container{overflow:auto;text-align:center}
+img{max-width:100%;border-radius:3px}figure{margin:1em 0}figure.image{text-align:center}figcaption{font-size:.875em;color:var(--muted);margin-top:.4em;text-align:left}figure.image-left{text-align:left}figure.image-right{text-align:right}.equation-container{overflow:auto;text-align:center}
 mark{color:inherit;background:none;border-radius:2px}.highlight-gray,.block-color-gray{color:#787774;fill:#787774}.highlight-gray_background,.block-color-gray_background{background:#f1f1ef}.highlight-brown,.block-color-brown{color:#9f6b53;fill:#9f6b53}.highlight-brown_background,.block-color-brown_background{background:#f4eeee}.highlight-orange,.block-color-orange{color:#d9730d;fill:#d9730d}.highlight-orange_background,.block-color-orange_background{background:#fbecdd}.highlight-yellow,.block-color-yellow{color:#cb912f;fill:#cb912f}.highlight-yellow_background,.block-color-yellow_background{background:#fbf3db}.highlight-teal,.block-color-teal{color:#448361;fill:#448361}.highlight-teal_background,.block-color-teal_background{background:#edf3ec}.highlight-blue,.block-color-blue{color:#337ea9;fill:#337ea9}.highlight-blue_background,.block-color-blue_background{background:#e7f3f8}.highlight-purple,.block-color-purple{color:#9065b0;fill:#9065b0}.highlight-purple_background,.block-color-purple_background{background:#f6f3f9}.highlight-pink,.block-color-pink{color:#c14c8a;fill:#c14c8a}.highlight-pink_background,.block-color-pink_background{background:#faf1f5}.highlight-red,.block-color-red{color:#d44c47;fill:#d44c47}.highlight-red_background,.block-color-red_background{background:#fdebec}
 .tags span{font:13px var(--font-ui);color:var(--muted);background:var(--soft);padding:2px 8px;border-radius:99px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:15px/1.5 var(--font-ui)}.card p{margin:0}

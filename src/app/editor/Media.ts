@@ -27,6 +27,15 @@ export const Image = Node.create({
       // an image on the web or at a path morrow could not find, kept as written
       src: { default: null, parseHTML: (element) => element.getAttribute('data-src') },
       alt: { default: '', parseHTML: (element) => element.getAttribute('alt') ?? '' },
+      // the words under the picture
+      caption: {
+        default: '',
+        parseHTML: (element) =>
+          element.getAttribute('data-caption') ??
+          element.closest('figure')?.querySelector('figcaption')?.textContent?.trim() ??
+          '',
+        renderHTML: (attributes) => (attributes.caption ? { 'data-caption': attributes.caption } : {}),
+      },
       // where a picture narrower than the page sits, null for the middle
       align: {
         default: null,
@@ -54,7 +63,8 @@ export const Image = Node.create({
         tag: 'img',
         getAttrs: (element) => {
           const src = pastedImageSrc(element);
-          return src ? { src, alt: element.getAttribute('alt') ?? '' } : false;
+          const caption = element.closest('figure')?.querySelector('figcaption')?.textContent?.trim() ?? '';
+          return src ? { src, alt: element.getAttribute('alt') ?? '', caption } : false;
         },
       },
     ];
@@ -148,7 +158,7 @@ export const Image = Node.create({
           dom.classList.add('is-missing');
           dom.textContent = t('editor.imageNotFound', { src: src! });
         });
-        return { dom };
+        return { dom, ...pictureNotes(dom, frame, node, getPos, editor) };
       }
       if (!node.attrs.fileId && src) {
         // pictures from the web are only fetched when asked, opening a page never contacts anyone
@@ -174,7 +184,7 @@ export const Image = Node.create({
           box.append(load);
         }
         dom.prepend(box);
-        return { dom };
+        return { dom, ...pictureNotes(dom, frame, node, getPos, editor) };
       }
       img.addEventListener('error', () => {
         dom.classList.add('is-missing');
@@ -188,10 +198,117 @@ export const Image = Node.create({
           dom.textContent = t('editor.imageMissing');
         }
       });
-      return { dom };
+      return { dom, ...pictureNotes(dom, frame, node, getPos, editor) };
     };
   },
 });
+
+// the caption under a picture and its alt text, which describes it to someone who can't see it. the caption
+// shows when it has words or is asked for from the block's menu, the alt text is behind a small ALT badge
+function pictureNotes(
+  dom: HTMLElement,
+  frame: HTMLElement,
+  node: ProseNode,
+  getPos: () => number | undefined,
+  editor: Editor,
+) {
+  const save = (attrs: Record<string, unknown>) => {
+    const pos = getPos();
+    const current = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null;
+    if (typeof pos !== 'number' || !current || current.type.name !== 'image') return;
+    if (Object.entries(attrs).every(([key, value]) => current.attrs[key] === value)) return;
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }));
+  };
+  const caption = document.createElement('figcaption');
+  caption.className = 'image-caption';
+  caption.textContent = String(node.attrs.caption ?? '');
+  caption.dataset.placeholder = t('editor.captionPlaceholder');
+  caption.hidden = !node.attrs.caption;
+  if (editor.isEditable) {
+    caption.contentEditable = 'plaintext-only';
+    caption.spellcheck = true;
+    caption.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === 'Escape') {
+        event.preventDefault();
+        caption.blur();
+      }
+    });
+    caption.addEventListener('blur', () => {
+      const words = (caption.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (!words) caption.hidden = true;
+      save({ caption: words });
+    });
+  }
+  dom.appendChild(caption);
+  // the block's menu asks for a caption on this picture
+  const onAsk = (event: Event) => {
+    if (!dom.isConnected || !(event.target instanceof globalThis.Node) || !event.target.contains(dom)) return;
+    if ((event as CustomEvent<number>).detail !== getPos()) return;
+    caption.hidden = false;
+    requestAnimationFrame(() => {
+      caption.focus();
+      const range = document.createRange();
+      range.selectNodeContents(caption);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+  };
+  document.addEventListener('morrow:caption', onAsk);
+
+  const badge = document.createElement('button');
+  badge.type = 'button';
+  badge.className = `image-alt-badge${node.attrs.alt ? ' has-alt' : ''}`;
+  badge.textContent = 'ALT';
+  badge.title = node.attrs.alt ? String(node.attrs.alt) : t('editor.altAdd');
+  let box: HTMLElement | null = null;
+  const close = () => {
+    box?.remove();
+    box = null;
+  };
+  badge.addEventListener('mousedown', (event) => event.preventDefault());
+  badge.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (box) return close();
+    box = document.createElement('div');
+    box.className = 'image-alt-box';
+    const input = document.createElement('textarea');
+    input.rows = 2;
+    input.value = String(node.attrs.alt ?? '');
+    input.placeholder = t('editor.altPlaceholder');
+    input.readOnly = !editor.isEditable;
+    input.addEventListener('keydown', (key) => {
+      if (key.key === 'Enter' && !key.shiftKey) {
+        key.preventDefault();
+        input.blur();
+      } else if (key.key === 'Escape') {
+        key.preventDefault();
+        input.value = String(node.attrs.alt ?? '');
+        input.blur();
+      }
+    });
+    input.addEventListener('blur', () => {
+      if (editor.isEditable) save({ alt: input.value.replace(/\s+/g, ' ').trim() });
+      close();
+    });
+    box.appendChild(input);
+    frame.appendChild(box);
+    input.focus();
+  });
+  frame.appendChild(badge);
+  const own = (target: EventTarget | null) =>
+    target instanceof globalThis.Node &&
+    (caption.contains(target) || badge.contains(target) || !!box?.contains(target));
+  return {
+    stopEvent: (event: Event) => own(event.target),
+    // a picture has nothing the editor reads back from it, the caption and alt text are saved by themselves.
+    // reading its changes rebuilt the picture each time it loaded
+    ignoreMutation: () => true,
+    destroy: () => document.removeEventListener('morrow:caption', onAsk),
+  };
+}
 
 export const FileAttachment = Node.create({
   name: 'fileAttachment',

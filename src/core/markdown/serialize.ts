@@ -141,7 +141,14 @@ function block(node: DocNode, options: SerializeOptions): string | null {
       // a resized picture keeps its width the way obsidian writes it, ![alt|300](path)
       const width = imageWidth(node.attrs?.width);
       const label = width ? `${alt}|${width}` : alt;
-      return src ? `![${label}](${formatHref(src)})` : `*[image${alt ? `: ${alt}` : ''}]*`;
+      // the caption is the picture's title, which other markdown apps show too
+      const caption = String(node.attrs?.caption ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/["\\]/g, '\\$&');
+      return src
+        ? `![${label}](${formatHref(src)}${caption ? ` "${caption}"` : ''})`
+        : `*[image${alt ? `: ${alt}` : ''}]*`;
     }
     case 'fileAttachment': {
       const name = escapeText(String(node.attrs?.name ?? 'file'));

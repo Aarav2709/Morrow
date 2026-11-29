@@ -185,6 +185,24 @@ describe('markdown import', () => {
     expect(docToMarkdown({ type: 'doc', content: [wide] }).trimEnd()).toBe('> [!note|wide]- Folded\n> Body');
   });
 
+  it('keeps a picture caption as its title through a save and load', () => {
+    const doc: DocNode = {
+      type: 'doc',
+      content: [
+        {
+          type: 'image',
+          attrs: { fileId: null, src: 'https://example.org/a.png', alt: 'A', caption: 'Seen "here"' },
+        },
+      ],
+    };
+    const markdown = docToMarkdown(doc);
+    expect(markdown).toBe('![A](https://example.org/a.png "Seen \\"here\\"")\n');
+    expect(markdownToDoc(markdown).content![0]).toMatchObject({
+      type: 'image',
+      attrs: { alt: 'A', caption: 'Seen "here"' },
+    });
+  });
+
   it('keeps a large quote large through a save and load', () => {
     const doc: DocNode = {
       type: 'doc',

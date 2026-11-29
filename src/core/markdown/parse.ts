@@ -759,7 +759,8 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
       case 'image': {
         const src = String(token.attrGet('src') ?? '');
         const { alt, width } = sizedAlt(token.content || String(token.attrGet('alt') ?? ''));
-        const sized = width ? { width } : {};
+        const title = String(token.attrGet('title') ?? '').trim();
+        const sized = { ...(width ? { width } : {}), ...(title ? { caption: title } : {}) };
         const file = options.resolveFile?.(src) ?? null;
         if (file?.image) out.push({ type: 'image', attrs: { fileId: file.fileId, alt, ...sized } });
         else if (file) add(alt || file.name, [{ type: 'link', attrs: { href: src, fileRef: file } }]);

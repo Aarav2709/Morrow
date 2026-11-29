@@ -96,6 +96,10 @@ function inline(node: Node): string {
       return '\\\n';
     case 'A': {
       const href = element.getAttribute('href') ?? '';
+      // notion wraps a picture in a link to the picture itself, which is just the picture
+      const only = element.children.length === 1 ? element.children[0] : null;
+      if (only?.tagName === 'IMG' && only.getAttribute('src') === href && !element.textContent?.trim())
+        return image(only);
       const text = inner().trim() || href;
       return href && !href.startsWith('javascript:') ? `[${text}](${formatHref(href)})` : text;
     }
@@ -120,7 +124,12 @@ function image(element: Element): string {
   // a picture held in the page itself would fill the markdown, it is left out
   if (!src || src.startsWith('data:')) return '';
   const alt = (element.getAttribute('alt') ?? '').replace(/[[\]]/g, '');
-  return `![${alt}](${formatHref(decodeURI(src))})`;
+  // a caption under the picture, notion's figcaption, is its title
+  const caption = (element.closest('figure')?.querySelector('figcaption')?.textContent ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/["\\]/g, '\\$&');
+  return `![${alt}](${formatHref(decodeURI(src))}${caption ? ` "${caption}"` : ''})`;
 }
 
 function list(element: Element, depth: number): string {
@@ -231,6 +240,9 @@ function blocks(parent: Element): string[] {
       if (summary) summary.remove();
       const inner = blocks(node).join('\n\n');
       out.push(`<details>\n<summary>${title}</summary>\n\n${inner}\n\n</details>`);
+    } else if (tag === 'FIGCAPTION' && node.closest('figure')?.querySelector('img')) {
+      // already the picture's caption
+      flush();
     } else if (BLOCK.has(tag) || tag === 'FIGCAPTION') {
       flush();
       out.push(...blocks(node));

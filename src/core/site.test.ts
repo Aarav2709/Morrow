@@ -58,6 +58,11 @@ describe('exporting a page as html', () => {
     expect(out).toContain('<pre class="code code-wrap"><code class="language-typescript"');
   });
 
+  it('writes a picture caption under it', () => {
+    const out = html({ type: 'image', attrs: { fileId: 'a.png', alt: 'A', caption: 'The view' } });
+    expect(out).toContain('alt="A"></a><figcaption>The view</figcaption></figure>');
+  });
+
   it('centres a page exported on its own rather than leaving room for a list of pages', () => {
     const page = standalonePage('Notes', '<p>Hi</p>', { font: 'sans' });
     expect(page).toContain('<body class="font-sans">');

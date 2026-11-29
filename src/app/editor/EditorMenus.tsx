@@ -1591,7 +1591,22 @@ export function BlockMenu({
           );
       },
     });
+    const picture = editor.state.doc.nodeAt(request.pos);
     entries.unshift(
+      ...(editor.isEditable
+        ? [
+            {
+              label: picture?.attrs.caption ? t('editor.editCaption') : t('editor.addCaption'),
+              icon: Type,
+              // the picture's own view shows the caption and puts the cursor in it
+              onSelect: () =>
+                editor.view.dom.dispatchEvent(
+                  new CustomEvent('morrow:caption', { detail: request.pos, bubbles: true }),
+                ),
+            },
+            { separator: true as const },
+          ]
+        : []),
       { heading: t('editor.alignPicture') },
       align('left', t('editor.alignLeft'), AlignLeft),
       align(null, t('editor.alignCentre'), AlignCenter),
