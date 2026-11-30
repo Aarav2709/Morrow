@@ -1544,6 +1544,7 @@ export const pt: TranslationSchema = {
     },
   },
   toasts: {
+    duplicateRowName: 'Já existe uma linha chamada “{name}” em {database}',
     sharedSaved: 'Salvo na nota de hoje.',
     legacyWriteFailed: 'Não foi possível gravar as páginas na pasta.',
     importTooLarge: 'Arquivos maiores que 500 MB não são importados.',
@@ -1989,6 +1990,8 @@ export const pt: TranslationSchema = {
     frozenHeader: 'A linha de cabeçalho',
     frozenHeaderAndFirst: 'O cabeçalho e a primeira linha',
     frozenHeaderAndCount: 'O cabeçalho e as primeiras {count} linhas',
+    uniqueNames: 'Avisar sobre nomes repetidos',
+    uniqueNamesHelp: 'Avisa quando uma linha recebe um nome que outra já tem',
     limitDefault: 'Como nas configurações',
     limitRows: '{count} linhas',
     limitAll: 'Todas as linhas',

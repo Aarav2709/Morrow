@@ -159,6 +159,8 @@ export interface DatabaseDef {
   views: ViewDef[];
   // properties set by themselves when another comes to have a value, see core/automations
   automations?: Automation[];
+  // warns when a row is given a name another row of the database already has
+  uniqueNames?: boolean;
 }
 
 // option ids for selects, yyyy mm dd for dates

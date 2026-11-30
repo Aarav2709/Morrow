@@ -980,6 +980,20 @@ function Toolbar({
               </select>
             </label>
           )}
+          {/* the whole database's, every view of it warns */}
+          <label className="field-inline" title={t('database.uniqueNamesHelp')}>
+            <span>{t('database.uniqueNames')}</span>
+            <Switch
+              label={t('database.uniqueNames')}
+              checked={database.uniqueNames === true}
+              onChange={(uniqueNames) =>
+                updateDatabase(dbId, (current) => {
+                  const { uniqueNames: _old, ...rest } = current;
+                  return uniqueNames ? { ...rest, uniqueNames: true } : rest;
+                })
+              }
+            />
+          </label>
         </Popover>
       )}
       {panel?.kind === 'properties' && (

@@ -229,6 +229,21 @@ export function rollupOf(values: FormulaValue[], how: string): FormulaValue {
   }
 }
 
+// another row of the same database with this row's name, any case, for a database that wants each name once
+export function duplicateRow(state: WorkspaceState, rowId: PageId): PageMeta | null {
+  const row = state.pages[rowId];
+  const parent = row?.parentId ? state.pages[row.parentId] : undefined;
+  if (!row || row.trashedAt !== null || parent?.kind !== 'database' || !parent.database?.uniqueNames)
+    return null;
+  const name = row.title.trim().toLowerCase();
+  if (!name) return null;
+  return (
+    rowsOf(state, parent.id).find(
+      (other) => other.id !== row.id && other.trashedAt === null && other.title.trim().toLowerCase() === name,
+    ) ?? null
+  );
+}
+
 // a formula's value for one row, other properties are found by name with prop("Name")
 export function formulaResult(
   page: PageMeta,

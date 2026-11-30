@@ -271,6 +271,7 @@ export function normalizeDatabase(raw: unknown): DatabaseDef | null {
     ...(Array.isArray(raw.automations) && raw.automations.length
       ? { automations: normalizeAutomations(raw.automations) }
       : {}),
+    ...(raw.uniqueNames === true ? { uniqueNames: true } : {}),
   };
 }
 

@@ -324,6 +324,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
           })),
         }
       : {}),
+    ...(database.uniqueNames ? { uniqueNames: true } : {}),
   };
 }
 

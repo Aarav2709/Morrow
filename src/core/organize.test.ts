@@ -9,6 +9,7 @@ import {
   convertValue,
   databaseFromTable,
   defaultDatabase,
+  duplicateRow,
   groupRows,
   inferType,
   visibleRows,
@@ -135,6 +136,29 @@ describe('databases', () => {
         .ok,
     ).toBe(false);
     expect(applyCommand(state, { type: 'database.set', id: 'r', database, now: 5 }).ok).toBe(false);
+  });
+});
+
+describe('names in a database', () => {
+  it('finds another row with the same name only when the database asks for each name once', () => {
+    const make = (uniqueNames: boolean) =>
+      run(
+        emptyWorkspace(),
+        {
+          type: 'page.create',
+          id: 'db',
+          parentId: null,
+          now: 1,
+          kind: 'database',
+          database: { properties: [], views: [], ...(uniqueNames ? { uniqueNames } : {}) },
+        },
+        { type: 'page.create', id: 'a', parentId: 'db', now: 2, title: 'Plan' },
+        { type: 'page.create', id: 'b', parentId: 'db', now: 3, title: ' plan ' },
+        { type: 'page.create', id: 'c', parentId: 'db', now: 4, title: 'Other' },
+      );
+    expect(duplicateRow(make(true), 'b')?.id).toBe('a');
+    expect(duplicateRow(make(true), 'c')).toBeNull();
+    expect(duplicateRow(make(false), 'b')).toBeNull();
   });
 });
 

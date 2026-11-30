@@ -1544,6 +1544,7 @@ export const es: TranslationSchema = {
     },
   },
   toasts: {
+    duplicateRowName: 'Ya hay una fila llamada «{name}» en {database}',
     sharedSaved: 'Guardado en la nota de hoy.',
     legacyWriteFailed: 'No se pudieron escribir las páginas en la carpeta.',
     importTooLarge: 'Los archivos de más de 500 MB no se importan.',
@@ -1991,6 +1992,8 @@ export const es: TranslationSchema = {
     frozenHeader: 'La fila de encabezado',
     frozenHeaderAndFirst: 'El encabezado y la primera fila',
     frozenHeaderAndCount: 'El encabezado y las primeras {count} filas',
+    uniqueNames: 'Avisar de nombres repetidos',
+    uniqueNamesHelp: 'Lo indica cuando una fila recibe un nombre que ya tiene otra',
     limitDefault: 'Como en ajustes',
     limitRows: '{count} filas',
     limitAll: 'Todas las filas',

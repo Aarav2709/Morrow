@@ -2,13 +2,14 @@ import { useSyncExternalStore } from 'react';
 import type { Command } from '../core/commands';
 import { automationValues } from '../core/automations';
 import { dateKey } from '../core/daily';
-import { rowsOf, setRelatedLookup } from '../core/database';
+import { duplicateRow, rowsOf, setRelatedLookup } from '../core/database';
 import { displayTitle } from '../core/model';
 import type { PageId, PageMeta, WorkspaceState } from '../core/model';
 import type { Result } from '../core/result';
 import type { SaveStatus } from '../storage/saveQueue';
 import type { WorkspaceSession } from '../storage/session';
 import { toast } from './ui';
+import { t } from './i18n';
 
 let session: WorkspaceSession | null = null;
 
@@ -54,8 +55,37 @@ export function runAll(commands: Command[]): Result<WorkspaceState> {
   else {
     if (before) recordProperties(before);
     runAutomations(prior, result.value, commands);
+    checkNames(commands);
   }
   return result;
+}
+
+// a database that wants each name once warns when a row is given one another row has. a title is renamed on
+// every key typed, so the warning waits until the typing stops
+const nameChecks = new Map<PageId, ReturnType<typeof setTimeout>>();
+function checkNames(commands: Command[]): void {
+  for (const command of commands) {
+    if (command.type !== 'page.rename' && command.type !== 'page.create' && command.type !== 'page.move')
+      continue;
+    const id = command.id;
+    clearTimeout(nameChecks.get(id));
+    nameChecks.set(
+      id,
+      setTimeout(() => {
+        nameChecks.delete(id);
+        const state = getState();
+        const other = duplicateRow(state, id);
+        const database = state.pages[id]?.parentId ? state.pages[state.pages[id]!.parentId!] : undefined;
+        if (other && database)
+          toast(
+            t('toasts.duplicateRowName', { name: displayTitle(other), database: displayTitle(database) }),
+            {
+              tone: 'error',
+            },
+          );
+      }, 1200),
+    );
+  }
 }
 
 // rows whose properties a command changed set off their database's automations, which set others

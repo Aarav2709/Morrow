@@ -1532,6 +1532,7 @@ export const en = {
     },
   },
   toasts: {
+    duplicateRowName: 'There is already a row called “{name}” in {database}',
     sharedSaved: "Saved to today's note.",
     legacyWriteFailed: 'The pages could not be written to the folder.',
     importTooLarge: 'Files larger than 500 MB are not imported.',
@@ -1972,6 +1973,8 @@ export const en = {
     frozenHeader: 'The header row',
     frozenHeaderAndFirst: 'The header and first row',
     frozenHeaderAndCount: 'The header and first {count} rows',
+    uniqueNames: 'Warn about duplicate names',
+    uniqueNamesHelp: 'Says so when a row is given a name another row already has',
     limitDefault: 'As in settings',
     limitRows: '{count} rows',
     limitAll: 'All rows',
