@@ -100,7 +100,15 @@ function inline(node: Node): string {
       const only = element.children.length === 1 ? element.children[0] : null;
       if (only?.tagName === 'IMG' && only.getAttribute('src') === href && !element.textContent?.trim())
         return image(only);
-      const text = inner().trim() || href;
+      // notion's link to a subpage carries the subpage's icon, the page keeps its own
+      const text =
+        (element.closest('.link-to-page')
+          ? [...element.childNodes]
+              .filter((child) => !(child instanceof Element && child.classList.contains('icon')))
+              .map(inline)
+              .join('')
+              .trim()
+          : inner().trim()) || href;
       return href && !href.startsWith('javascript:') ? `[${text}](${formatHref(href)})` : text;
     }
     case 'IMG':

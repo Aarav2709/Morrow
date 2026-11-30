@@ -37,7 +37,9 @@ export interface ExtensionOptions extends PageLinkOptions {
   onBlockMenu: (request: BlockMenuRequest) => void;
   resolvePage: (title: string) => string | null;
   openTag: (tag: string) => void;
-  createChild: (kind: 'database' | 'canvas') => string | null;
+  createChild: (kind: 'page' | 'database' | 'canvas') => string | null;
+  // opens a page made with /page, once its link is in this page
+  openChild?: (id: string) => void;
   openDate: (date: Date) => void;
   dateMenu?: (date: Date, anchor: HTMLElement, time: string | null) => void;
 }
@@ -384,7 +386,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
       renderEmbed: options.renderEmbed,
       ...(options.mountEmbed ? { mountEmbed: options.mountEmbed } : {}),
     }),
-    SlashCommand.configure({ createChild: options.createChild }),
+    SlashCommand.configure({ createChild: options.createChild, openChild: options.openChild }),
     EmojiSuggest,
     CustomEmojiText,
     Image,

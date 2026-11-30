@@ -2,6 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { htmlFileToMarkdown, htmlToMarkdown } from './htmlImport';
 import { markdownToDoc } from '../core/markdown/parse';
+import { strToU8 } from 'fflate';
+import { planArchiveImport } from '../core/importer';
+import { emptyWorkspace } from '../core/model';
 
 describe('importing html', () => {
   it('turns a page into markdown, keeping its headings, lists, links, pictures and tables', () => {
@@ -59,5 +62,29 @@ describe('importing html', () => {
       '<figure class="image"><a href="a.png"><img src="a.png" alt="A"></a><figcaption>The view</figcaption></figure>',
     );
     expect(markdown).toBe('![A](a.png "The view")\n');
+  });
+
+  it('brings a notion subpage in under its page, with a link to it where notion had one', () => {
+    const id1 = '0123456789abcdef0123456789abcdef';
+    const id2 = 'fedcba9876543210fedcba9876543210';
+    const parent = `<title>Trip</title><article><header><h1 class="page-title">Trip</h1></header><div class="page-body"><p>Plans</p><figure class="link-to-page"><a href="Trip%20${id1}/Packing%20list%20${id2}.html"><span class="icon">🎒</span>Packing list</a></figure></div></article>`;
+    const child = `<title>Packing list</title><article><div class="page-body"><p>Socks</p></div></article>`;
+    const entries = [
+      { path: `Export/Trip ${id1}.md`, data: strToU8(htmlFileToMarkdown(parent, `Trip ${id1}`)) },
+      {
+        path: `Export/Trip ${id1}/Packing list ${id2}.md`,
+        data: strToU8(htmlFileToMarkdown(child, `Packing list ${id2}`)),
+      },
+    ];
+    let n = 0;
+    const plan = planArchiveImport(emptyWorkspace(), entries, null, () => `id${n++}`, 1);
+    expect(plan.pages.map((page) => [page.title, page.parentId])).toEqual([
+      ['Trip', null],
+      ['Packing list', 'id0'],
+    ]);
+    expect(plan.docs.id0!.content![1]).toEqual({
+      type: 'paragraph',
+      content: [{ type: 'pageLink', attrs: { id: 'id1', label: 'Packing list' } }],
+    });
   });
 });

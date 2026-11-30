@@ -29,6 +29,7 @@ import { toast } from '../ui';
 import { Popover } from '../components/Popover';
 import { createPage, openToday } from '../operations';
 import { navigate, openPage } from '../router';
+import { setUi } from '../ui';
 import { targetPane, usePane } from '../tabs';
 import { getSession, getState, run } from '../workspace';
 import type { BlockMenuRequest } from './BlockHandle';
@@ -590,6 +591,10 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
           mountEmbed: (id, element, canEdit, anchor, setAnchor) =>
             mountEmbed(id, pageId, element, canEdit, anchor, setAnchor),
           createChild: (kind) => createPage({ parentId: pageId, kind, open: false }),
+          openChild: (id) => {
+            setUi({ focusTitle: id });
+            openPage(id);
+          },
           openDate: (date) => openToday(date),
           dateMenu: (date, anchor, time) => setDateMenu({ date, anchor, time }),
           onBlockMenu: setBlockMenu,

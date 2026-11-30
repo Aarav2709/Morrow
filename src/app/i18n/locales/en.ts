@@ -1216,6 +1216,11 @@ export const en = {
         description: 'Mark text to find it again',
         keywords: 'mark marker yellow',
       },
+      page: {
+        title: 'Page',
+        description: 'A new page inside this one',
+        keywords: 'subpage new child note document',
+      },
       database: {
         title: 'Database',
         description: 'Table, board and calendar of pages',

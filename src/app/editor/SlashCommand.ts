@@ -31,6 +31,7 @@ import {
   Quote,
   Table,
   Clapperboard,
+  FilePlus,
 } from 'lucide-react';
 import { ListLettered } from './icons';
 import { foldText } from '../../core/search';
@@ -51,8 +52,10 @@ interface BlockItem extends MenuItem {
 }
 
 export interface SlashOptions {
-  // makes a subpage of the open page and returns its id, used for databases and canvases
-  createChild: (kind: 'database' | 'canvas') => string | null;
+  // makes a subpage of the open page and returns its id, used for subpages, databases and canvases
+  createChild: (kind: 'page' | 'database' | 'canvas') => string | null;
+  // opens the subpage /page made, to write its title, the way notion does
+  openChild?: (id: string) => void;
 }
 
 const linkChild = (
@@ -321,6 +324,22 @@ export const BLOCK_ITEMS: BlockItem[] = [
     hint: '==',
     keywords: 'mark marker yellow',
     run: (e, r) => chain(e, r).toggleHighlight().run(),
+  },
+  {
+    id: 'page',
+    title: 'Page',
+    description: 'A new page inside this one',
+    icon: FilePlus,
+    keywords: 'subpage new child note document',
+    run: (e, r, options) => {
+      const id = options.createChild('page');
+      if (!id) return;
+      // a line of its own linking to the new page, which then opens to be written in
+      chain(e, r)
+        .insertContent({ type: 'pageLink', attrs: { id, label: '' } })
+        .run();
+      options.openChild?.(id);
+    },
   },
   {
     id: 'database',

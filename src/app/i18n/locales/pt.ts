@@ -1226,6 +1226,11 @@ export const pt: TranslationSchema = {
         description: 'Marque o texto para encontrá-lo depois',
         keywords: 'marcador amarelo destacar grifar highlight',
       },
+      page: {
+        title: 'Página',
+        description: 'Uma nova página dentro desta',
+        keywords: 'subpágina nova filha nota documento',
+      },
       database: {
         title: 'Banco de dados',
         description: 'Tabela, quadro e calendário de páginas',

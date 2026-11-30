@@ -259,9 +259,10 @@ export function planArchiveImport(
     const base = dirname(entry.path);
     const parsed = readImportedFile(decoder.decode(entry.data), page.title, {
       resolvePage: (title) => findByTitle(keys, title) ?? pageIdByTitle(state, title),
+      // a link to another page of the export, notion's html export links its pages as .html files
       resolveLink: (href) => {
         const target = resolveHref(base, href);
-        return target ? (keys.get(stripExtension(target))?.id ?? null) : null;
+        return target ? (keys.get(stripExtension(target.replace(/\.html?$/i, '.md')))?.id ?? null) : null;
       },
       resolveFile: (href) => {
         const target = resolveHref(base, href);
