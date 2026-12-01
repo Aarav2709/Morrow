@@ -29,6 +29,7 @@ import {
   Trash2,
   ListTree,
   ListPlus,
+  Sheet,
 } from 'lucide-react';
 import { cardsInDeck, collectCards } from '../../core/flashcards';
 import type { PageId } from '../../core/model';
@@ -39,6 +40,7 @@ import {
   exportPageHtml,
   exportPageMarkdown,
   exportPagePdf,
+  importCsvIntoDatabase,
   importMarkdown,
   publishSite,
   revealPage,
@@ -216,6 +218,15 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
       : []),
     { label: t('pageMenu.publishWebsite'), icon: Globe, onSelect: () => void publishSite(pageId) },
     { label: t('pageMenu.importMarkdownHere'), icon: FileUp, onSelect: () => void importMarkdown(pageId) },
+    ...(page.kind === 'database'
+      ? [
+          {
+            label: t('pageMenu.importCsvHere'),
+            icon: Sheet,
+            onSelect: () => void importCsvIntoDatabase(pageId),
+          },
+        ]
+      : []),
     ...(page.kind === 'page'
       ? [
           {

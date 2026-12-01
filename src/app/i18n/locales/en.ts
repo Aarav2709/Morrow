@@ -637,6 +637,7 @@ export const en = {
     exportPdf: 'Export as PDF',
     publishWebsite: 'Publish as a website',
     importMarkdownHere: 'Import Markdown here',
+    importCsvHere: 'Import CSV into this database',
     moveToTrash: 'Move to trash',
     archive: 'Archive',
     unarchive: 'Unarchive',
@@ -1537,6 +1538,8 @@ export const en = {
     },
   },
   toasts: {
+    csvImported: 'Added {count} rows to {database}.',
+    csvEmpty: 'That file has no rows to add.',
     duplicateRowName: 'There is already a row called “{name}” in {database}',
     sharedSaved: "Saved to today's note.",
     legacyWriteFailed: 'The pages could not be written to the folder.',

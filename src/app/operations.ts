@@ -12,11 +12,11 @@ import {
   JOURNAL_TITLE,
 } from '../core/daily';
 import { fileIdsInDoc, remapFileIds } from '../core/doc';
-import { planArchiveImport } from '../core/importer';
+import { parseCsv, planArchiveImport } from '../core/importer';
 import type { ArchiveEntry } from '../core/importer';
 import { canvasDoc, emptyCanvas } from '../core/canvas';
 import type { Command } from '../core/commands';
-import { defaultDatabase } from '../core/database';
+import { defaultDatabase, tableIntoDatabase } from '../core/database';
 import { displayTitle } from '../core/model';
 import type { FileId, FileMeta, PageId, PageKind, PropValue, Snapshot } from '../core/model';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
@@ -890,9 +890,43 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error';
 }
 
+// the rows of a csv added to a database, its columns matched to the database's properties by name
+export async function importCsvIntoDatabase(dbId: PageId): Promise<void> {
+  const page = getState().pages[dbId];
+  if (page?.kind !== 'database' || !page.database) return;
+  const [file] = await pickFiles('.csv,text/csv', false);
+  if (!file) return;
+  if (file.size > MAX_IMPORT_BYTES) {
+    toast(t('toasts.importTooLarge'), { tone: 'error' });
+    return;
+  }
+  const [header, ...body] = parseCsv(await file.text());
+  if (!header || body.length === 0) {
+    toast(t('toasts.csvEmpty'), { tone: 'error' });
+    return;
+  }
+  const kept = body.slice(0, 5000);
+  const merged = tableIntoDatabase(page.database, header, kept, newId);
+  const now = Date.now();
+  const last = childrenOf(getState().pages, dbId).length;
+  const result = runAll([
+    { type: 'database.set', id: dbId, database: merged.database, now },
+    ...merged.rows.map((row, index) => ({
+      type: 'page.create' as const,
+      id: newId(),
+      parentId: dbId,
+      now,
+      title: row.title,
+      properties: row.values,
+      index: last + index,
+    })),
+  ]);
+  if (result.ok) toast(t('toasts.csvImported', { count: merged.rows.length, database: displayTitle(page) }));
+}
+
 export async function importMarkdown(parentId: PageId | null = null): Promise<void> {
   const picked = await pickFiles(
-    '.md,.markdown,.mdown,.txt,.html,.htm,.zip,text/markdown,text/plain,text/html,application/zip',
+    '.md,.markdown,.mdown,.txt,.html,.htm,.csv,.pdf,.zip,text/markdown,text/plain,text/html,text/csv,application/pdf,application/zip',
     true,
   );
   if (picked.length === 0) return;
@@ -903,6 +937,18 @@ export async function importMarkdown(parentId: PageId | null = null): Promise<vo
     const texts: Array<{ name: string; text: string }> = [];
     for (const file of files) {
       if (/\.zip$/i.test(file.name)) entries.push(...unzipAll(new Uint8Array(await file.arrayBuffer())));
+      // a csv becomes a database with a row for each line, the way notion's csv export does
+      else if (/\.csv$/i.test(file.name))
+        entries.push({ path: file.name, data: new Uint8Array(await file.arrayBuffer()) });
+      // a pdf becomes a page of its words, its headings, paragraphs and lists as they look
+      else if (/\.pdf$/i.test(file.name)) {
+        const { pdfToMarkdown } = await import('./pdfImport');
+        const title = file.name.replace(/\.pdf$/i, '');
+        texts.push({
+          name: `${title}.md`,
+          text: `# ${title}\n\n${await pdfToMarkdown(new Uint8Array(await file.arrayBuffer()))}`,
+        });
+      }
       // html pages come in as the markdown they say, named the same
       else if (/\.html?$/i.test(file.name))
         texts.push({

@@ -11,6 +11,7 @@ import {
   defaultDatabase,
   duplicateRow,
   groupRows,
+  tableIntoDatabase,
   inferType,
   visibleRows,
 } from './database';
@@ -26,6 +27,7 @@ import {
 import { buildGraph, DEFAULT_GRAPH_OPTIONS } from './graph';
 import { activityWeeks, onThisDay, streak } from './insights';
 import { emptyWorkspace, newPageMeta } from './model';
+import { planArchiveImport } from './importer';
 import type { DocNode, PageMeta, ViewDef, WorkspaceState } from './model';
 import { unlinkedMentions } from './links';
 import { searchWorkspace } from './search';
@@ -136,6 +138,48 @@ describe('databases', () => {
         .ok,
     ).toBe(false);
     expect(applyCommand(state, { type: 'database.set', id: 'r', database, now: 5 }).ok).toBe(false);
+  });
+});
+
+describe('csv into a database', () => {
+  it('fills properties with the same name, adds the others and names rows from the Name column', () => {
+    const database = defaultDatabase(id);
+    const [status] = database.properties;
+    const merged = tableIntoDatabase(
+      database,
+      ['Pages', 'Name', 'status', 'Empty'],
+      [
+        ['120', 'Dune', 'Done', ''],
+        ['300', 'Emma', 'Someday', ''],
+      ],
+      id,
+    );
+    const pages = merged.database.properties.find((prop) => prop.name === 'Pages')!;
+    expect(pages.type).toBe('number');
+    expect(merged.database.properties.some((prop) => prop.name === 'Empty')).toBe(false);
+    const someday = merged.database.properties
+      .find((prop) => prop.id === status!.id)!
+      .options.find((option) => option.name === 'Someday');
+    expect(someday).toBeTruthy();
+    expect(merged.rows.map((row) => row.title)).toEqual(['Dune', 'Emma']);
+    expect(merged.rows[1]!.values).toEqual({ [pages.id]: 300, [status!.id]: someday!.id });
+  });
+
+  it('makes a csv file on its own a database with a row for each line', () => {
+    let n = 0;
+    const plan = planArchiveImport(
+      emptyWorkspace(),
+      [{ path: 'Books.csv', data: new TextEncoder().encode('Name,Pages\nDune,412\nEmma,474\n') }],
+      null,
+      () => `p${n++}`,
+      1,
+    );
+    const book = plan.pages.find((page) => page.title === 'Books')!;
+    expect(book.kind).toBe('database');
+    expect(plan.pages.filter((page) => page.parentId === book.id).map((page) => page.title)).toEqual([
+      'Dune',
+      'Emma',
+    ]);
   });
 });
 

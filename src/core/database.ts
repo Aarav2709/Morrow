@@ -613,6 +613,68 @@ export function parseCellValue(prop: PropDef, raw: string): PropValue {
   }
 }
 
+// rows of a table, such as a csv, put into a database that is already there. a column with the name of one of
+// its properties fills that property, any case, others become new properties, and the column called Name or
+// Title, or else the first, names the rows. options a select doesn't have yet are added to it
+export function tableIntoDatabase(
+  database: DatabaseDef,
+  header: string[],
+  rows: string[][],
+  newId: () => string,
+): { database: DatabaseDef; rows: Array<{ title: string; values: Record<string, PropValue> }> } {
+  const named = header.findIndex((name) => /^(name|title)$/i.test(name.trim()));
+  const titleColumn = named >= 0 ? named : 0;
+  const properties = database.properties.map((prop) => ({ ...prop, options: [...prop.options] }));
+  const columns: Array<PropDef | null> = header.map((rawName, column) => {
+    if (column === titleColumn) return null;
+    const name = rawName.trim() || `Column ${column + 1}`;
+    const existing = properties.find((prop) => prop.name.toLowerCase() === name.toLowerCase());
+    // a formula works its value out, and a column of nothing adds nothing
+    if (existing) return existing.type === 'formula' ? null : existing;
+    const values = rows.map((row) => row[column] ?? '');
+    if (values.every((value) => !value.trim())) return null;
+    const made = databaseFromTable(
+      ['Name', name],
+      values.map((value) => ['', value]),
+      newId,
+    ).properties[0]!;
+    properties.push(made);
+    return made;
+  });
+  // options a select or multi-select property doesn't have yet
+  header.forEach((_name, column) => {
+    const prop = columns[column];
+    if (!prop || (prop.type !== 'select' && prop.type !== 'multiSelect')) return;
+    for (const row of rows) {
+      const raw = row[column] ?? '';
+      for (const part of prop.type === 'multiSelect' ? raw.split(',') : [raw]) {
+        const name = part.trim();
+        if (name && !prop.options.some((option) => option.name.toLowerCase() === name.toLowerCase()))
+          prop.options.push(newOption(name, prop.options.length, newId));
+      }
+    }
+  });
+  return {
+    database: { ...database, properties },
+    rows: rows.map((row) => {
+      const values: Record<string, PropValue> = {};
+      columns.forEach((prop, column) => {
+        if (!prop) return;
+        const raw = row[column] ?? '';
+        const value =
+          prop.type === 'relation'
+            ? raw
+                .split(',')
+                .map((part) => part.trim())
+                .filter(Boolean)
+            : parseCellValue(prop, raw);
+        if (value !== null && !(Array.isArray(value) && value.length === 0)) values[prop.id] = value;
+      });
+      return { title: (row[titleColumn] ?? '').trim(), values };
+    }),
+  };
+}
+
 // builds a database schema for csv columns, the first column is the row title
 export function databaseFromTable(header: string[], rows: string[][], newId: () => string): DatabaseDef {
   // frontmatter keys are case sensitive, so Tags is a property while tags stays morrow's own

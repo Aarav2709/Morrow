@@ -644,6 +644,7 @@ export const es: TranslationSchema = {
     exportPdf: 'Exportar como PDF',
     publishWebsite: 'Publicar como sitio web',
     importMarkdownHere: 'Importar Markdown aquí',
+    importCsvHere: 'Importar CSV en esta base de datos',
     moveToTrash: 'Mover a la papelera',
     archive: 'Archivar',
     unarchive: 'Desarchivar',
@@ -1549,6 +1550,8 @@ export const es: TranslationSchema = {
     },
   },
   toasts: {
+    csvImported: 'Se añadieron {count} filas a {database}.',
+    csvEmpty: 'Ese archivo no tiene filas que añadir.',
     duplicateRowName: 'Ya hay una fila llamada «{name}» en {database}',
     sharedSaved: 'Guardado en la nota de hoy.',
     legacyWriteFailed: 'No se pudieron escribir las páginas en la carpeta.',
