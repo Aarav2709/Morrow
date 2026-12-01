@@ -2015,7 +2015,7 @@ td:hover .prop-empty,
   color: var(--text-faint);
 }
 .home-today {
-  margin-top: 14px;
+  margin-bottom: 6px;
 }
 
 /* the optional assistant, a panel at the right edge */

@@ -1224,6 +1224,39 @@ button.crumb:hover {
   padding: 7vh 40px 20vh;
 }
 
+/* home spreads across a wide view: the greeting with today's note beside it, then what was written lately
+   beside the tasks still open, with the writing and rediscover under them. a narrow one stacks them */
+.home {
+  max-width: 1120px;
+  container-type: inline-size;
+}
+.home-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.home-columns {
+  display: grid;
+  gap: 36px;
+}
+@container (min-width: 900px) {
+  .home-columns.has-tasks {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .home-columns.has-tasks .home-section + .home-section {
+    margin-top: 0;
+  }
+  .home-columns.has-tasks .home-cards {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+}
+.home-columns + .home-section {
+  margin-top: 36px;
+}
+
 .home-date {
   font-size: var(--text-sm);
   color: var(--text-faint);

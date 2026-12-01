@@ -164,18 +164,20 @@ export function HomeView() {
       <div className="page-scroll">
         <div className="home">
           <header className="home-header">
-            <p className="home-date">
-              {now.toLocaleDateString(locale, {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-              })}
-            </p>
-            <h1 className="home-greeting">
-              {greeting(now, t)}
-              {prefs.name ? `, ${prefs.name}` : ''}.
-            </h1>
+            <div className="home-hello">
+              <p className="home-date">
+                {now.toLocaleDateString(locale, {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </p>
+              <h1 className="home-greeting">
+                {greeting(now, t)}
+                {prefs.name ? `, ${prefs.name}` : ''}.
+              </h1>
+            </div>
             {!prefs.hiddenModules.includes('daily') && (
               <button type="button" className="button primary home-today" onClick={() => openToday()}>
                 <CalendarDays size={15} /> {t('home.todayNote')}
@@ -210,31 +212,43 @@ export function HomeView() {
             </button>
           </div>
 
-          {live.length === 0 ? (
-            <section className="home-empty">
-              <h2>{t('home.emptyVaultTitle')}</h2>
-              <p>{t('home.emptyVaultBody')}</p>
-              <div className="button-row">
-                <button type="button" className="button primary" onClick={() => createPage()}>
-                  <Plus size={15} /> {t('home.createPageButton')}
-                </button>
-                <button type="button" className="button" onClick={() => void importMarkdown()}>
-                  <FileUp size={15} /> {t('home.importButton')}
-                </button>
-              </div>
-            </section>
-          ) : (
-            <section className="home-section" aria-labelledby="recent-heading">
-              <h2 id="recent-heading" className="section-label">
-                {t('home.jumpBackIn')}
-              </h2>
-              <div className="home-cards">
-                {recent.map((page) => (
-                  <PageCard key={page.id} page={page} />
-                ))}
-              </div>
-            </section>
-          )}
+          {/* what was written lately beside the tasks still open, when there is room for both */}
+          <div className={`home-columns${openTasks.length > 0 && live.length > 0 ? ' has-tasks' : ''}`}>
+            {live.length === 0 ? (
+              <section className="home-empty">
+                <h2>{t('home.emptyVaultTitle')}</h2>
+                <p>{t('home.emptyVaultBody')}</p>
+                <div className="button-row">
+                  <button type="button" className="button primary" onClick={() => createPage()}>
+                    <Plus size={15} /> {t('home.createPageButton')}
+                  </button>
+                  <button type="button" className="button" onClick={() => void importMarkdown()}>
+                    <FileUp size={15} /> {t('home.importButton')}
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <section className="home-section" aria-labelledby="recent-heading">
+                <h2 id="recent-heading" className="section-label">
+                  {t('home.jumpBackIn')}
+                </h2>
+                <div className="home-cards">
+                  {recent.map((page) => (
+                    <PageCard key={page.id} page={page} />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {openTasks.length > 0 && (
+              <section className="home-section home-tasks" aria-labelledby="tasks-heading">
+                <h2 id="tasks-heading" className="section-label">
+                  {t('home.openTasks')} <span className="section-count">{openTasks.length}</span>
+                </h2>
+                <TaskList tasks={openTasks.slice(0, 6)} state={state} />
+              </section>
+            )}
+          </div>
 
           <section className="home-section" aria-labelledby="activity-heading">
             <h2 id="activity-heading" className="section-label">
@@ -273,15 +287,6 @@ export function HomeView() {
                 </section>
               )}
             </div>
-          )}
-
-          {openTasks.length > 0 && (
-            <section className="home-section" aria-labelledby="tasks-heading">
-              <h2 id="tasks-heading" className="section-label">
-                {t('home.openTasks')} <span className="section-count">{openTasks.length}</span>
-              </h2>
-              <TaskList tasks={openTasks.slice(0, 6)} state={state} />
-            </section>
           )}
         </div>
       </div>
