@@ -3450,31 +3450,88 @@ td:hover .prop-empty,
   flex: 1;
 }
 
-/* the quick capture box over any app, the whole of its own small window */
+/* the quick capture box over any app, the whole of its own small window, drawn like one of morrow's dialogs */
 .quick-capture-window {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: 14px 16px 10px;
-  background: var(--bg);
+  background: var(--popover, var(--bg));
+  color: var(--text);
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: 8px;
   box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font-ui);
+}
+.quick-capture-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+.quick-capture-head .logo {
+  color: var(--accent);
+}
+.quick-capture-title {
+  font-weight: 600;
+  color: var(--text);
+}
+.quick-capture-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--hover);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 .quick-capture-input {
   flex: 1;
+  min-height: 0;
+  margin: 6px 0 0;
+  padding: 4px 14px;
   resize: none;
   border: 0;
   outline: none;
   background: transparent;
   color: var(--text);
-  font: 17px/1.5 var(--font-ui);
+  caret-color: var(--accent);
+  font: 17px/1.55 var(--font-serif);
+}
+.quick-capture-input::placeholder {
+  color: var(--text-faint);
+}
+.font-sans .quick-capture-input {
+  font: 16px/1.55 var(--font-ui);
+}
+.font-mono .quick-capture-input {
+  font: 14.5px/1.6 var(--font-mono);
 }
 .quick-capture-hint {
-  padding-top: 8px;
+  display: flex;
+  gap: 14px;
+  padding: 7px 14px;
   border-top: 1px solid var(--border);
+  background: var(--bg-sidebar, transparent);
   color: var(--text-faint);
   font-size: var(--text-xs);
+  user-select: none;
+}
+.quick-capture-hint kbd {
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10.5px;
 }
 
 /* a database's timeline: rows as bars across days, the names kept at the left while it scrolls */
