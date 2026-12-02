@@ -220,6 +220,12 @@ const Quote = Blockquote.extend({
   addInputRules() {
     return [wrappingInputRule({ find: /^\s*["“]\s$/, type: this.type })];
   },
+  // tiptap's own backspace takes a line out of the quote, splitting it, and joins the line under a quote
+  // with the cursor at its end. left to the editor's usual backspace, a line joins the one above it in
+  // the quote and the cursor stays where the two meet
+  addKeyboardShortcuts() {
+    return { 'Mod-Shift-b': () => this.editor.commands.toggleBlockquote() };
+  },
 });
 
 // a. and a space at the start of a line starts a list counted in letters
