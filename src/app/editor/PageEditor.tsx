@@ -18,6 +18,8 @@ import { dateKey } from '../../core/daily';
 import { Bell, BellOff, BookPlus, CalendarCog, CalendarDays, Clock } from 'lucide-react';
 import { MonthPickerPopover } from '../components/MonthPicker';
 import { CropDialog } from './CropDialog';
+import { Lightbox, picturesIn } from './Lightbox';
+import type { LightboxPicture } from './Lightbox';
 import { SyncedBlock } from './SyncedBlock';
 import { forgetSpelling, misspelledAt, ownSpelling } from './Spelling';
 import { desktop } from '../platform/desktop';
@@ -454,6 +456,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   const [timePicker, setTimePicker] = useState<{ date: Date; anchor: HTMLElement } | null>(null);
   const [datePicker, setDatePicker] = useState<{ date: Date; anchor: HTMLElement } | null>(null);
   const [cropping, setCropping] = useState<number | null>(null);
+  const [viewing, setViewing] = useState<{ pictures: LightboxPicture[]; start: number } | null>(null);
   const [spellMenu, setSpellMenu] = useState<{
     word: string;
     from: number;
@@ -778,7 +781,17 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
     const dom = editor.view.dom;
     const crop = (event: Event) => setCropping((event as CustomEvent<number>).detail);
     dom.addEventListener('morrow:crop', crop);
-    return () => dom.removeEventListener('morrow:crop', crop);
+    // a picture double clicked opens over the window, with the page's other pictures to go through
+    const view = (event: Event) => {
+      const { pictures, elements } = picturesIn(dom);
+      const start = elements.indexOf((event as CustomEvent<HTMLElement>).detail);
+      if (start >= 0) setViewing({ pictures, start });
+    };
+    dom.addEventListener('morrow:lightbox', view);
+    return () => {
+      dom.removeEventListener('morrow:crop', crop);
+      dom.removeEventListener('morrow:lightbox', view);
+    };
   }, [editor]);
 
   // ctrl or cmd f from anywhere on the page opens the find bar, in the side of a split being used
@@ -828,6 +841,9 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
         />
       )}
       {cropping !== null && <CropDialog editor={editor} pos={cropping} onClose={() => setCropping(null)} />}
+      {viewing && (
+        <Lightbox pictures={viewing.pictures} start={viewing.start} onClose={() => setViewing(null)} />
+      )}
       {spellMenu && (
         <Menu
           anchor={spellMenu.rect}

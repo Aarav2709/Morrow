@@ -93,6 +93,12 @@ export const Image = Node.create({
       const img = document.createElement('img');
       img.alt = String(node.attrs.alt ?? '');
       img.draggable = false;
+      if (node.attrs.fileId) dom.dataset.fileId = String(node.attrs.fileId);
+      // a double click shows the picture over the whole window, see Lightbox
+      img.addEventListener('dblclick', (event) => {
+        event.preventDefault();
+        dom.dispatchEvent(new CustomEvent('morrow:lightbox', { bubbles: true, detail: dom }));
+      });
       const frame = document.createElement('span');
       frame.className = 'image-frame';
       frame.appendChild(img);
