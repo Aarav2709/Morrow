@@ -3811,6 +3811,27 @@ td:hover .prop-empty,
   align-items: center;
   gap: 5px;
 }
+.task-remind-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 2px 1px 8px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.task-remind-chip .icon-button {
+  width: 18px;
+  height: 18px;
+}
+.task-details-notes {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
 .task-details-foot {
   display: flex;
   flex-wrap: wrap;

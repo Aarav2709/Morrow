@@ -49,18 +49,38 @@ export function setReminderAt(pageId: string, date: string, at: number, repeat?:
   });
 }
 
-// the reminder a repeating one leaves behind when it goes off, at the same time on the date's next day
+// a task's reminders, as many as it has, such as a week before it and half an hour before. they replace
+// the ones it had
+export function setRemindersAt(pageId: string, date: string, ats: number[], repeat?: string | null): void {
+  const reminders = getPreferences().reminders.filter(
+    (item) => !(item.pageId === pageId && item.date === date),
+  );
+  // one whose moment has passed, a week early for a task tomorrow, waits for the date's next time if it
+  // repeats, and is left out if not
+  const added = [...new Set(ats)].flatMap((at): Reminder[] => {
+    let item: Reminder | null = { id: newId(), pageId, date, at, ...(repeat ? { repeat } : {}) };
+    for (let step = 0; item && item.at <= Date.now() && step < 400; step++) item = nextReminder(item);
+    return item && item.at > Date.now() ? [item] : [];
+  });
+  setPreferences({ reminders: [...reminders, ...added] });
+}
+
+// the reminder a repeating one leaves behind when it goes off, as long before the date's next day as it
+// was before this one, so one set a day early stays a day early
 export function nextReminder(item: Reminder): Reminder | null {
   const parsed = item.repeat ? parseRepeat(item.repeat) : null;
   const fired = new Date(item.at);
   const next = parsed ? nextOccurrence(item.date, parsed.rule, fired) : null;
   const day = next ? parseDateKey(next.date) : null;
-  if (!next || !day) return null;
+  const was = parseDateKey(item.date);
+  if (!next || !day || !was) return null;
+  const at = (on: Date) =>
+    zonedMoment(on.getFullYear(), on.getMonth(), on.getDate(), fired.getHours(), fired.getMinutes());
   return {
     id: newId(),
     pageId: item.pageId,
     date: next.date,
-    at: zonedMoment(day.getFullYear(), day.getMonth(), day.getDate(), fired.getHours(), fired.getMinutes()),
+    at: item.at + at(day) - at(was),
     repeat: formatRepeat(next.rule),
   };
 }

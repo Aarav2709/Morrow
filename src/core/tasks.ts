@@ -17,6 +17,17 @@ export interface TaskRef {
   end: string | null;
   endTime: string | null;
   repeat: string | null;
+  // the lines written under the task, inside its item, one line each
+  notes: string;
+}
+
+// the notes of a task: the paragraphs in its item after its own line. lists inside it are other tasks
+function notesOf(rest: DocNode[]): string {
+  return rest
+    .filter((child) => child.type === 'paragraph')
+    .map((child) => inlineText(child).trim())
+    .filter(Boolean)
+    .join('\n');
 }
 
 // documents never change once made, so each one's checklist is read once. the sidebar counts open tasks
@@ -53,6 +64,7 @@ function readTasks(pageId: PageId, doc: DocNode): TaskRef[] {
         end: typeof mention?.attrs?.end === 'string' ? mention.attrs.end : null,
         endTime: typeof mention?.attrs?.endTime === 'string' ? mention.attrs.endTime : null,
         repeat: typeof mention?.attrs?.repeat === 'string' ? mention.attrs.repeat : null,
+        notes: notesOf(node.content?.slice(1) ?? []),
       });
     }
     for (const child of node.content ?? []) visit(child);
@@ -173,6 +185,8 @@ export interface TaskChange {
   repeat: string | null;
   // a page linked from the task, added after its words
   link?: { id: PageId; label: string };
+  // the task's notes, written again only when they change, so the formatting of ones kept stays
+  notes?: string;
 }
 
 // a task's line written again from its details: its words, when it is, and how it repeats. words that
@@ -222,7 +236,19 @@ export function updateTask(doc: DocNode, index: number, change: TaskChange, oldT
         found = true;
         changed = true;
         const [first, ...rest] = child.content ?? [];
-        return { ...child, content: [rewrite(first ?? { type: 'paragraph', content: [] }), ...rest] };
+        const notes = change.notes?.trim() ?? null;
+        const kept =
+          notes === null || notes === notesOf(rest)
+            ? rest
+            : [
+                ...notes
+                  .split('\n')
+                  .map((line) => line.trim())
+                  .filter(Boolean)
+                  .map((line): DocNode => ({ type: 'paragraph', content: [{ type: 'text', text: line }] })),
+                ...rest.filter((node) => node.type !== 'paragraph'),
+              ];
+        return { ...child, content: [rewrite(first ?? { type: 'paragraph', content: [] }), ...kept] };
       }
       const next = visit(child);
       if (next !== child) changed = true;

@@ -1,4 +1,4 @@
-import { ExternalLink, FilePlus2, X } from 'lucide-react';
+import { Bell, ExternalLink, FilePlus2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { dateKey, parseDateKey } from '../../core/daily';
 import { displayTitle } from '../../core/model';
@@ -8,7 +8,7 @@ import { updateTask } from '../../core/tasks';
 import type { TaskRef } from '../../core/tasks';
 import { t } from '../i18n';
 import { createPage } from '../operations';
-import { remindersFor, removeReminders, setReminderAt } from '../reminders';
+import { remindersFor, removeReminders, setRemindersAt } from '../reminders';
 import { openPage } from '../router';
 import { getState, run } from '../workspace';
 import { zonedMoment } from '../zones';
@@ -16,7 +16,25 @@ import { DateField } from './MonthPicker';
 import { Switch } from './primitives';
 
 type RepeatChoice = 'none' | 'day' | 'weekday' | 'week' | 'month' | 'year' | 'custom';
-type RemindChoice = 'none' | '0' | '5' | '15' | '30' | '60' | '1440';
+type CustomUnit = 'minutes' | 'hours' | 'days';
+// reminders are kept as how many minutes before the task starts they go off
+const REMIND_PRESETS = [0, 5, 15, 30, 60, 1440, 10080];
+const UNIT_MINUTES: Record<CustomUnit, number> = { minutes: 1, hours: 60, days: 1440 };
+
+function startOf(date: string, time: string): number {
+  const day = parseDateKey(date)!;
+  const [hour, minute] = time.split(':').map(Number);
+  return zonedMoment(day.getFullYear(), day.getMonth(), day.getDate(), hour ?? 9, minute ?? 0);
+}
+
+function remindLabel(minutes: number, allDay: boolean): string {
+  if (minutes === 0) return allDay ? t('tasks.remindMorning') : t('tasks.remindAtStart');
+  if (minutes === 60) return t('tasks.remindHourBefore');
+  if (minutes === 1440) return t('tasks.remindDayBefore');
+  if (minutes % 1440 === 0) return t('tasks.remindDaysBefore', { days: minutes / 1440 });
+  if (minutes % 60 === 0) return t('tasks.remindHoursBefore', { hours: minutes / 60 });
+  return t('tasks.remindBefore', { minutes });
+}
 type EndChoice = 'never' | 'on' | 'after';
 
 const PRESETS: Record<Exclude<RepeatChoice, 'none' | 'custom'>, RepeatRule> = {
@@ -52,8 +70,22 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
   const [ends, setEnds] = useState<EndChoice>(parsed?.until ? 'on' : parsed?.count ? 'after' : 'never');
   const [until, setUntil] = useState<string | null>(parsed?.until ?? null);
   const [count, setCount] = useState(parsed?.count ?? 5);
-  const existing = task.date ? remindersFor(task.pageId, task.date)[0] : undefined;
-  const [remind, setRemind] = useState<RemindChoice>(existing ? '0' : 'none');
+  const [notes, setNotes] = useState(task.notes);
+  // the reminders it has, read back as how long before it starts each goes off
+  const [reminds, setReminds] = useState<number[]>(() => {
+    if (!task.date) return [];
+    const start = startOf(task.date, task.time ?? '09:00');
+    return [
+      ...new Set(
+        remindersFor(task.pageId, task.date).map((item) =>
+          Math.max(0, Math.round((start - item.at) / 60_000)),
+        ),
+      ),
+    ].sort((a, b) => a - b);
+  });
+  const [custom, setCustom] = useState<{ amount: number; unit: CustomUnit } | null>(null);
+  const addRemind = (minutes: number) =>
+    setReminds((list) => (list.includes(minutes) ? list : [...list, minutes].sort((a, b) => a - b)));
   const page = getState().pages[task.pageId];
 
   useEffect(() => {
@@ -92,6 +124,7 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
         end: end && date && end >= date ? end : null,
         endTime: allDay ? null : endTime,
         repeat: ruleNow ? formatRepeat(ruleNow) : null,
+        notes,
         ...(link ? { link } : {}),
       },
       task.text,
@@ -100,14 +133,12 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
     run({ type: 'page.setDoc', id: task.pageId, doc: next, now: Date.now() });
     // the reminder follows the task's day and time
     if (task.date) removeReminders(task.pageId, task.date);
-    if (date && remind !== 'none') {
-      const day = parseDateKey(date)!;
-      const [hour, minute] = (allDay ? '09:00' : time).split(':').map(Number);
-      const start = zonedMoment(day.getFullYear(), day.getMonth(), day.getDate(), hour ?? 9, minute ?? 0);
-      setReminderAt(
+    if (date && reminds.length) {
+      const start = startOf(date, allDay ? '09:00' : time);
+      setRemindersAt(
         task.pageId,
         date,
-        start - Number(remind) * 60_000,
+        reminds.map((minutes) => start - minutes * 60_000),
         ruleNow ? formatRepeat(ruleNow) : null,
       );
     }
@@ -188,23 +219,78 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
             )}
           </span>
           <span>{t('tasks.remindMe')}</span>
-          <select
-            className="text-input small"
-            value={remind}
-            onChange={(event) => setRemind(event.target.value as RemindChoice)}
-          >
-            <option value="none">{t('tasks.remindNone')}</option>
-            <option value="0">{allDay ? t('tasks.remindMorning') : t('tasks.remindAtStart')}</option>
-            {!allDay && (
-              <>
-                <option value="5">{t('tasks.remindBefore', { minutes: 5 })}</option>
-                <option value="15">{t('tasks.remindBefore', { minutes: 15 })}</option>
-                <option value="30">{t('tasks.remindBefore', { minutes: 30 })}</option>
-                <option value="60">{t('tasks.remindHourBefore')}</option>
-              </>
+          <span className="task-details-when task-reminders">
+            {reminds.map((minutes) => (
+              <span key={minutes} className="task-remind-chip">
+                <Bell size={12} /> {remindLabel(minutes, allDay)}
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t('tasks.remindRemove', { when: remindLabel(minutes, allDay) })}
+                  onClick={() => setReminds((list) => list.filter((each) => each !== minutes))}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+            {custom ? (
+              <span className="task-details-when">
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  autoFocus
+                  className="text-input small task-details-number"
+                  aria-label={t('tasks.remindAmount')}
+                  value={custom.amount}
+                  onChange={(event) => setCustom({ ...custom, amount: Number(event.target.value) || 1 })}
+                />
+                <select
+                  className="text-input small"
+                  aria-label={t('tasks.remindUnit')}
+                  value={custom.unit}
+                  onChange={(event) => setCustom({ ...custom, unit: event.target.value as CustomUnit })}
+                >
+                  {!allDay && <option value="minutes">{t('tasks.remindUnits.minutes')}</option>}
+                  {!allDay && <option value="hours">{t('tasks.remindUnits.hours')}</option>}
+                  <option value="days">{t('tasks.remindUnits.days')}</option>
+                </select>
+                {t('tasks.remindEarly')}
+                <button
+                  type="button"
+                  className="button small"
+                  onClick={() => {
+                    addRemind(Math.max(1, Math.round(custom.amount)) * UNIT_MINUTES[custom.unit]);
+                    setCustom(null);
+                  }}
+                >
+                  {t('tasks.remindAdd')}
+                </button>
+              </span>
+            ) : (
+              <select
+                className="text-input small"
+                aria-label={t('tasks.remindAdd')}
+                value=""
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === 'custom')
+                    setCustom({ amount: allDay ? 7 : 30, unit: allDay ? 'days' : 'minutes' });
+                  else if (value) addRemind(Number(value));
+                }}
+              >
+                <option value="">{reminds.length ? t('tasks.remindAnother') : t('tasks.remindNone')}</option>
+                {REMIND_PRESETS.filter((minutes) => !reminds.includes(minutes))
+                  .filter((minutes) => !allDay || minutes === 0 || minutes % 1440 === 0)
+                  .map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {remindLabel(minutes, allDay)}
+                    </option>
+                  ))}
+                <option value="custom">{t('tasks.remindCustom')}</option>
+              </select>
             )}
-            <option value="1440">{t('tasks.remindDayBefore')}</option>
-          </select>
+          </span>
           <span>{t('tasks.repeat')}</span>
           <select
             className="text-input small"
@@ -284,11 +370,26 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
             </>
           )}
         </div>
+        <textarea
+          className="text-input task-details-notes"
+          aria-label={t('tasks.notes')}
+          placeholder={t('tasks.notesPlaceholder')}
+          rows={3}
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          onKeyDown={(event) => {
+            // enter in the notes starts a new line rather than saving
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              save();
+            }
+          }}
+        />
         <div className="task-details-foot">
           <button
             type="button"
             className="button small"
-            onClick={() => openPage(task.pageId, task.text || null)}
+            onClick={() => openPage(task.pageId, null, `task:${task.index}`)}
           >
             <ExternalLink size={13} /> {t('tasks.openIn', { title: page ? displayTitle(page) : '' })}
           </button>

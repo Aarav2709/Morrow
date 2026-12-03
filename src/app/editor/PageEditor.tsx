@@ -14,8 +14,17 @@ import { displayTitle } from '../../core/model';
 import type { DocNode, PageId } from '../../core/model';
 import { findPagesByTitle, foldText, pageIdByTitle, resolveLinkTarget } from '../../core/search';
 import { ancestorsOf, isEffectivelyTrashed } from '../../core/tree';
-import { dateKey } from '../../core/daily';
-import { Bell, BellOff, BookPlus, CalendarCog, CalendarDays, Clock } from 'lucide-react';
+import { dateKey, parseDateKey } from '../../core/daily';
+import {
+  Bell,
+  BellOff,
+  BookPlus,
+  CalendarCog,
+  CalendarDays,
+  CalendarRange,
+  CalendarX,
+  Clock,
+} from 'lucide-react';
 import { MonthPickerPopover } from '../components/MonthPicker';
 import { CropDialog } from './CropDialog';
 import { Lightbox, picturesIn } from './Lightbox';
@@ -213,6 +222,7 @@ function dateMenuEntries(
   pickTime: () => void,
   pickDate: (() => void) | null,
   repeat: string | null = null,
+  end: { key: string | null; pick: () => void; remove: () => void } | null = null,
 ): MenuEntry[] {
   const key = dateKey(date);
   const set = remindersFor(pageId, key)[0];
@@ -246,6 +256,22 @@ function dateMenuEntries(
       onSelect: () => openToday(date),
     },
     ...(pickDate ? [{ label: t('reminders.changeDate'), icon: CalendarCog, onSelect: pickDate }] : []),
+    ...(end
+      ? [
+          {
+            label: end.key
+              ? t('reminders.changeEnd', {
+                  date:
+                    parseDateKey(end.key)?.toLocaleDateString(dateLocale(), { dateStyle: 'medium' }) ??
+                    end.key,
+                })
+              : t('reminders.addEnd'),
+            icon: CalendarRange,
+            onSelect: end.pick,
+          },
+          ...(end.key ? [{ label: t('reminders.removeEnd'), icon: CalendarX, onSelect: end.remove }] : []),
+        ]
+      : []),
     ...(hours.length || set || endOfDay > Date.now() ? [{ heading: t('reminders.remindMe') }] : []),
     ...(scheduledAt && scheduledAt.getTime() > Date.now()
       ? [
@@ -288,14 +314,14 @@ function dateMenuEntries(
   ];
 }
 
-// how the date a menu was opened on repeats, read from it in the page
-function repeatOfMention(editor: Editor, element: HTMLElement): string | null {
+// the date a menu was opened on, as it is in the page, and where
+function mentionAt(editor: Editor, element: HTMLElement): { pos: number; node: ProseNode } | null {
+  if (editor.isDestroyed || !element.isConnected) return null;
   try {
     const pos = editor.view.posAtDOM(element, 0);
     for (const at of [pos, pos - 1]) {
       const node = at >= 0 ? editor.state.doc.nodeAt(at) : null;
-      if (node?.type.name === 'dateMention')
-        return typeof node.attrs.repeat === 'string' ? node.attrs.repeat : null;
+      if (node?.type.name === 'dateMention') return { pos: at, node };
     }
   } catch {
     // no longer in the page
@@ -303,21 +329,55 @@ function repeatOfMention(editor: Editor, element: HTMLElement): string | null {
   return null;
 }
 
-// a date written in the page moves to another day, its time of day kept
+// how the date a menu was opened on repeats, read from it in the page
+function repeatOfMention(editor: Editor, element: HTMLElement): string | null {
+  const repeat = mentionAt(editor, element)?.node.attrs.repeat;
+  return typeof repeat === 'string' ? repeat : null;
+}
+
+function endOfMention(editor: Editor, element: HTMLElement): string | null {
+  const end = mentionAt(editor, element)?.node.attrs.end;
+  return typeof end === 'string' ? end : null;
+}
+
+// a date written in the page moves to another day, its time of day kept. one that runs until a later day
+// keeps running as long
 function moveDateMention(editor: Editor, element: HTMLElement, key: string): void {
-  if (editor.isDestroyed || !element.isConnected) return;
-  let pos: number;
-  try {
-    pos = editor.view.posAtDOM(element, 0);
-  } catch {
-    return;
+  const found = mentionAt(editor, element);
+  if (!found) return;
+  const { date, end } = found.node.attrs as { date: string; end: string | null };
+  const from = parseDateKey(date);
+  const to = parseDateKey(key);
+  let movedEnd = end;
+  if (end && from && to) {
+    const until = parseDateKey(end)!;
+    movedEnd = dateKey(
+      new Date(
+        to.getFullYear(),
+        to.getMonth(),
+        to.getDate() + Math.round((until.getTime() - from.getTime()) / 86_400_000),
+      ),
+    );
   }
-  for (const at of [pos, pos - 1]) {
-    const node = at >= 0 ? editor.state.doc.nodeAt(at) : null;
-    if (node?.type.name !== 'dateMention') continue;
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(at, undefined, { ...node.attrs, date: key }));
-    return;
-  }
+  editor.view.dispatch(
+    editor.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, date: key, end: movedEnd }),
+  );
+}
+
+// the day a date in the page runs until, or none. a day before it starts makes that day the start
+function setMentionEnd(editor: Editor, element: HTMLElement, key: string | null): void {
+  const found = mentionAt(editor, element);
+  if (!found) return;
+  const start = String(found.node.attrs.date);
+  const attrs =
+    key === null || key === start
+      ? { end: null, endTime: null }
+      : key < start
+        ? { date: key, end: start }
+        : { end: key };
+  editor.view.dispatch(
+    editor.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, ...attrs }),
+  );
 }
 
 // a reminder at a time of your own, typed or picked, on the date's day
@@ -401,9 +461,13 @@ export function opensAtPlace(editor: Editor): boolean {
 
 // scrolls a block to the middle of the page and keeps it there for a moment, as pictures and embeds above it
 // load and push it down. scrolling, a click or a key lets go at once
-function holdInView(dom: HTMLElement): void {
+// the block is looked up again each time, as a page that has just opened draws its blocks again once its
+// content comes in, and the first ones are thrown away
+function holdInView(locate: () => HTMLElement | null, onShown?: (dom: HTMLElement) => void): void {
   let scroller: Element | null = null;
+  let shown: HTMLElement | null = null;
   let frames = 0;
+  let waiting = 0;
   let stopped = false;
   const stop = () => {
     stopped = true;
@@ -413,20 +477,26 @@ function holdInView(dom: HTMLElement): void {
   let last = Number.NaN;
   const step = () => {
     if (stopped) return;
+    const dom = locate();
     // a page opened from a link is made before it is put on screen, so its block waits to be there
+    if (!dom?.isConnected) {
+      if (++waiting < 90) requestAnimationFrame(step);
+      else stop();
+      return;
+    }
     if (!scroller) {
-      if (!dom.isConnected) {
-        if (++frames < 60) requestAnimationFrame(step);
-        return;
-      }
-      frames = 0;
       scroller = dom.closest<HTMLElement>('.page-scroll') ?? document.scrollingElement;
       for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart'])
         scroller?.addEventListener(type, stop, { passive: true, once: true });
     }
-    if (!dom.isConnected) return stop();
+    if (dom !== shown) {
+      shown = dom;
+      last = Number.NaN;
+      onShown?.(dom);
+    }
     const top = dom.getBoundingClientRect().top;
-    if (Math.abs(top - last) > 1) dom.scrollIntoView({ block: 'center' });
+    // the first time, and again whenever pictures above it push it down
+    if (Number.isNaN(last) || Math.abs(top - last) > 1) dom.scrollIntoView({ block: 'center' });
     last = dom.getBoundingClientRect().top;
     if (++frames < 90) requestAnimationFrame(step);
     else stop();
@@ -455,6 +525,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   } | null>(null);
   const [timePicker, setTimePicker] = useState<{ date: Date; anchor: HTMLElement } | null>(null);
   const [datePicker, setDatePicker] = useState<{ date: Date; anchor: HTMLElement } | null>(null);
+  const [endPicker, setEndPicker] = useState<{ date: Date; anchor: HTMLElement } | null>(null);
   const [cropping, setCropping] = useState<number | null>(null);
   const [viewing, setViewing] = useState<{ pictures: LightboxPicture[]; start: number } | null>(null);
   const [spellMenu, setSpellMenu] = useState<{
@@ -750,28 +821,40 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
     openedAtPlace.add(editor);
     let target: number | null = null;
     const fileId = anchor.startsWith('file:') ? anchor.slice(5) : null;
+    // task:n opens at the page's nth checklist item, from Tasks and the tasks calendar
+    const taskIndex = /^task:(\d+)$/.exec(anchor)?.[1];
+    let tasksSeen = 0;
     const usesFile = (node: ProseNode): boolean =>
       ['image', 'fileAttachment'].includes(node.type.name) && node.attrs.fileId === fileId;
     editor.state.doc.descendants((node, pos) => {
       if (target !== null) return false;
-      const hit = fileId
-        ? usesFile(node)
-        : isBlockAnchor(anchor)
-          ? node.attrs.blockId === anchor.slice(1)
-          : node.type.name === 'heading' && foldText(node.textContent.trim()) === foldText(anchor.trim());
+      const hit = taskIndex
+        ? node.type.name === 'taskItem' && tasksSeen++ === Number(taskIndex)
+        : fileId
+          ? usesFile(node)
+          : isBlockAnchor(anchor)
+            ? node.attrs.blockId === anchor.slice(1)
+            : node.type.name === 'heading' && foldText(node.textContent.trim()) === foldText(anchor.trim());
       if (hit) target = pos;
       return !hit;
     });
-    const dom = target === null ? null : editor.view.nodeDOM(target);
-    if (dom instanceof HTMLElement) {
-      holdInView(dom);
-      // an animation, not a class, so the editor never sees its own content change
-      const glow = getComputedStyle(document.documentElement).getPropertyValue('--accent-soft').trim();
-      dom.animate([{ backgroundColor: glow }, { backgroundColor: 'transparent' }], {
-        duration: 1800,
-        easing: 'ease-out',
-      });
-    }
+    const at = target as number | null;
+    if (at !== null)
+      holdInView(
+        () => {
+          if (editor.isDestroyed) return null;
+          const dom = editor.view.nodeDOM(at);
+          return dom instanceof HTMLElement ? dom : null;
+        },
+        (dom) => {
+          // an animation, not a class, so the editor never sees its own content change
+          const glow = getComputedStyle(document.documentElement).getPropertyValue('--accent-soft').trim();
+          dom.animate([{ backgroundColor: glow }, { backgroundColor: 'transparent' }], {
+            duration: 1800,
+            easing: 'ease-out',
+          });
+        },
+      );
     navigate({ name: 'page', id: pageId, find: null }, { replace: true, pane });
   }, [editor, anchor, pageId, pane]);
 
@@ -837,6 +920,13 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
             () => setTimePicker(dateMenu),
             editable ? () => setDatePicker(dateMenu) : null,
             repeatOfMention(editor, dateMenu.anchor),
+            editable
+              ? {
+                  key: endOfMention(editor, dateMenu.anchor),
+                  pick: () => setEndPicker(dateMenu),
+                  remove: () => setMentionEnd(editor, dateMenu.anchor, null),
+                }
+              : null,
           )}
         />
       )}
@@ -879,6 +969,15 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
           label={t('reminders.changeDate')}
           onPick={(key) => moveDateMention(editor, datePicker.anchor, key)}
           onClose={() => setDatePicker(null)}
+        />
+      )}
+      {endPicker && (
+        <MonthPickerPopover
+          anchor={endPicker.anchor}
+          selected={endOfMention(editor, endPicker.anchor) ?? dateKey(endPicker.date)}
+          label={t('reminders.endDate')}
+          onPick={(key) => setMentionEnd(editor, endPicker.anchor, key)}
+          onClose={() => setEndPicker(null)}
         />
       )}
       {timePicker && (

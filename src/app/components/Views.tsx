@@ -86,7 +86,11 @@ export function TaskList({
           aria-label={task.text || t('tasks.untitledTask')}
         />
       </label>
-      <button type="button" className="task-text" onClick={() => openPage(task.pageId, task.text || null)}>
+      <button
+        type="button"
+        className="task-text"
+        onClick={() => openPage(task.pageId, null, `task:${task.index}`)}
+      >
         {task.text || <span className="muted">{t('tasks.untitledTask')}</span>}
         {task.date && (
           <span className="task-date">

@@ -165,6 +165,7 @@ describe('links and tasks', () => {
         end: null,
         endTime: null,
         repeat: null,
+        notes: '',
       },
     ]);
   });

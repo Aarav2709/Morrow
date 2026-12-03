@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatRepeat, nextOccurrence, parseRepeat, stepDate } from './repeat';
+import type { DocNode } from './model';
 
 describe('repeating dates', () => {
   it('read and write the words obsidian tasks uses', () => {
@@ -106,5 +107,53 @@ describe('a synced block edited where it is shown', () => {
       '## Part\n\nOne\n\nAdded\n\n## Next',
     );
     expect(replaceAnchorSlice(page, '^gone', [edited])).toBeNull();
+  });
+});
+
+describe('task notes', () => {
+  const item = (...content: DocNode[]): DocNode => ({ type: 'taskItem', attrs: { checked: false }, content });
+  const para = (words: string): DocNode => ({ type: 'paragraph', content: [{ type: 'text', text: words }] });
+  const page = (): DocNode => ({
+    type: 'doc',
+    content: [
+      {
+        type: 'taskList',
+        content: [
+          item(para('Buy paint'), para('The blue one'), {
+            type: 'taskList',
+            content: [item(para('Brushes'))],
+          }),
+          item(para('Call Sam')),
+        ],
+      },
+    ],
+  });
+
+  it('are the lines written under the task', async () => {
+    const { tasksInDoc } = await import('./tasks');
+    const tasks = tasksInDoc('p', page());
+    expect(tasks.map((task) => [task.text, task.notes])).toEqual([
+      ['Buy paint', 'The blue one'],
+      ['Brushes', ''],
+      ['Call Sam', ''],
+    ]);
+  });
+
+  it('are written again from the task details, keeping the tasks inside it', async () => {
+    const { tasksInDoc, updateTask } = await import('./tasks');
+    const base = { date: null, time: null, end: null, endTime: null, repeat: null };
+    const changed = updateTask(
+      page(),
+      0,
+      { ...base, text: 'Buy paint', notes: 'Matte\nTwo tins' },
+      'Buy paint',
+    )!;
+    expect(tasksInDoc('p', changed).map((task) => [task.text, task.notes])).toEqual([
+      ['Buy paint', 'Matte\nTwo tins'],
+      ['Brushes', ''],
+      ['Call Sam', ''],
+    ]);
+    const added = updateTask(page(), 2, { ...base, text: 'Call Sam', notes: 'About Friday' }, 'Call Sam')!;
+    expect(tasksInDoc('p', added)[2]!.notes).toBe('About Friday');
   });
 });
