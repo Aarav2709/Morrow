@@ -3811,6 +3811,42 @@ td:hover .prop-empty,
   align-items: center;
   gap: 5px;
 }
+.repeat-picks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.repeat-picks button {
+  min-width: 34px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.repeat-picks button:hover {
+  background: var(--hover);
+}
+.repeat-picks button.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+/* the days of a month as a calendar, a week to a row, the last day across the end */
+.repeat-picks.is-days {
+  display: grid;
+  grid-template-columns: repeat(7, 34px);
+}
+.repeat-picks.is-days button:last-child {
+  grid-column: span 3;
+}
+.repeat-picks.is-months {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+}
 .task-remind-chip {
   display: inline-flex;
   align-items: center;

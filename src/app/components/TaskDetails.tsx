@@ -1,12 +1,13 @@
 import { Bell, ExternalLink, FilePlus2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { dateKey, parseDateKey } from '../../core/daily';
 import { displayTitle } from '../../core/model';
 import { formatRepeat, parseRepeat } from '../../core/repeat';
-import type { RepeatRule, RepeatUnit } from '../../core/repeat';
+import type { NthDay, NthKind, RepeatRule, RepeatUnit } from '../../core/repeat';
 import { updateTask } from '../../core/tasks';
 import type { TaskRef } from '../../core/tasks';
-import { t } from '../i18n';
+import { dateLocale, t } from '../i18n';
 import { createPage } from '../operations';
 import { remindersFor, removeReminders, setRemindersAt } from '../reminders';
 import { openPage } from '../router';
@@ -47,8 +48,89 @@ const PRESETS: Record<Exclude<RepeatChoice, 'none' | 'custom'>, RepeatRule> = {
 
 function choiceOf(rule: RepeatRule | null): RepeatChoice {
   if (!rule) return 'none';
-  if (rule.every === 1 && !rule.whenDone) return rule.unit;
+  const picks = rule.weekdays || rule.monthDays || rule.nth || rule.months || rule.skipWeekends;
+  if (rule.every === 1 && !rule.whenDone && !picks) return rule.unit;
   return 'custom';
+}
+
+// the week from monday, and the names of days and months in the language of the app
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+const dayName = (day: number) =>
+  new Date(2026, 10, 15 + day).toLocaleDateString(dateLocale(), { weekday: 'short' });
+const monthName = (month: number) =>
+  new Date(2026, month, 1).toLocaleDateString(dateLocale(), { month: 'short' });
+
+function Toggles<T extends number>({
+  values,
+  picked,
+  label,
+  name,
+  onChange,
+  className = '',
+}: {
+  values: T[];
+  picked: T[];
+  label: string;
+  name: (value: T) => string;
+  onChange: Dispatch<SetStateAction<T[]>>;
+  className?: string;
+}) {
+  return (
+    <span className={`repeat-picks ${className}`} role="group" aria-label={label}>
+      {values.map((value) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={picked.includes(value)}
+          className={picked.includes(value) ? 'is-active' : ''}
+          onClick={() =>
+            onChange((list) =>
+              list.includes(value) ? list.filter((each) => each !== value) : [...list, value],
+            )
+          }
+        >
+          {name(value)}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function NthPicker({ value, onChange }: { value: NthDay; onChange: (next: NthDay) => void }) {
+  return (
+    <>
+      <select
+        className="text-input small"
+        aria-label={t('tasks.repeatWhich')}
+        value={value.which}
+        onChange={(event) => onChange({ ...value, which: Number(event.target.value) })}
+      >
+        {[1, 2, 3, 4, 5, -1].map((which) => (
+          <option key={which} value={which}>
+            {t(`tasks.which.${which === -1 ? 'last' : (String(which) as '1' | '2' | '3' | '4' | '5')}`)}
+          </option>
+        ))}
+      </select>
+      <select
+        className="text-input small"
+        aria-label={t('tasks.repeatKind')}
+        value={String(value.kind)}
+        onChange={(event) => {
+          const raw = event.target.value;
+          onChange({ ...value, kind: /^\d$/.test(raw) ? Number(raw) : (raw as NthKind) });
+        }}
+      >
+        {WEEK.map((day) => (
+          <option key={day} value={day}>
+            {new Date(2026, 10, 15 + day).toLocaleDateString(dateLocale(), { weekday: 'long' })}
+          </option>
+        ))}
+        <option value="day">{t('tasks.kinds.day')}</option>
+        <option value="weekday">{t('tasks.kinds.weekday')}</option>
+        <option value="weekend">{t('tasks.kinds.weekend')}</option>
+      </select>
+    </>
+  );
 }
 
 // a task from the tasks calendar in full: what it is, when it starts and ends or whether it lasts all day,
@@ -70,6 +152,17 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
   const [ends, setEnds] = useState<EndChoice>(parsed?.until ? 'on' : parsed?.count ? 'after' : 'never');
   const [until, setUntil] = useState<string | null>(parsed?.until ?? null);
   const [count, setCount] = useState(parsed?.count ?? 5);
+  // the days a custom rule picks
+  const startDay = parseDateKey(task.date ?? '') ?? new Date();
+  const [weekdays, setWeekdays] = useState<number[]>(parsed?.weekdays ?? [startDay.getDay()]);
+  const [monthMode, setMonthMode] = useState<'each' | 'nth'>(parsed?.nth ? 'nth' : 'each');
+  const [monthDays, setMonthDays] = useState<number[]>(parsed?.monthDays ?? [startDay.getDate()]);
+  const [nth, setNth] = useState<NthDay>(
+    parsed?.nth ?? { which: Math.min(5, Math.ceil(startDay.getDate() / 7)), kind: startDay.getDay() },
+  );
+  const [months, setMonths] = useState<number[]>(parsed?.months ?? [startDay.getMonth()]);
+  const [yearNth, setYearNth] = useState(parsed?.unit === 'year' && !!parsed.nth);
+  const [skipWeekends, setSkipWeekends] = useState(parsed?.skipWeekends === true);
   const [notes, setNotes] = useState(task.notes);
   // the reminders it has, read back as how long before it starts each goes off
   const [reminds, setReminds] = useState<number[]>(() => {
@@ -105,6 +198,17 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
       repeat === 'custom'
         ? { every: Math.max(1, every), unit, ...(whenDone ? { whenDone } : {}) }
         : { ...PRESETS[repeat] };
+    if (repeat === 'custom') {
+      const sorted = (list: number[]) =>
+        [...new Set(list)].sort((a, b) => (a === -1 ? 99 : a) - (b === -1 ? 99 : b));
+      if (unit === 'week' && weekdays.length) base.weekdays = sorted(weekdays);
+      if (unit === 'month' && monthMode === 'each' && monthDays.length) base.monthDays = sorted(monthDays);
+      if (unit === 'month' && monthMode === 'nth') base.nth = nth;
+      if (unit === 'year' && months.length) base.months = sorted(months);
+      if (unit === 'year' && yearNth) base.nth = nth;
+      if ((unit === 'day' || (unit === 'month' && monthMode === 'each')) && skipWeekends)
+        base.skipWeekends = true;
+    }
     if (ends === 'on' && until) base.until = until;
     if (ends === 'after') base.count = Math.max(1, count);
     return base;
@@ -336,6 +440,79 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
                   />
                   {t('tasks.fromDone')}
                 </label>
+              </span>
+              <span>{t('tasks.repeatOn')}</span>
+              <span className="task-details-when task-repeat-picks">
+                {unit === 'week' && (
+                  <Toggles
+                    values={WEEK}
+                    picked={weekdays}
+                    label={t('tasks.repeatOn')}
+                    name={dayName}
+                    onChange={setWeekdays}
+                  />
+                )}
+                {unit === 'month' && (
+                  <>
+                    <span className="segmented" role="radiogroup" aria-label={t('tasks.repeatOn')}>
+                      {(['each', 'nth'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          role="radio"
+                          aria-checked={monthMode === mode}
+                          className={monthMode === mode ? 'is-active' : ''}
+                          onClick={() => setMonthMode(mode)}
+                        >
+                          {mode === 'each' ? t('tasks.monthEach') : t('tasks.monthOnThe')}
+                        </button>
+                      ))}
+                    </span>
+                    {monthMode === 'each' ? (
+                      <Toggles
+                        className="is-days"
+                        values={[...Array.from({ length: 31 }, (_, index) => index + 1), -1]}
+                        picked={monthDays}
+                        label={t('tasks.monthEach')}
+                        name={(day) => (day === -1 ? t('tasks.lastDay') : String(day))}
+                        onChange={setMonthDays}
+                      />
+                    ) : (
+                      <NthPicker value={nth} onChange={setNth} />
+                    )}
+                  </>
+                )}
+                {unit === 'year' && (
+                  <>
+                    <Toggles
+                      className="is-months"
+                      values={Array.from({ length: 12 }, (_, index) => index)}
+                      picked={months}
+                      label={t('tasks.repeatIn')}
+                      name={monthName}
+                      onChange={setMonths}
+                    />
+                    <label className="task-details-check">
+                      <input
+                        type="checkbox"
+                        checked={yearNth}
+                        onChange={(event) => setYearNth(event.target.checked)}
+                      />
+                      {t('tasks.monthOnThe')}
+                    </label>
+                    {yearNth && <NthPicker value={nth} onChange={setNth} />}
+                  </>
+                )}
+                {(unit === 'day' || (unit === 'month' && monthMode === 'each')) && (
+                  <label className="task-details-check">
+                    <input
+                      type="checkbox"
+                      checked={skipWeekends}
+                      onChange={(event) => setSkipWeekends(event.target.checked)}
+                    />
+                    {t('tasks.skipWeekends')}
+                  </label>
+                )}
               </span>
             </>
           )}
