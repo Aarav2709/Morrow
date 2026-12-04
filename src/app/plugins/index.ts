@@ -111,12 +111,64 @@ export async function listPlugins(): Promise<PluginInfo[]> {
   return plugins;
 }
 
+// a file in a plugin's own folder, from a name such as data/words.txt. null for one that would reach out of it
+export function pluginFilePath(id: string, name: string): string | null {
+  if (typeof name !== 'string') return null;
+  const parts = name.replace(/\\/g, '/').split('/');
+  if (
+    !name ||
+    name.startsWith('/') ||
+    /^[a-z]:/i.test(name) ||
+    parts.some((part) => !part || part === '.' || part === '..')
+  )
+    return null;
+  return `${PLUGINS_FOLDER}/${id}/${parts.join('/')}`;
+}
+
+const MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+  json: 'application/json',
+  css: 'text/css',
+  js: 'text/javascript',
+  txt: 'text/plain',
+  html: 'text/html',
+  wasm: 'application/wasm',
+};
+
 // what a plugin is given to work with. everything it adds is taken away again when it is turned off
 function pluginApi(id: string, state: Running) {
   const keep = (cleanup: () => void) => {
     state.cleanups.push(cleanup);
     return cleanup;
   };
+  const fileOf = (name: string) => {
+    const path = pluginFilePath(id, name);
+    if (!path) throw new Error(`"${String(name)}" is not a file in the plugin's folder.`);
+    return path;
+  };
+  // the plugin's id, still read as one, with its folder's files. a plugin runs from a blob, where relative
+  // imports and fetches have nothing to reach
+  const self = Object.freeze(
+    Object.assign(new String(id), {
+      id,
+      read: async (name: string) => (await vault()?.readText(fileOf(name))) ?? null,
+      readBytes: async (name: string) => (await vault()?.readBytes(fileOf(name))) ?? null,
+      // a URL for a file, for a picture, a font or a module to import, good until the plugin is turned off
+      url: async (name: string) => {
+        const bytes = await vault()?.readBytes(fileOf(name));
+        if (!bytes) return null;
+        const type = MIME[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+        keep(() => URL.revokeObjectURL(url));
+        return url;
+      },
+    }),
+  );
   const pageInfo = (pageId: PageId) => {
     const page = getState().pages[pageId];
     if (!page) return null;
@@ -132,7 +184,7 @@ function pluginApi(id: string, state: Running) {
   };
   return Object.freeze({
     version: desktop?.version ?? '',
-    plugin: id,
+    plugin: self,
     commands: {
       add(command: { id: string; name: string; shortcut?: string; run: () => void }) {
         if (typeof command?.id !== 'string' || typeof command.run !== 'function')
@@ -261,6 +313,17 @@ async function load(id: string): Promise<void> {
   }
   const state: Running = { cleanups: [] };
   running.set(id, state);
+  // a styles.css beside main.js is put on the window while the plugin runs
+  const css = await vault()
+    ?.readText(`${PLUGINS_FOLDER}/${id}/styles.css`)
+    .catch(() => null);
+  if (css) {
+    const style = document.createElement('style');
+    style.dataset.plugin = id;
+    style.textContent = css;
+    document.head.appendChild(style);
+    state.cleanups.push(() => style.remove());
+  }
   const url = URL.createObjectURL(
     new Blob([`${code}\n//# sourceURL=morrow-plugin-${id}.js`], { type: 'text/javascript' }),
   );
@@ -330,6 +393,9 @@ Each plugin is a folder here, named after its id, holding two files:
 
 - manifest.json: {"id": "word-count", "name": "Word count", "version": "1.0.0", "description": "...", "author": "..."}
 - main.js: a JavaScript module whose default export is a function Morrow calls with its API
+
+A styles.css beside them is added to the window while the plugin is on, and any other file in the folder
+can be read with morrow.plugin.read('name.txt').
 
 \`\`\`js
 export default function (morrow) {

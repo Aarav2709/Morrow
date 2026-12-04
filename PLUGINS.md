@@ -5,6 +5,10 @@ A plugin is a folder in your vault at `.morrow/plugins/<id>/` with two files:
 - `manifest.json`, which names the plugin
 - `main.js`, a JavaScript module whose default export is a function
 
+It can hold other files too. A `styles.css` is added to the window while the plugin is on, and the rest can
+be read with `morrow.plugin.read(name)`, since a plugin runs from a blob URL where relative imports and
+`fetch()` have nothing to reach.
+
 Morrow calls that function with its API when the plugin starts. Settings → Plugins lists every plugin in the
 vault. Plugins stay off on each computer until **Turn on plugins on this computer** is switched on there,
 and then each plugin is turned on by itself.
@@ -61,6 +65,8 @@ hand unless the plugin made it itself.
 | Call                                                                  | What it does                                                                           |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `morrow.version`, `morrow.plugin`                                     | Morrow's version and this plugin's id.                                                 |
+| `plugin.read(name)`, `plugin.readBytes(name)`                         | A file in the plugin's folder, such as `data/words.txt`, as text or bytes, or `null`.  |
+| `plugin.url(name)`                                                    | A URL for a file in the plugin's folder, for a picture, a font or a module to import.  |
 | `commands.add({ id, name, shortcut?, run })`                          | A command in the search (Ctrl/Cmd+K), with an optional shortcut such as `Mod+Shift+W`. |
 | `slash.add({ id, title, description?, keywords?, markdown? , run? })` | An item in the `/` menu. It inserts `markdown`, or calls `run`.                        |
 | `pages.list()`                                                        | Every page: `{ id, title, path, tags, properties, parentId, kind }`.                   |
@@ -73,7 +79,7 @@ hand unless the plugin made it itself.
 | `editor.selectedText()`                                               | The text selected in the page being edited.                                            |
 | `onChange(listener)`                                                  | Calls `listener` whenever a page changes. Returns a function that stops it.            |
 | `notice(message)`                                                     | Shows a short message at the bottom of the window.                                     |
-| `styles.add(css)`                                                     | Adds CSS to the window.                                                                |
+| `styles.add(css)`                                                     | Adds CSS to the window. A `styles.css` in the plugin's folder is added by itself.      |
 | `storage.get()`, `storage.set(value)`                                 | The plugin's own settings, kept as `data.json` in its folder.                          |
 | `register(cleanup)`                                                   | Runs `cleanup` when the plugin is turned off.                                          |
 
