@@ -578,12 +578,32 @@ fn apply_one(op: VaultOp) -> Result<Value> {
             }
         }
         VaultOp::Rmdir { path } => {
-            // folders that still hold something stay
-            let _ = fs::remove_dir(resolve(&path)?);
+            // folders that still hold something stay. what finder and explorer leave behind in a folder
+            // they have shown doesn't count, a mac otherwise never empties one
+            let absolute = resolve(&path)?;
+            if let Ok(items) = fs::read_dir(&absolute) {
+                let names: Vec<String> = items
+                    .flatten()
+                    .map(|item| item.file_name().to_string_lossy().to_string())
+                    .collect();
+                if !names.is_empty()
+                    && names
+                        .iter()
+                        .all(|name| SYSTEM_JUNK.contains(&name.as_str()))
+                {
+                    for name in &names {
+                        let _ = fs::remove_file(absolute.join(name));
+                    }
+                }
+            }
+            let _ = fs::remove_dir(&absolute);
         }
     }
     Ok(json!({ "ok": true }))
 }
+
+// files the system keeps in folders it has shown, never anyone's notes
+const SYSTEM_JUNK: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
 pub fn apply(ops: Value) -> Vec<Value> {
     let Value::Array(ops) = ops else {

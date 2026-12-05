@@ -1,5 +1,5 @@
 // pulls changes from your other computers into this vault, the files then flow in like any other outside edit
-import { planPull } from '../core/sync';
+import { foldersToTidy, planPull } from '../core/sync';
 import { commitEditors } from './editor/commits';
 import { desktop } from './platform/desktop';
 import type { SyncStatus } from './platform/desktop';
@@ -90,6 +90,7 @@ async function pullFrom(peerId: string, askBack: boolean): Promise<SyncResult> {
     const nextBase = { ...plan.base };
     let received = 0;
     let conflicts = 0;
+    const removed: string[] = [];
     const fetchFile = async (path: string) => {
       const file = (await sync.request(peerId, { op: 'get', vaultId: here.id, path })) as {
         data?: string | null;
@@ -100,9 +101,10 @@ async function pullFrom(peerId: string, askBack: boolean): Promise<SyncResult> {
       if (action.kind === 'delete') {
         const results = (await vault.apply([{ op: 'remove', path: action.path }])) as Array<{ ok: boolean }>;
         if (!results[0]?.ok) restore(nextBase, base, action.path);
+        else removed.push(action.path);
         continue;
       }
-      const data = await fetchFile(action.path);
+      const data = await fetchFile(action.from ?? action.path);
       if (data === null) {
         restore(nextBase, base, action.path);
         continue;
@@ -121,6 +123,9 @@ async function pullFrom(peerId: string, askBack: boolean): Promise<SyncResult> {
       // changed here while syncing, the next sync sorts it out
       else restore(nextBase, base, action.path);
     }
+    // folders left empty go too, a folder that still holds something stays
+    const tidy = foldersToTidy(removed);
+    if (tidy.length) await vault.apply(tidy.map((path) => ({ op: 'rmdir', path }))).catch(() => undefined);
     await vault.saveSyncBase(peerId, nextBase);
     await sync.mark(peerId);
     if (askBack) await sync.request(peerId, { op: 'pull' }).catch(() => undefined);

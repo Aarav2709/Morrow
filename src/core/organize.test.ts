@@ -32,7 +32,7 @@ import type { DocNode, PageMeta, ViewDef, WorkspaceState } from './model';
 import { unlinkedMentions } from './links';
 import { searchWorkspace } from './search';
 import { buildSite } from './site';
-import { planPull } from './sync';
+import { foldersToTidy, planPull } from './sync';
 import { collectTags, pagesWithTag } from './tags';
 import { applyTemplate, fillTemplate, formatDate, hasPlaceholder } from './templates';
 import { linkTargets, placePages } from './vault/layout';
@@ -456,6 +456,22 @@ describe('encrypted pages', () => {
 
 describe('sync between computers', () => {
   const day = new Date(2026, 9, 16);
+  it('takes a name spelled the mac way as the same file', () => {
+    const composed = 'Caf\u00e9.md';
+    const decomposed = 'Cafe\u0301.md';
+    const plan = planPull({ [composed]: 'a' }, { [decomposed]: 'b' }, { [composed]: 'a' }, 'PC', day);
+    expect(plan.actions).toEqual([{ kind: 'download', path: composed, hash: 'b', from: decomposed }]);
+    expect(Object.keys(plan.base)).toEqual([composed]);
+  });
+
+  it('tidies the folders a pull emptied, the deepest first', () => {
+    expect(foldersToTidy(['Projects/Old/Notes/a.md', 'Projects/Old/b.md', 'top.md', '.trash/x.md'])).toEqual([
+      'Projects/Old/Notes',
+      'Projects/Old',
+      'Projects',
+    ]);
+  });
+
   // runs one pull, applying the plan to the local files the way the desktop app does
   const pull = (
     local: Record<string, string>,
@@ -467,10 +483,10 @@ describe('sync between computers', () => {
     const files = { ...local };
     for (const action of plan.actions) {
       if (action.kind === 'delete') delete files[action.path];
-      else if (action.kind === 'download') files[action.path] = remote[action.path]!;
+      else if (action.kind === 'download') files[action.path] = remote[action.from ?? action.path]!;
       else {
         files[action.copy] = files[action.path]!;
-        files[action.path] = remote[action.path]!;
+        files[action.path] = remote[action.from ?? action.path]!;
       }
     }
     return { files, base: plan.base };

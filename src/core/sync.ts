@@ -4,10 +4,11 @@ import { basename, dirname, extension, joinPath, stripExtension } from './vault/
 // path to a hash of the file's bytes
 export type Manifest = Record<string, string>;
 
+// from is the file's name on the other computer when it is spelled differently there, see planPull
 export type SyncAction =
-  | { kind: 'download'; path: string; hash: string }
+  | { kind: 'download'; path: string; hash: string; from?: string }
   // both sides changed the file and theirs wins the name, ours is first kept beside it as copy
-  | { kind: 'conflict'; path: string; hash: string; copy: string }
+  | { kind: 'conflict'; path: string; hash: string; copy: string; from?: string }
   | { kind: 'delete'; path: string; hash: string };
 
 export interface SyncPlan {
@@ -39,6 +40,17 @@ export function conflictName(path: string, device: string, date: Date): string {
   return joinPath(dirname(path), `${stem} (conflict from ${safeDevice} ${day})${ext ? `.${ext}` : ''}`);
 }
 
+// the folders files were removed from, and the folders those are in, the deepest first. a page renamed or
+// deleted on the other computer goes file by file, and the folder of its subpages is left behind empty,
+// which would show as a page of its own with nothing in it
+export function foldersToTidy(removed: string[]): string[] {
+  const folders = new Set<string>();
+  for (const path of removed)
+    for (let dir = dirname(path); dir && dir !== '.' && !dir.startsWith('.'); dir = dirname(dir))
+      folders.add(dir);
+  return [...folders].sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b));
+}
+
 // local and remote are now, base is what both had after the last sync, device names this computer
 export function planPull(
   local: Manifest,
@@ -47,8 +59,22 @@ export function planPull(
   device: string,
   now: Date,
 ): SyncPlan {
+  // a mac can write an accented letter as the letter and its accent, windows as one character. the same
+  // name spelled the two ways is the same file, kept under this computer's spelling
+  const spelled = new Map(Object.keys(local).map((path) => [path.normalize('NFC'), path]));
+  const from = new Map<string, string>();
+  const theirs: Manifest = {};
+  for (const [path, hash] of Object.entries(remote)) {
+    const own = spelled.get(path.normalize('NFC'));
+    if (own !== undefined && own !== path && remote[own] === undefined) {
+      theirs[own] = hash;
+      from.set(own, path);
+    } else theirs[path] = hash;
+  }
+  remote = theirs;
   const actions: SyncAction[] = [];
   const next: Manifest = {};
+  const named = (path: string) => (from.has(path) ? { from: from.get(path)! } : {});
   const paths = new Set([...Object.keys(local), ...Object.keys(remote), ...Object.keys(base)]);
   const taken = new Set(Object.keys(local).map((path) => path.toLowerCase()));
   for (const path of [...paths].sort()) {
@@ -66,7 +92,7 @@ export function planPull(
       // only the other side changed it, take theirs
       if (r === undefined) actions.push({ kind: 'delete', path, hash: l! });
       else {
-        actions.push({ kind: 'download', path, hash: r });
+        actions.push({ kind: 'download', path, hash: r, ...named(path) });
         next[path] = r;
       }
       continue;
@@ -83,7 +109,7 @@ export function planPull(
     }
     if (l === undefined) {
       // deleted here, edited there: the edit wins
-      actions.push({ kind: 'download', path, hash: r });
+      actions.push({ kind: 'download', path, hash: r, ...named(path) });
       next[path] = r;
       continue;
     }
@@ -97,7 +123,7 @@ export function planPull(
       let copy = conflictName(path, device, now);
       for (let n = 2; taken.has(copy.toLowerCase()); n++) copy = conflictName(path, `${device} ${n}`, now);
       taken.add(copy.toLowerCase());
-      actions.push({ kind: 'conflict', path, hash: r, copy });
+      actions.push({ kind: 'conflict', path, hash: r, copy, ...named(path) });
       next[path] = r;
     } else if (b !== undefined) next[path] = b;
   }
