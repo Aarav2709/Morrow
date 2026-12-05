@@ -326,6 +326,49 @@ export const CODE_LANGUAGES = [
   'agent-button',
 ].sort();
 
+// how a language is named in the list, typescript as TypeScript
+const LANGUAGE_NAMES: Record<string, string> = {
+  javascript: 'JavaScript',
+  typescript: 'TypeScript',
+  cpp: 'C++',
+  csharp: 'C#',
+  css: 'CSS',
+  html: 'HTML',
+  xml: 'XML',
+  json: 'JSON',
+  yaml: 'YAML',
+  sql: 'SQL',
+  php: 'PHP',
+  graphql: 'GraphQL',
+  scss: 'SCSS',
+  less: 'Less',
+  objectivec: 'Objective-C',
+  vbnet: 'VB.NET',
+  wasm: 'WebAssembly',
+  ini: 'INI',
+  makefile: 'Makefile',
+  plaintext: 'Plain text',
+  'agent-client': 'Agent chat',
+  'agent-button': 'Agent button',
+  base: 'Base',
+  mermaid: 'Mermaid',
+  bash: 'Bash',
+  shell: 'Shell',
+  powershell: 'PowerShell',
+};
+export function codeLanguageName(language: string): string {
+  return LANGUAGE_NAMES[language] ?? language.charAt(0).toUpperCase() + language.slice(1);
+}
+
+// a code block's language picked from the list. the next code block starts in it, unless it draws something
+export function setCodeLanguage(view: EditorView, pos: number, language: string): void {
+  const node = view.state.doc.nodeAt(pos);
+  if (!node || node.type.name !== 'codeBlock') return;
+  view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, language: language || null }));
+  if (!['mermaid', 'base', 'agent-client', 'agent-button'].includes(language))
+    setPreferences({ codeLanguage: language });
+}
+
 // mermaid is large, it loads the first time a page has a diagram on it
 let mermaidReady: Promise<Mermaid> | null = null;
 let diagramCount = 0;
@@ -491,46 +534,30 @@ export const CodeBlock = CodeBlockLowlight.extend({
       let current = node;
       const dom = document.createElement('div');
       dom.className = 'code-block';
-      const select = document.createElement('select');
+      // the language, picked from morrow's own list, see SearchPicker, which the page shows for it
+      const select = document.createElement('button');
+      select.type = 'button';
       select.className = 'code-language';
       select.contentEditable = 'false';
       select.setAttribute('aria-label', t('editor.codeLanguage'));
-      const plain = document.createElement('option');
-      plain.value = '';
-      plain.textContent = t('editor.plainText');
-      select.append(plain);
-      for (const language of CODE_LANGUAGES) {
-        const option = document.createElement('option');
-        option.value = language;
-        option.textContent = language;
-        select.append(option);
-      }
+      select.setAttribute('aria-haspopup', 'listbox');
       const sync = () => {
         const language = String(current.attrs.language ?? '');
-        if (
-          language &&
-          !CODE_LANGUAGES.includes(language) &&
-          ![...select.options].some((o) => o.value === language)
-        ) {
-          const option = document.createElement('option');
-          option.value = language;
-          option.textContent = language;
-          select.append(option);
-        }
-        select.value = language;
+        select.textContent = language ? codeLanguageName(language) : t('editor.plainText');
+        select.dataset.language = language;
         select.disabled = !editor.isEditable;
       };
       sync();
-      select.addEventListener('change', () => {
-        setAttrs(editor.view, getPos, { language: select.value || null });
-        // a diagram is a one off, the next block is still code
-        if (
-          select.value !== 'mermaid' &&
-          select.value !== 'base' &&
-          select.value !== 'agent-client' &&
-          select.value !== 'agent-button'
-        )
-          setPreferences({ codeLanguage: select.value });
+      select.addEventListener('click', (event) => {
+        event.preventDefault();
+        const pos = getPos();
+        if (pos === undefined || !editor.isEditable) return;
+        select.dispatchEvent(
+          new CustomEvent('morrow:code-language', {
+            bubbles: true,
+            detail: { pos, anchor: select, language: String(current.attrs.language ?? '') },
+          }),
+        );
       });
       const pre = document.createElement('pre');
       const code = document.createElement('code');
@@ -754,6 +781,7 @@ const KIND_EMOJI: Record<string, string> = {
 // the emoji a callout shows: its own obsidian type's while that still matches the colour, else the colour's
 function calloutEmoji(kind: string, tone: CalloutTone): string {
   const own = KIND_EMOJI[kind.toLowerCase()];
+
   return own && calloutTone(kind) === tone ? own : KIND_EMOJI[tone]!;
 }
 

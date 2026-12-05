@@ -1,9 +1,9 @@
 import { DateField } from './MonthPicker';
-import { Check, Columns3, ExternalLink, Palette, Pencil, Plus, X } from 'lucide-react';
+import { Braces, Check, Columns3, ExternalLink, Palette, Pencil, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { stringify } from 'yaml';
 import { displayTitle } from '../../core/model';
-import type { DatabaseDef, PageId, PageMeta, PropDef } from '../../core/model';
+import type { DatabaseDef, PageId, PageMeta, PropDef, PropType } from '../../core/model';
 import { inferFrontmatterType } from '../../core/properties';
 import { findKey, MANAGED_KEYS } from '../../core/vault/frontmatter';
 import { RECURRENCE_KEYS } from '../../core/recurring';
@@ -18,6 +18,7 @@ import { getState } from '../workspace';
 import { toast } from '../ui';
 import { run } from '../workspace';
 import { addColumnsFromPages } from './database/data';
+import { PROP_ICONS } from './database/propIcons';
 import { DraftInput, NewProperty, PropertyInput, RelationChips } from './database/PropertyValue';
 import { PropertySettings } from './database/PropertySettings';
 import { Menu } from './Menu';
@@ -91,10 +92,14 @@ export function PageProperties({
                 title={t('properties.editProperty')}
                 onClick={(event) => setSettings({ prop, anchor: event.currentTarget })}
               >
-                {prop.name}
+                <PropIcon type={prop.type} />
+                <span>{prop.name}</span>
               </button>
             ) : (
-              <span className="row-prop-name">{prop.name}</span>
+              <span className="row-prop-name">
+                <PropIcon type={prop.type} />
+                <span>{prop.name}</span>
+              </span>
             )}
             <span className="row-prop-value">
               <PropertyInput dbId={database.id} prop={prop} row={page} editable={editable} />
@@ -110,11 +115,13 @@ export function PageProperties({
               title={key}
               onClick={(event) => setExtraMenu({ key, anchor: event.currentTarget })}
             >
-              {key}
+              <PropIcon type={extraType(page.extra[key], chosenTypes[key])} />
+              <span>{key}</span>
             </button>
           ) : (
             <span className="row-prop-name" title={key}>
-              {key}
+              <PropIcon type={extraType(page.extra[key], chosenTypes[key])} />
+              <span>{key}</span>
             </span>
           )}
           <span className="row-prop-value">
@@ -193,10 +200,10 @@ export function PageProperties({
         <>
           <button
             type="button"
-            className="link-button row-prop-add"
+            className="add-icon row-prop-add"
             onClick={(event) => (database ? setMenu(event.currentTarget) : setNaming(true))}
           >
-            <Plus size={13} /> {t('page.addAProperty')}
+            <Plus size={14} /> {t('page.addAProperty')}
           </button>
           {menu && database && (
             <Popover
@@ -240,6 +247,12 @@ export function PageProperties({
       )}
     </section>
   );
+}
+
+// a property's kind, as a small icon before its name. yaml that is none of them shows braces
+function PropIcon({ type }: { type: PropType | null }) {
+  const Icon = type ? PROP_ICONS[type] : Braces;
+  return <Icon size={14} className="row-prop-icon" aria-hidden="true" />;
 }
 
 const isTemplate = (page: PageMeta) =>
@@ -313,6 +326,7 @@ function extraMenuEntries(
     { heading: t('properties.type') },
     ...EXTRA_TYPES.map((type) => ({
       label: propLabel(type),
+      icon: PROP_ICONS[type],
       checked: type === current,
       onSelect: () => {
         if (type === current) return;

@@ -2,6 +2,7 @@ import type { TranslationSchema } from '../types';
 
 export const es: TranslationSchema = {
   common: {
+    noResults: 'Sin resultados',
     showMore: 'Mostrar {count} más',
     expand: 'Expandir',
     collapse: 'Contraer',
@@ -929,6 +930,7 @@ export const es: TranslationSchema = {
     keptAsWritten: 'Conservado tal como se escribió',
     editAsWritten: 'Editar tal como se escribió',
     codeLanguage: 'Lenguaje del código',
+    findLanguage: 'Buscar un lenguaje…',
     plainText: 'Texto sin formato',
     addATitle: 'Añade un título',
     calloutTitle: 'Título del destacado',

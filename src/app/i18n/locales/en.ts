@@ -1,5 +1,6 @@
 export const en = {
   common: {
+    noResults: 'Nothing found',
     showMore: 'Show {count} more',
     expand: 'Expand',
     collapse: 'Collapse',
@@ -919,6 +920,7 @@ export const en = {
     keptAsWritten: 'Kept as written',
     editAsWritten: 'Edit as written',
     codeLanguage: 'Code language',
+    findLanguage: 'Find a language…',
     plainText: 'Plain text',
     addATitle: 'Add a title',
     calloutTitle: 'Callout title',

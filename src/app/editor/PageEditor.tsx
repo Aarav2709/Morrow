@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { MonthPickerPopover } from '../components/MonthPicker';
 import { CropDialog } from './CropDialog';
+import { SearchPicker } from '../components/SearchPicker';
+import { CODE_LANGUAGES, codeLanguageName, setCodeLanguage } from './Extras';
 import { Lightbox, picturesIn } from './Lightbox';
 import type { LightboxPicture } from './Lightbox';
 import { SyncedBlock } from './SyncedBlock';
@@ -528,6 +530,11 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   const [endPicker, setEndPicker] = useState<{ date: Date; anchor: HTMLElement } | null>(null);
   const [cropping, setCropping] = useState<number | null>(null);
   const [viewing, setViewing] = useState<{ pictures: LightboxPicture[]; start: number } | null>(null);
+  const [languagePicker, setLanguagePicker] = useState<{
+    pos: number;
+    anchor: HTMLElement;
+    language: string;
+  } | null>(null);
   const [spellMenu, setSpellMenu] = useState<{
     word: string;
     from: number;
@@ -871,9 +878,16 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
       if (start >= 0) setViewing({ pictures, start });
     };
     dom.addEventListener('morrow:lightbox', view);
+    // a code block's language button opens the list of languages
+    const language = (event: Event) =>
+      setLanguagePicker(
+        (event as CustomEvent<{ pos: number; anchor: HTMLElement; language: string }>).detail,
+      );
+    dom.addEventListener('morrow:code-language', language);
     return () => {
       dom.removeEventListener('morrow:crop', crop);
       dom.removeEventListener('morrow:lightbox', view);
+      dom.removeEventListener('morrow:code-language', language);
     };
   }, [editor]);
 
@@ -931,6 +945,23 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
         />
       )}
       {cropping !== null && <CropDialog editor={editor} pos={cropping} onClose={() => setCropping(null)} />}
+      {languagePicker && (
+        <SearchPicker
+          anchor={languagePicker.anchor}
+          label={t('editor.codeLanguage')}
+          placeholder={t('editor.findLanguage')}
+          value={languagePicker.language}
+          options={[
+            { value: '', label: t('editor.plainText') },
+            ...CODE_LANGUAGES.map((language) => ({
+              value: language,
+              label: codeLanguageName(language),
+            })).sort((a, b) => a.label.localeCompare(b.label)),
+          ]}
+          onPick={(language) => setCodeLanguage(editor.view, languagePicker.pos, language)}
+          onClose={() => setLanguagePicker(null)}
+        />
+      )}
       {viewing && (
         <Lightbox pictures={viewing.pictures} start={viewing.start} onClose={() => setViewing(null)} />
       )}

@@ -240,24 +240,97 @@
   top: 6px;
   right: 8px;
   z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
   font: var(--text-xs) var(--font-ui);
-  color: var(--text-faint);
+  color: var(--text-muted);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 1px 2px;
+  border-radius: 5px;
+  cursor: pointer;
   opacity: 0;
-  transition: opacity 120ms var(--ease);
+  transition:
+    opacity 120ms var(--ease),
+    background-color 120ms var(--ease);
+}
+/* a small down arrow, as the menus elsewhere have */
+.prose .code-language::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin: -3px 0 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.7;
 }
 .prose .code-block:hover .code-language,
-.prose .code-language:focus,
+.prose .code-language:focus-visible,
+.prose .code-language[aria-expanded='true'],
 .prose .code-block:focus-within .code-language {
   opacity: 1;
-  border-color: var(--border);
-  background: var(--surface);
+}
+.prose .code-language:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 .prose .code-language:disabled {
   display: none;
+}
+/* a list to pick from with a box to find in it, drawn as morrow's menus are */
+.popover.search-picker {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  max-height: min(360px, calc(100vh - 16px));
+  padding: 4px;
+}
+.search-picker-input {
+  flex: none;
+  height: 30px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.search-picker-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.search-picker-list .menu-item {
+  height: 28px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.search-picker-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-picker-check {
+  color: var(--accent);
+}
+.search-picker-empty {
+  padding: 8px;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }
 .hljs-keyword,
 .hljs-selector-tag,
@@ -1180,11 +1253,37 @@ td:hover .prop-empty,
   background: var(--hover);
 }
 .row-prop-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
   padding: 0 8px;
   color: var(--text-muted);
   white-space: nowrap;
+}
+.row-prop-name > span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.row-prop-icon {
+  flex: none;
+  color: var(--text-faint);
+}
+/* every value starts at the same place, whatever it is: words, a link, a box to tick */
+.row-prop-value > .prop-url {
+  padding-left: 8px;
+}
+.row-prop-value > .prop-checkbox {
+  margin: 0 8px;
+}
+.row-prop-value .prop-url a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.row-prop-value .prop-url a:hover {
+  text-decoration-color: var(--text-muted);
 }
 .row-prop-button {
   text-align: left;
@@ -1197,10 +1296,7 @@ td:hover .prop-empty,
 }
 .row-prop-add {
   align-self: flex-start;
-  margin-top: 4px;
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
+  margin-top: 2px;
 }
 /* frontmatter that is not a database column, with its actions on the right */
 .row-prop.is-extra {
@@ -4471,4 +4567,12 @@ button.calendar-chip {
 }
 .acp-empty-custom {
   margin: 0 0 8px;
+}
+
+/* the kind of a new property, picked from a menu with an icon for each */
+.db-type-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }

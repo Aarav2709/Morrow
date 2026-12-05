@@ -23,7 +23,9 @@ import type {
   SelectOption,
 } from '../../../core/model';
 import { openExternal } from '../../platform/desktop';
+import { Menu } from '../Menu';
 import { Popover } from '../Popover';
+import { PROP_ICONS } from './propIcons';
 import { ensureOption, setValue, updateDatabase } from './data';
 import { propLabel } from '../../i18n/labels';
 
@@ -561,6 +563,8 @@ export function NewProperty({
 }) {
   const [name, setName] = useState('');
   const [type, setType] = useState<PropType>('text');
+  const [typeMenu, setTypeMenu] = useState<HTMLElement | null>(null);
+  const TypeIcon = PROP_ICONS[type];
   const add = () => {
     const clean = name.trim();
     if (!clean) return;
@@ -593,18 +597,28 @@ export function NewProperty({
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
-      <select
-        className="text-input small"
+      <button
+        type="button"
+        className="button small db-type-button"
         aria-label={t('database.type')}
-        value={type}
-        onChange={(event) => setType(event.target.value as PropType)}
+        aria-haspopup="menu"
+        onClick={(event) => setTypeMenu(typeMenu ? null : event.currentTarget)}
       >
-        {PROP_TYPES.map((item) => (
-          <option key={item} value={item}>
-            {propLabel(item)}
-          </option>
-        ))}
-      </select>
+        <TypeIcon size={14} /> {propLabel(type)}
+      </button>
+      {typeMenu && (
+        <Menu
+          anchor={typeMenu}
+          label={t('database.type')}
+          onClose={() => setTypeMenu(null)}
+          entries={PROP_TYPES.map((item) => ({
+            label: propLabel(item),
+            icon: PROP_ICONS[item],
+            checked: item === type,
+            onSelect: () => setType(item),
+          }))}
+        />
+      )}
       <button type="submit" className="button small" disabled={!name.trim()}>
         {t('common.add')}
       </button>
