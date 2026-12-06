@@ -36,6 +36,8 @@ export interface DesktopVaultApi {
   copyImage(path: string): Promise<boolean>;
   onChanges(listener: (changes: unknown) => void): () => void;
   manifest(): Promise<Record<string, string>>;
+  // which of these paths sync leaves alone, by this vault's .morrowignore or another computer's
+  syncIgnored?(other: string, paths: string[]): Promise<string[]>;
   identity(): Promise<{ id: string; name: string }>;
   // the name the open vault shows, kept in the vault. an empty one goes back to the folder's name
   rename?(name: string): Promise<{ name: string }>;

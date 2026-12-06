@@ -303,6 +303,7 @@ export function tauriBridge(): DesktopBridge | null {
       openLink: (href, pagePath) => invoke('vault_open_link', { href, pagePath }),
       copyImage: (path) => invoke('vault_copy_image', { path }),
       manifest: () => invoke('vault_manifest'),
+      syncIgnored: (other, paths) => invoke<string[]>('vault_sync_ignored', { other, paths }),
       identity: () => invoke('vault_identity'),
       rename: (name: string) => invoke('vault_rename', { name }),
       readSynced: (path) => invoke('vault_read_synced', { path }),

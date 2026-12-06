@@ -359,7 +359,8 @@ fn handle(mut request: tiny_http::Request) {
                 if payload["vaultId"] != vault["id"] {
                     json!({ "error": "different vault" })
                 } else {
-                    json!({ "manifest": vault::manifest()? })
+                    // what this computer leaves out, so the other one doesn't take it as deleted
+                    json!({ "manifest": vault::manifest()?, "ignore": vault::ignore_text() })
                 }
             }
             "get" => {

@@ -43,6 +43,22 @@ function useSyncStatus(poll = 3000): [SyncStatus | null, () => void] {
 }
 
 // keeps this vault the same on your own computers on the same network, with no server in between
+// the vault's .morrowignore, made with a note on how to write it the first time, and shown
+const IGNORE_TEMPLATE = `# Files sync between your computers leaves alone, one pattern a line, the way a .gitignore is written.
+# *.blend         every file ending in .blend, in any folder
+# renders/        every folder called renders, with what is in it
+# /exports/*.mp4  videos in the exports folder at the top of the vault
+# !keep.blend     takes a file back that a line above left out
+`;
+
+async function openIgnoreFile(): Promise<void> {
+  const vault = desktop?.vault;
+  if (!vault) return;
+  if (!(await vault.exists('.morrowignore').catch(() => false)))
+    await vault.apply([{ op: 'write', path: '.morrowignore', text: IGNORE_TEMPLATE }]).catch(() => undefined);
+  await vault.reveal('.morrowignore');
+}
+
 export function NetworkSettings() {
   const { t, tp } = useTranslation();
   const [status, refresh] = useSyncStatus();
@@ -153,6 +169,11 @@ export function NetworkSettings() {
           </button>
         </SettingRow>
       ))}
+      <SettingRow label={t('settings.sync.ignore')} help={t('settings.sync.ignoreHelp')}>
+        <button type="button" className="button small" onClick={() => void openIgnoreFile()}>
+          {t('settings.sync.ignoreButton')}
+        </button>
+      </SettingRow>
       <SettingRow label={t('settings.sync.diagnostics')} help={t('settings.sync.diagnosticsHelp')}>
         <button
           type="button"

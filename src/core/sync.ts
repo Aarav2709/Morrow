@@ -58,6 +58,9 @@ export function planPull(
   base: Manifest,
   device: string,
   now: Date,
+  // paths either computer's .morrowignore leaves out. they are never taken as deleted, so ignoring a kind
+  // of file on one computer doesn't remove it from the other
+  ignored: ReadonlySet<string> = new Set(),
 ): SyncPlan {
   // a mac can write an accented letter as the letter and its accent, windows as one character. the same
   // name spelled the two ways is the same file, kept under this computer's spelling
@@ -79,6 +82,10 @@ export function planPull(
   const taken = new Set(Object.keys(local).map((path) => path.toLowerCase()));
   for (const path of [...paths].sort()) {
     if (!isSyncedPath(path)) continue;
+    if (ignored.has(path)) {
+      if (base[path] !== undefined) next[path] = base[path]!;
+      continue;
+    }
     const l = local[path];
     const r = remote[path];
     const b = base[path];

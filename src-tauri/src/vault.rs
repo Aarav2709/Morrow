@@ -696,9 +696,160 @@ pub fn list(relative: &str) -> Result<Vec<Value>> {
 
 // ---- for sync between computers
 
+// files in the vault that sync leaves alone, written in its .morrowignore the way a .gitignore is: a pattern
+// a line, *.blend, renders/, /exports/*.mp4, a ! before one to take a file back, # for a note
+pub const IGNORE_FILE: &str = ".morrowignore";
+
+#[derive(Debug, Clone)]
+pub struct IgnoreRule {
+    pattern: String,
+    negate: bool,
+    dir_only: bool,
+    // with a slash before its end it is matched from the vault's top, without one against any name
+    anchored: bool,
+}
+
+pub fn parse_ignore(text: &str) -> Vec<IgnoreRule> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim_end_matches('\r').trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+            let (negate, line) = match line.strip_prefix('!') {
+                Some(rest) => (true, rest),
+                None => (false, line),
+            };
+            let dir_only = line.ends_with('/');
+            let line = line.trim_end_matches('/');
+            let anchored = line.contains('/');
+            let pattern = line.trim_start_matches('/').to_string();
+            (!pattern.is_empty()).then_some(IgnoreRule {
+                pattern,
+                negate,
+                dir_only,
+                anchored,
+            })
+        })
+        .collect()
+}
+
+// * and ? stay within a name, ** crosses folders
+fn glob(pattern: &[u8], text: &[u8]) -> bool {
+    match pattern.first() {
+        None => text.is_empty(),
+        Some(b'*') if pattern.get(1) == Some(&b'*') => {
+            let rest = pattern[2..].strip_prefix(b"/").unwrap_or(&pattern[2..]);
+            // at the end it takes everything left
+            if rest.is_empty() {
+                return true;
+            }
+            (0..=text.len()).any(|at| (at == 0 || text[at - 1] == b'/') && glob(rest, &text[at..]))
+                || glob(rest, text)
+        }
+        Some(b'*') => (0..=text.len())
+            .take_while(|at| *at == 0 || text[at - 1] != b'/')
+            .any(|at| glob(&pattern[1..], &text[at..])),
+        Some(b'?') => text.first().is_some_and(|c| *c != b'/') && glob(&pattern[1..], &text[1..]),
+        Some(c) => {
+            text.first().is_some_and(|t| t.eq_ignore_ascii_case(c))
+                && glob(&pattern[1..], &text[1..])
+        }
+    }
+}
+
+fn rule_matches(rule: &IgnoreRule, path: &str, is_dir: bool) -> bool {
+    if rule.dir_only && !is_dir {
+        return false;
+    }
+    let subject = if rule.anchored {
+        path
+    } else {
+        path.rsplit('/').next().unwrap_or(path)
+    };
+    glob(rule.pattern.as_bytes(), subject.as_bytes())
+}
+
+// a path is left out when the last rule that names it says so, or a folder it is in is left out
+pub fn ignored_by(rules: &[IgnoreRule], path: &str, is_dir: bool) -> bool {
+    if rules.is_empty() {
+        return false;
+    }
+    let parts: Vec<&str> = path.split('/').collect();
+    for end in 1..=parts.len() {
+        let prefix = parts[..end].join("/");
+        let dir = end < parts.len() || is_dir;
+        let mut out = false;
+        for rule in rules {
+            if rule_matches(rule, &prefix, dir) {
+                out = !rule.negate;
+            }
+        }
+        if out {
+            return true;
+        }
+    }
+    false
+}
+
+// the vault's rules, read again only when its .morrowignore changes
+fn ignore_rules() -> std::sync::Arc<Vec<IgnoreRule>> {
+    type Cached = Option<(
+        PathBuf,
+        Option<std::time::SystemTime>,
+        std::sync::Arc<Vec<IgnoreRule>>,
+    )>;
+    static CACHE: Mutex<Cached> = Mutex::new(None);
+    let Ok((root, _)) = roots() else {
+        return std::sync::Arc::new(Vec::new());
+    };
+    let file = root.join(IGNORE_FILE);
+    let modified = fs::metadata(&file).and_then(|info| info.modified()).ok();
+    let mut cache = CACHE.lock().unwrap_or_else(|poison| poison.into_inner());
+    if let Some((at, when, rules)) = cache.as_ref() {
+        if *at == root && *when == modified {
+            return rules.clone();
+        }
+    }
+    let rules = std::sync::Arc::new(parse_ignore(&fs::read_to_string(&file).unwrap_or_default()));
+    *cache = Some((root, modified, rules.clone()));
+    rules
+}
+
+pub fn ignore_text() -> String {
+    roots()
+        .ok()
+        .and_then(|(root, _)| fs::read_to_string(root.join(IGNORE_FILE)).ok())
+        .unwrap_or_default()
+}
+
+pub fn sync_ignored(relative: &str, is_dir: bool) -> bool {
+    ignored_by(&ignore_rules(), relative, is_dir)
+}
+
+// the paths left out by this vault's rules or by the ones another computer sent with its list of files
+pub fn sync_ignored_paths(other: &str, paths: Vec<String>) -> Vec<String> {
+    let mine = ignore_rules();
+    let theirs = parse_ignore(other);
+    paths
+        .into_iter()
+        .filter(|path| {
+            path != IGNORE_FILE
+                && (ignored_by(&mine, path, false) || ignored_by(&theirs, path, false))
+        })
+        .collect()
+}
+
 // files every computer shares: pages, attachments, the trash and the shared part of morrow's bookkeeping
 pub fn is_synced_path(relative: &str) -> bool {
     if relative.is_empty() || relative.contains(TEMP_MARK) || relative.contains(".morrow-move-") {
+        return false;
+    }
+    // the vault's own list of what not to sync goes to the other computers, so they agree on it
+    if relative == IGNORE_FILE {
+        return true;
+    }
+    if sync_ignored(relative, false) {
         return false;
     }
     // what the vault keeps about itself goes to the other computers too: page order, flashcard progress,
@@ -761,7 +912,9 @@ pub fn manifest() -> Result<serde_json::Map<String, Value>> {
                 continue;
             }
             if kind.is_dir() {
-                if is_synced_path(&relative) || relative == ".morrow" {
+                if (is_synced_path(&relative) && !sync_ignored(&relative, true))
+                    || relative == ".morrow"
+                {
                     stack.push((absolute, depth + 1));
                 }
             } else if kind.is_file() && is_synced_path(&relative) {
@@ -1142,6 +1295,23 @@ mod tests {
             resolve_in(root, "a/../b.md").unwrap(),
             Path::new("/notes/b.md")
         );
+    }
+
+    #[test]
+    fn leaves_out_what_morrowignore_names() {
+        let rules = parse_ignore(
+            "# heavy files\n*.blend\nrenders/\n/exports/*.mp4\n**/cache/**\n!keep.blend\n",
+        );
+        let out = |path: &str| ignored_by(&rules, path, false);
+        assert!(out("scene.blend"));
+        assert!(out("Projects/Car/scene.BLEND"));
+        assert!(!out("Projects/keep.blend"));
+        assert!(out("Projects/renders/frame1.png"));
+        assert!(!out("renders.md"));
+        assert!(out("exports/film.mp4"));
+        assert!(!out("Projects/exports/film.mp4"));
+        assert!(out("x/cache/y/z.bin"));
+        assert!(!out("Notes/Idea.md"));
     }
 
     #[test]

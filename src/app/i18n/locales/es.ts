@@ -377,6 +377,10 @@ export const es: TranslationSchema = {
         'Sin cuentas, sin rastreo y sin anuncios. Nada sale de este equipo salvo que actives el asistente, la sincronización o la búsqueda de actualizaciones.',
     },
     sync: {
+      ignore: 'Qué no sincronizar',
+      ignoreHelp:
+        'Los archivos y carpetas del .morrowignore de la bóveda se quedan en cada equipo, como *.blend o renders/.',
+      ignoreButton: 'Editar .morrowignore',
       diagnostics: 'Diagnóstico',
       diagnosticsHelp:
         'Si dos dispositivos no se emparejan o sincronizan, cópialo en ambos y pégalo en un issue de GitHub.',

@@ -81,12 +81,17 @@ async function pullFrom(peerId: string, askBack: boolean): Promise<SyncResult> {
     const local = await vault.manifest();
     const answer = (await sync.request(peerId, { op: 'manifest', vaultId: here.id })) as {
       manifest?: Record<string, string>;
+      ignore?: string;
       error?: string;
     };
     if (!answer.manifest) throw new Error(answer.error ?? t('toasts.noFileList'));
     const remote = answer.manifest;
     const base = await vault.syncBase(peerId);
-    const plan = planPull(local, remote, base, status.name, new Date());
+    const every = [...new Set([...Object.keys(local), ...Object.keys(remote), ...Object.keys(base)])];
+    const ignored = new Set(
+      (await vault.syncIgnored?.(answer.ignore ?? '', every).catch(() => [] as string[])) ?? [],
+    );
+    const plan = planPull(local, remote, base, status.name, new Date(), ignored);
     const nextBase = { ...plan.base };
     let received = 0;
     let conflicts = 0;

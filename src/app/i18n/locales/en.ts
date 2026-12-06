@@ -372,6 +372,10 @@ export const en = {
         'No accounts, no tracking and no ads. Nothing leaves this computer unless you turn on the assistant, sync or update checks.',
     },
     sync: {
+      ignore: 'What not to sync',
+      ignoreHelp:
+        "Files and folders named in the vault's .morrowignore stay on each computer, such as *.blend or renders/.",
+      ignoreButton: 'Edit .morrowignore',
       diagnostics: 'Diagnostics',
       diagnosticsHelp:
         'When two devices won’t pair or sync, copy this on both and paste it into an issue on GitHub.',

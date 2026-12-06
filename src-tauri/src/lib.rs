@@ -1121,6 +1121,12 @@ async fn vault_manifest() -> Res<serde_json::Map<String, Value>> {
     blocking(vault::manifest).await?
 }
 
+// which of these paths sync leaves alone, by this vault's .morrowignore or the one another computer sent
+#[tauri::command]
+async fn vault_sync_ignored(other: String, paths: Vec<String>) -> Res<Vec<String>> {
+    blocking(move || Ok(vault::sync_ignored_paths(&other, paths))).await?
+}
+
 #[tauri::command]
 async fn vault_identity() -> Res<Value> {
     blocking(vault::identity).await?
@@ -1844,6 +1850,7 @@ pub fn run() {
             vault_open_link,
             vault_copy_image,
             vault_manifest,
+            vault_sync_ignored,
             vault_identity,
             vault_rename,
             vault_read_synced,

@@ -377,6 +377,10 @@ export const pt: TranslationSchema = {
         'Sem contas, sem rastreamento e sem anúncios. Nada sai deste computador a menos que você ative o assistente, a sincronização ou a verificação de atualizações.',
     },
     sync: {
+      ignore: 'O que não sincronizar',
+      ignoreHelp:
+        'Arquivos e pastas listados no .morrowignore do cofre ficam em cada computador, como *.blend ou renders/.',
+      ignoreButton: 'Editar .morrowignore',
       diagnostics: 'Diagnóstico',
       diagnosticsHelp:
         'Quando dois aparelhos não pareiam ou sincronizam, copie isto nos dois e cole numa issue do GitHub.',

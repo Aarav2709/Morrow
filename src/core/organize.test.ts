@@ -464,6 +464,19 @@ describe('sync between computers', () => {
     expect(Object.keys(plan.base)).toEqual([composed]);
   });
 
+  it('leaves alone what a .morrowignore names, never taking it as deleted', () => {
+    const plan = planPull(
+      { 'a.md': '1' },
+      { 'a.md': '1', 'scene.blend': 'x' },
+      { 'a.md': '1', 'old.blend': 'y' },
+      'PC',
+      day,
+      new Set(['scene.blend', 'old.blend']),
+    );
+    expect(plan.actions).toEqual([]);
+    expect(plan.base).toEqual({ 'a.md': '1', 'old.blend': 'y' });
+  });
+
   it('tidies the folders a pull emptied, the deepest first', () => {
     expect(foldersToTidy(['Projects/Old/Notes/a.md', 'Projects/Old/b.md', 'top.md', '.trash/x.md'])).toEqual([
       'Projects/Old/Notes',
