@@ -727,11 +727,37 @@ async fn ask_save_path<R: Runtime>(
     receive.await.ok().flatten()
 }
 
+// the bytes of a file the page sends. a computer sends them as they are, android's web view only passes
+// json, where they come as a list of numbers or an object numbered from 0, which made every file saved on a
+// phone, a shared pdf among them, fail as invalid
+fn body_bytes(request: &Request<'_>) -> Option<Vec<u8>> {
+    match request.body() {
+        InvokeBody::Raw(data) => Some(data.clone()),
+        InvokeBody::Json(value) => json_bytes(value),
+    }
+}
+
+fn json_bytes(value: &Value) -> Option<Vec<u8>> {
+    let byte = |item: &Value| item.as_u64().filter(|n| *n <= 255).map(|n| n as u8);
+    match value {
+        Value::Array(items) => items.iter().map(byte).collect(),
+        Value::Object(map) => {
+            let mut bytes = vec![0u8; map.len()];
+            for (key, item) in map {
+                let index: usize = key.parse().ok()?;
+                *bytes.get_mut(index)? = byte(item)?;
+            }
+            Some(bytes)
+        }
+        _ => None,
+    }
+}
+
 // a file the interface made, such as an export or a backup, saved where the person picks
 #[tauri::command]
 async fn save_file<R: Runtime>(app: AppHandle<R>, request: Request<'_>) -> Res<Value> {
     let name = header(&request, "name").unwrap_or_else(|| "Untitled".into());
-    let InvokeBody::Raw(data) = request.body() else {
+    let Some(data) = body_bytes(&request) else {
         return Err("Invalid file data.".into());
     };
     let extension = Path::new(&name)
@@ -741,7 +767,6 @@ async fn save_file<R: Runtime>(app: AppHandle<R>, request: Request<'_>) -> Res<V
     let Some(path) = ask_save_path(&app, "Save", &name, filter).await else {
         return Ok(json!({ "ok": false, "error": null }));
     };
-    let data = data.clone();
     let target = path.clone();
     match blocking(move || std::fs::write(&target, data)).await? {
         Ok(()) => Ok(json!({ "ok": true, "path": path.to_string_lossy() })),
@@ -1005,20 +1030,18 @@ async fn vault_read_bytes(path: String) -> Res<Response> {
 #[tauri::command]
 async fn vault_create_file(request: Request<'_>) -> Res<()> {
     let path = header(&request, "path").ok_or("Invalid path.")?;
-    let InvokeBody::Raw(data) = request.body() else {
+    let Some(data) = body_bytes(&request) else {
         return Err("Invalid file data.".into());
     };
-    let data = data.clone();
     blocking(move || vault::create_file(&path, &data)).await?
 }
 
 #[tauri::command]
 async fn vault_replace_file(request: Request<'_>) -> Res<()> {
     let path = header(&request, "path").ok_or("Invalid path.")?;
-    let InvokeBody::Raw(data) = request.body() else {
+    let Some(data) = body_bytes(&request) else {
         return Err("Invalid file data.".into());
     };
-    let data = data.clone();
     blocking(move || vault::replace_file(&path, &data)).await?
 }
 
@@ -1875,6 +1898,15 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_file_bytes_android_sends_as_json() {
+        assert_eq!(json_bytes(&json!([37, 80, 68, 70])), Some(b"%PDF".to_vec()));
+        assert_eq!(json_bytes(&json!({"1": 80, "0": 37})), Some(b"%P".to_vec()));
+        assert_eq!(json_bytes(&json!([300])), None);
+        assert_eq!(json_bytes(&json!({"0": 1, "5": 2})), None);
+        assert_eq!(json_bytes(&json!("text")), None);
+    }
 
     #[test]
     fn serves_local_media_in_parts() {
