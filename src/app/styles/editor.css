@@ -1327,3 +1327,20 @@ html.is-dragging-blocks * {
   margin: 0 4px;
   background: rgba(255, 255, 255, 0.2);
 }
+
+/* the words and characters selected, in the corner while there are some */
+.selection-count {
+  position: fixed;
+  right: 18px;
+  bottom: 14px;
+  z-index: 30;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--popover);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-muted);
+  font: var(--text-xs) var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}

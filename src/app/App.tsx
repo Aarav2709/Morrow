@@ -133,9 +133,12 @@ function useGlobalShortcuts() {
 }
 
 // the mouse pointer hides while typing and comes back when the mouse moves, the way the electron app did
-// and the system does in its own text fields. the web view on windows leaves it standing over the words
+// and the system does in its own text fields. the web view on windows leaves it standing over the words, a
+// mac hides it by itself. leaving the window shows it again, switching to another desktop of a mac with it
+// hidden left it gone there too
 function useHidePointerWhileTyping() {
   useEffect(() => {
+    if (isMac) return;
     const root = document.documentElement;
     let hidden = false;
     const onKey = (event: KeyboardEvent) => {
@@ -152,13 +155,25 @@ function useHidePointerWhileTyping() {
       hidden = false;
       delete root.dataset.typing;
     };
+    const show = () => {
+      hidden = false;
+      delete root.dataset.typing;
+    };
+    const onHidden = () => document.visibilityState === 'hidden' && show();
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointermove', onMove, true);
     window.addEventListener('pointerdown', onMove, true);
+    window.addEventListener('blur', show);
+    document.addEventListener('mouseleave', show);
+    document.addEventListener('visibilitychange', onHidden);
     return () => {
+      show();
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerdown', onMove, true);
+      window.removeEventListener('blur', show);
+      document.removeEventListener('mouseleave', show);
+      document.removeEventListener('visibilitychange', onHidden);
     };
   }, []);
 }

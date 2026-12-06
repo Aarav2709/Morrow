@@ -36,7 +36,7 @@ import { forgetSpelling, misspelledAt, ownSpelling } from './Spelling';
 import { desktop } from '../platform/desktop';
 import { Menu } from '../components/Menu';
 import type { MenuEntry } from '../components/Menu';
-import { dateLocale, t } from '../i18n';
+import { dateLocale, getLocale, t, tp } from '../i18n';
 import { addReminder, remindersFor, removeReminders } from '../reminders';
 import { toast } from '../ui';
 import { Popover } from '../components/Popover';
@@ -530,6 +530,8 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   const [endPicker, setEndPicker] = useState<{ date: Date; anchor: HTMLElement } | null>(null);
   const [cropping, setCropping] = useState<number | null>(null);
   const [viewing, setViewing] = useState<{ pictures: LightboxPicture[]; start: number } | null>(null);
+  // how many words and characters are selected, shown in the corner while there are some
+  const [selected, setSelected] = useState<{ words: number; characters: number } | null>(null);
   const [languagePicker, setLanguagePicker] = useState<{
     pos: number;
     anchor: HTMLElement;
@@ -865,6 +867,30 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
     navigate({ name: 'page', id: pageId, find: null }, { replace: true, pane });
   }, [editor, anchor, pageId, pane]);
 
+  useEffect(() => {
+    if (!editor) return;
+    let frame = 0;
+    const count = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (editor.isDestroyed) return;
+        const { from, to, empty } = editor.state.selection;
+        const text = empty ? '' : editor.state.doc.textBetween(from, to, ' ', ' ');
+        const words = text.split(/\s+/).filter(Boolean).length;
+        setSelected(
+          words > 0 && editor.isFocused ? { words, characters: text.replace(/\s/g, '').length } : null,
+        );
+      });
+    };
+    editor.on('selectionUpdate', count);
+    editor.on('blur', count);
+    return () => {
+      cancelAnimationFrame(frame);
+      editor.off('selectionUpdate', count);
+      editor.off('blur', count);
+    };
+  }, [editor]);
+
   // a picture's menu asks for it to be cropped
   useEffect(() => {
     if (!editor) return;
@@ -945,6 +971,15 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
         />
       )}
       {cropping !== null && <CropDialog editor={editor} pos={cropping} onClose={() => setCropping(null)} />}
+      {selected && (
+        <div className="selection-count" role="status">
+          {tp('editor.selectedWords', selected.words, { count: selected.words.toLocaleString(getLocale()) })}
+          {' · '}
+          {tp('editor.selectedCharacters', selected.characters, {
+            count: selected.characters.toLocaleString(getLocale()),
+          })}
+        </div>
+      )}
       {languagePicker && (
         <SearchPicker
           anchor={languagePicker.anchor}

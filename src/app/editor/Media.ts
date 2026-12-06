@@ -472,7 +472,7 @@ function youtubeEmbed(dom: HTMLElement, id: string): HTMLElement {
       return;
     }
     const player = document.createElement('iframe');
-    player.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`;
+    loadFrame(player, `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`);
     player.title = 'YouTube';
     player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     player.allowFullscreen = true;
@@ -481,6 +481,16 @@ function youtubeEmbed(dom: HTMLElement, id: string): HTMLElement {
   });
   dom.append(card);
   return dom;
+}
+
+// a frame of a website loads once the window has been told to let it in. the window stops every page that
+// isn't morrow, and on a mac it is asked about frames too, which left a video or a post a blank box there
+function loadFrame(frame: HTMLIFrameElement, src: string): void {
+  const go = () => {
+    frame.src = src;
+  };
+  if (desktop?.allowFrame) void desktop.allowFrame(src).then(go, go);
+  else go();
 }
 
 // a post on x, or twitter as it was, written as a picture, ![](https://x.com/name/status/…), the way obsidian
@@ -515,7 +525,10 @@ function postEmbed(dom: HTMLElement, src: string, id: string): HTMLElement {
     const dark = document.documentElement.dataset.theme === 'dark';
     const frame = document.createElement('iframe');
     frame.className = 'post-frame';
-    frame.src = `https://platform.twitter.com/embed/Tweet.html?id=${id}&dnt=true&theme=${dark ? 'dark' : 'light'}`;
+    loadFrame(
+      frame,
+      `https://platform.twitter.com/embed/Tweet.html?id=${id}&dnt=true&theme=${dark ? 'dark' : 'light'}`,
+    );
     frame.title = t('editor.postOnX');
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
     // the frame is made as tall as the post, as x's own widget does, so it never scrolls inside the page
