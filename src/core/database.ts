@@ -310,6 +310,11 @@ export function propType(database: DatabaseDef, propId: string): PropType | 'tit
   return database.properties.find((prop) => prop.id === propId)?.type ?? null;
 }
 
+// the name a file in a files property shows, the last part of its path in the vault
+export function fileName(path: string): string {
+  return path.split('/').pop() || path;
+}
+
 // plain text for searching, sorting and exporting
 export function formatValue(prop: PropDef | undefined, value: PropValue): string {
   if (value === null || value === undefined) return '';
@@ -326,6 +331,8 @@ export function formatValue(prop: PropDef | undefined, value: PropValue): string
       return value === true ? 'Yes' : 'No';
     case 'relation':
       return (Array.isArray(value) ? value : [value]).join(', ');
+    case 'files':
+      return (Array.isArray(value) ? value : [String(value)]).map(fileName).join(', ');
     case 'formula':
       return typeof value === 'number'
         ? String(Math.round(value * 1e6) / 1e6)
@@ -533,6 +540,7 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
             .filter(Boolean)
         : null;
     case 'formula':
+    case 'files':
       return null;
     default:
       return text || null;

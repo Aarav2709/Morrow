@@ -20,7 +20,16 @@ export type PageKind = 'page' | 'journal' | 'templates' | 'database' | 'canvas';
 export const PAGE_KINDS: readonly PageKind[] = ['page', 'journal', 'templates', 'database', 'canvas'];
 
 export type PropType =
-  'text' | 'number' | 'select' | 'multiSelect' | 'date' | 'checkbox' | 'url' | 'relation' | 'formula';
+  | 'text'
+  | 'number'
+  | 'select'
+  | 'multiSelect'
+  | 'date'
+  | 'checkbox'
+  | 'url'
+  | 'files'
+  | 'relation'
+  | 'formula';
 export const PROP_TYPES: readonly PropType[] = [
   'text',
   'number',
@@ -29,6 +38,7 @@ export const PROP_TYPES: readonly PropType[] = [
   'date',
   'checkbox',
   'url',
+  'files',
   'relation',
   'formula',
 ];

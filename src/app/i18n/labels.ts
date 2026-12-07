@@ -12,6 +12,7 @@ const PROP: Record<PropType, TranslationKey> = {
   date: 'database.typeDate',
   checkbox: 'database.typeCheckbox',
   url: 'database.typeUrl',
+  files: 'database.typeFiles',
   relation: 'database.typeRelation',
   formula: 'database.typeFormula',
 };

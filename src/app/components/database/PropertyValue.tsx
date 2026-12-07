@@ -1,8 +1,8 @@
 import { DateField } from '../MonthPicker';
 import { rowsOf } from '../../../core/database';
-import { Check, ExternalLink, Plus, X } from 'lucide-react';
+import { Check, ExternalLink, FileText, Image as ImageIcon, Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { formatValue, formulaResult } from '../../../core/database';
+import { fileName, formatValue, formulaResult } from '../../../core/database';
 import { displayTitle } from '../../../core/model';
 import { findPagesByTitle, resolveLinkTarget } from '../../../core/search';
 import { openPage } from '../../router';
@@ -22,7 +22,8 @@ import type {
   PropValue,
   SelectOption,
 } from '../../../core/model';
-import { openExternal } from '../../platform/desktop';
+import { desktop, openExternal } from '../../platform/desktop';
+import { downloadFile, storeFiles } from '../../platform/attachments';
 import { Menu } from '../Menu';
 import { Popover } from '../Popover';
 import { PROP_ICONS } from './propIcons';
@@ -75,9 +76,154 @@ export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropVal
       return <span className="prop-text">{formatDay(String(value))}</span>;
     case 'relation':
       return <RelationChips targets={Array.isArray(value) ? value : [String(value)]} />;
+    case 'files':
+      return <FileChips paths={Array.isArray(value) ? value : [String(value)]} />;
     default:
       return <span className="prop-text">{formatValue(prop, value)}</span>;
   }
+}
+
+const PICTURE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+
+// opens a file of a files property in the app the system has for it, or saves a copy where there is none
+function openStoredFile(path: string): void {
+  const vault = desktop?.vault;
+  if (!vault) {
+    void downloadFile(path);
+    return;
+  }
+  void vault.openFile(path).then((opened) => {
+    if (!opened) toast(t('toasts.fileMissing'), { tone: 'error' });
+  });
+}
+
+// the files of a files property as small chips that open them, each with a way to take it off when editable
+export function FileChips({ paths, onRemove }: { paths: string[]; onRemove?: (path: string) => void }) {
+  return (
+    <>
+      {paths.map((path) => {
+        const name = fileName(path);
+        const Icon = PICTURE.test(name) ? ImageIcon : FileText;
+        return (
+          <span key={path} className="file-chip" title={path}>
+            <span
+              role="link"
+              tabIndex={0}
+              className="file-chip-name"
+              aria-label={t('database.openFileAria', { name })}
+              onClick={(event) => {
+                event.stopPropagation();
+                openStoredFile(path);
+              }}
+              onKeyDown={(event) => event.key === 'Enter' && openStoredFile(path)}
+            >
+              <Icon size={12} />
+              {name}
+            </span>
+            {onRemove && (
+              <button
+                type="button"
+                className="file-chip-remove"
+                aria-label={t('database.removeFileAria', { name })}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRemove(path);
+                }}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+// a files property's cell: its files, a button that picks more, and files dropped on it saved with the row
+function FilesInput({
+  rowId,
+  prop,
+  value,
+  label,
+  editable,
+}: {
+  rowId: PageId;
+  prop: PropDef;
+  value: PropValue;
+  label: string;
+  editable: boolean;
+}) {
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const paths = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : [];
+  const add = async (files: File[]) => {
+    if (!files.length) return;
+    const stored = await storeFiles(files, rowId);
+    if (stored.length) setValue(rowId, prop.id, [...new Set([...paths, ...stored.map((file) => file.id)])]);
+  };
+  return (
+    <span
+      className={`prop-files${over ? ' is-over' : ''}`}
+      aria-label={label}
+      onDragOver={(event) => {
+        if (!editable || !event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        if (!editable || !event.dataTransfer.files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOver(false);
+        void add([...event.dataTransfer.files]);
+      }}
+    >
+      {paths.length === 0 && editable && (
+        <span className="prop-empty">{over ? t('database.dropFiles') : t('database.empty')}</span>
+      )}
+      <FileChips
+        paths={paths}
+        onRemove={
+          editable
+            ? (path) => {
+                const next = paths.filter((other) => other !== path);
+                setValue(rowId, prop.id, next.length ? next : null);
+              }
+            : undefined
+        }
+      />
+      {editable && (
+        <>
+          <button
+            type="button"
+            className="icon-button tiny prop-files-add"
+            aria-label={t('database.addFiles')}
+            title={t('database.addFile')}
+            onClick={(event) => {
+              event.stopPropagation();
+              input.current?.click();
+            }}
+          >
+            <Plus size={13} />
+          </button>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])];
+              event.target.value = '';
+              void add(files);
+            }}
+          />
+        </>
+      )}
+    </span>
+  );
 }
 
 // related pages as small links, a name that no longer matches a page is shown faded
@@ -168,6 +314,8 @@ export function PropertyInput({
         </>
       );
     }
+    case 'files':
+      return <FilesInput rowId={row.id} prop={prop} value={value} label={label} editable={editable} />;
     case 'checkbox':
       return (
         <input

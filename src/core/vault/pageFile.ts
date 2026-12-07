@@ -172,6 +172,11 @@ export function writeProperty(prop: PropDef, value: PropValue | undefined): unkn
       const targets = (Array.isArray(value) ? value : [String(value)]).filter(Boolean);
       return targets.length ? targets.map((target) => `[[${target}]]`) : undefined;
     }
+    case 'files': {
+      // links to the files in the vault, the way obsidian writes a file property
+      const paths = (Array.isArray(value) ? value : [String(value)]).filter(Boolean);
+      return paths.length ? paths.map((path) => `[[${path}]]`) : undefined;
+    }
     case 'multiSelect': {
       const names = (Array.isArray(value) ? value : [])
         .map((id) => prop.options.find((option) => option.id === id)?.name)
@@ -227,6 +232,7 @@ export function readProperty(
     }
     case 'formula':
       return { value: null, added };
+    case 'files':
     case 'relation': {
       const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/,(?![^[]*\]\])/) : [];
       const targets = list

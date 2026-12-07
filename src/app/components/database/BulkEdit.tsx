@@ -161,7 +161,9 @@ function BulkEditPopover({
   onClose: () => void;
 }) {
   const state = useWorkspace();
-  const editableProps = database.properties.filter((prop) => prop.type !== 'formula');
+  const editableProps = database.properties.filter(
+    (prop) => prop.type !== 'formula' && prop.type !== 'files',
+  );
   const [propId, setPropId] = useState<string>(() => editableProps[0]?.id ?? '');
   const prop = editableProps.find((candidate) => candidate.id === propId) ?? editableProps[0] ?? null;
 

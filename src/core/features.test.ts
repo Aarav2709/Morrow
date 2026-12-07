@@ -472,6 +472,19 @@ describe('relation and formula properties', () => {
     expect(readProperty(prop, '[[A|alias]], [[B]]', () => 'x').value).toEqual(['A', 'B']);
   });
 
+  it('writes a files property as links to the files and shows their names', async () => {
+    const { readProperty, writeProperty } = await import('./vault/pageFile');
+    const { formatValue } = await import('./database');
+    const prop = { id: 'f', name: 'Docs', type: 'files' as const, options: [] };
+    const written = writeProperty(prop, ['Clients/attachments/brief.pdf', 'logo.png']);
+    expect(written).toEqual(['[[Clients/attachments/brief.pdf]]', '[[logo.png]]']);
+    expect(readProperty(prop, written, () => 'x').value).toEqual([
+      'Clients/attachments/brief.pdf',
+      'logo.png',
+    ]);
+    expect(formatValue(prop, ['Clients/attachments/brief.pdf', 'logo.png'])).toBe('brief.pdf, logo.png');
+  });
+
   it('computes formulas from other properties and never stores them', async () => {
     const { valueOf } = await import('./database');
     const { writeProperty } = await import('./vault/pageFile');

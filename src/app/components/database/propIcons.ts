@@ -7,6 +7,7 @@ import {
   Hash,
   Link,
   List,
+  Paperclip,
   Sigma,
   SquareCheck,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ export const PROP_ICONS: Record<PropType, LucideIcon> = {
   date: Calendar,
   checkbox: SquareCheck,
   url: Link,
+  files: Paperclip,
   relation: ArrowUpRight,
   formula: Sigma,
 };

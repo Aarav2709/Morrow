@@ -9,7 +9,10 @@ import { createRow } from './data';
 
 // the properties a form asks for: all but those worked out by themselves
 export function formFields(database: DatabaseDef, hidden: string[]): PropDef[] {
-  return database.properties.filter((prop) => prop.type !== 'formula' && !hidden.includes(prop.id));
+  // files are added to a row once it is made, a form only has its words
+  return database.properties.filter(
+    (prop) => prop.type !== 'formula' && prop.type !== 'files' && !hidden.includes(prop.id),
+  );
 }
 
 // a filled in form as a row's values, the empty answers left out

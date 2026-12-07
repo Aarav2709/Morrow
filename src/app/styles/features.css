@@ -4618,3 +4618,71 @@ button.calendar-chip {
   gap: 6px;
   flex: none;
 }
+
+/* a files property: chips that open each file, a button to add more, and room to drop files on */
+.prop-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  width: 100%;
+  border-radius: 6px;
+}
+.prop-files.is-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+.prop-files .prop-files-add {
+  opacity: 0;
+}
+.prop-files:hover .prop-files-add,
+.prop-files:focus-within .prop-files-add,
+.prop-files:has(.prop-empty) .prop-files-add {
+  opacity: 1;
+}
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px 4px 1px 6px;
+  border-radius: 5px;
+  background: var(--hover);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.file-chip-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  cursor: pointer;
+}
+.file-chip-name:hover {
+  text-decoration: underline;
+}
+.file-chip-name svg {
+  flex: none;
+  color: var(--muted);
+}
+.file-chip-remove {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.file-chip-remove:hover {
+  background: var(--hover-strong, var(--hover));
+  color: var(--text);
+}
