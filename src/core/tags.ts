@@ -1,6 +1,6 @@
 // tags come from a page's tags property and from #tags written in its text
 import { walk } from './doc';
-import { COLORS } from './model';
+import { AUTO_COLORS } from './model';
 import type { ColorName, DocNode, PageId, PageMeta, WorkspaceState } from './model';
 import { activePages } from './tree';
 import { normalizeTag } from './vault/frontmatter';
@@ -88,6 +88,6 @@ export function autoTagColor(tag: string): ColorName {
   let hash = 0;
   for (const char of tag.toLowerCase().split('/')[0]!) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   // gray is left out so every tag gets a real colour
-  const palette = COLORS.filter((color) => color !== 'gray');
+  const palette = AUTO_COLORS.filter((color) => color !== 'gray');
   return palette[hash % palette.length]!;
 }

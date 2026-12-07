@@ -237,6 +237,9 @@ const NOTION_COLORS: Record<string, string> = {
   purple: 'purple',
   pink: 'pink',
   red: 'red',
+  cyan: 'blue',
+  indigo: 'purple',
+  lime: 'teal',
 };
 
 export function notionColor(color: unknown): string | null {

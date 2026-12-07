@@ -38,6 +38,9 @@ const HIGHLIGHTS: Record<string, string> = {
   orange: 'yellow',
   gray: 'lightGray',
   brown: 'darkYellow',
+  cyan: 'cyan',
+  indigo: 'blue',
+  lime: 'green',
 };
 const COLOURS: Record<string, string> = {
   gray: '787774',
@@ -49,6 +52,9 @@ const COLOURS: Record<string, string> = {
   purple: '9065B0',
   pink: 'C14C8A',
   red: 'D44C47',
+  cyan: '1F8A9C',
+  indigo: '4F55C2',
+  lime: '6B8E1A',
 };
 
 const EMU_PER_PIXEL = 9525;

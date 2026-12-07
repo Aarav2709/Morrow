@@ -42,8 +42,14 @@ export const COLORS = [
   'purple',
   'pink',
   'red',
+  'cyan',
+  'indigo',
+  'lime',
 ] as const;
 export type ColorName = (typeof COLORS)[number];
+// the colours given out by themselves, to new options and to tags. the ones added later are only picked,
+// so a tag or an option keeps the colour it had before they came
+export const AUTO_COLORS: readonly ColorName[] = COLORS.slice(0, 9);
 
 export interface SelectOption {
   id: string;
@@ -286,6 +292,9 @@ export const TEXT_HEX: Record<ColorName, string> = {
   purple: '#9065b0',
   pink: '#c14c8a',
   red: '#d44c47',
+  cyan: '#1f8a9c',
+  indigo: '#4f55c2',
+  lime: '#6b8e1a',
 };
 export const BACKGROUND_HEX: Record<ColorName, string> = {
   gray: '#f1f1ef',
@@ -297,6 +306,9 @@ export const BACKGROUND_HEX: Record<ColorName, string> = {
   purple: '#f6f3f9',
   pink: '#faf1f5',
   red: '#fdebec',
+  cyan: '#e3f4f7',
+  indigo: '#ecedfa',
+  lime: '#f0f6e1',
 };
 
 // the palette colour closest to any css colour written as #rgb or #rrggbb

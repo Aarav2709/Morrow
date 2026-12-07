@@ -1,4 +1,4 @@
-import { EyeOff, Trash2, X } from 'lucide-react';
+import { EyeOff, GripVertical, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Command } from '../../../core/commands';
 import { convertValue, formatValue, formulaResult, optionsFromValues, rowsOf } from '../../../core/database';
@@ -38,6 +38,18 @@ export function PropertySettings({
   const state = useWorkspace();
   // the panel stays open while the property changes, so it reads the latest version of it
   const prop = database.properties.find((item) => item.id === opened.id) ?? opened;
+  // an option dragged by its handle, or moved with the arrow keys, to where it shows in menus and on boards
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const moveOption = (id: string, to: number) =>
+    updateProp(dbId, prop.id, (current) => {
+      const from = current.options.findIndex((item) => item.id === id);
+      if (from < 0 || to < 0 || to >= current.options.length || from === to) return current;
+      const options = [...current.options];
+      const [moved] = options.splice(from, 1);
+      options.splice(to, 0, moved!);
+      return { ...current, options };
+    });
   const changeType = (type: PropType) => {
     if (type === prop.type) return;
     const rows = rowsOf(state, dbId);
@@ -216,9 +228,46 @@ export function PropertySettings({
       )}
       {prop.type === 'relation' && <RelationTarget dbId={dbId} prop={prop} />}
       {(prop.type === 'select' || prop.type === 'multiSelect') && (
-        <ul className="db-prop-list">
-          {prop.options.map((option) => (
-            <li key={option.id}>
+        <ul className="db-prop-list db-option-list">
+          {prop.options.map((option, index) => (
+            <li
+              key={option.id}
+              className={`${dragging === option.id ? 'is-dragging' : ''}${over === option.id && dragging !== option.id ? ' is-over' : ''}`}
+              onDragOver={(event) => {
+                if (!dragging) return;
+                event.preventDefault();
+                setOver(option.id);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (dragging) moveOption(dragging, index);
+                setDragging(null);
+                setOver(null);
+              }}
+            >
+              <button
+                type="button"
+                className="icon-button tiny drag-grip"
+                draggable
+                aria-label={t('database.moveOptionAria', { name: option.name })}
+                title={t('database.moveOptionHint')}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', option.id);
+                  setDragging(option.id);
+                }}
+                onDragEnd={() => {
+                  setDragging(null);
+                  setOver(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                  event.preventDefault();
+                  moveOption(option.id, index + (event.key === 'ArrowUp' ? -1 : 1));
+                }}
+              >
+                <GripVertical size={13} />
+              </button>
               <DraftInput
                 type="text"
                 label={t('database.optionName')}

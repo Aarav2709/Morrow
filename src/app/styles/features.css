@@ -19,6 +19,12 @@
   --c-pink-text: #9a3a6c;
   --c-red: rgba(179, 38, 30, 0.13);
   --c-red-text: #a3302a;
+  --c-cyan: rgba(30, 150, 170, 0.15);
+  --c-cyan-text: #1f6f7d;
+  --c-indigo: rgba(80, 90, 200, 0.14);
+  --c-indigo-text: #3f46a8;
+  --c-lime: rgba(120, 170, 30, 0.17);
+  --c-lime-text: #4f6f12;
   --hl-keyword: #9b3fa6;
   --hl-string: #3a7a3f;
   --hl-number: #a3521c;
@@ -46,6 +52,12 @@
   --c-pink-text: #efa3c9;
   --c-red: rgba(240, 122, 110, 0.18);
   --c-red-text: #f39a90;
+  --c-cyan: rgba(90, 200, 220, 0.18);
+  --c-cyan-text: #8fd8e6;
+  --c-indigo: rgba(140, 150, 245, 0.2);
+  --c-indigo-text: #b3b8f7;
+  --c-lime: rgba(170, 215, 80, 0.18);
+  --c-lime-text: #c4e48a;
   --hl-keyword: #d49ae0;
   --hl-string: #9bcf8f;
   --hl-number: #f0a971;
@@ -80,6 +92,9 @@
   --solid-purple: #8b5cf6;
   --solid-pink: #e64a98;
   --solid-red: #eb4d4d;
+  --solid-cyan: #14a3b8;
+  --solid-indigo: #5b62e0;
+  --solid-lime: #8cc21e;
 }
 :root[data-theme='dark'] {
   --solid-gray: #6e6e73;
@@ -91,6 +106,9 @@
   --solid-purple: #7c4ff0;
   --solid-pink: #d13f88;
   --solid-red: #d64545;
+  --solid-cyan: #1c8fa2;
+  --solid-indigo: #5157cf;
+  --solid-lime: #76a817;
 }
 .chip.color-gray {
   --solid: var(--solid-gray);
@@ -113,6 +131,16 @@
 }
 .chip.color-purple {
   --solid: var(--solid-purple);
+}
+.chip.color-cyan {
+  --solid: var(--solid-cyan);
+}
+.chip.color-indigo {
+  --solid: var(--solid-indigo);
+}
+.chip.color-lime {
+  --solid: var(--solid-lime);
+  --on-solid: #1f2a05;
 }
 .chip.color-pink {
   --solid: var(--solid-pink);
@@ -748,6 +776,20 @@ textarea.text-input.small {
 .db-panel .field > .select-button {
   width: 100%;
   max-width: none;
+}
+.db-option-list li {
+  gap: 4px;
+  border-radius: var(--radius-sm, 6px);
+}
+.db-option-list li.is-dragging {
+  opacity: 0.45;
+}
+.db-option-list li.is-over {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.db-option-list .drag-grip {
+  cursor: grab;
+  color: var(--text-faint, var(--muted));
 }
 .db-prop-list .select-button {
   flex: none;

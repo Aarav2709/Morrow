@@ -50,6 +50,9 @@ const COLOR: Record<ColorName, TranslationKey> = {
   purple: 'colors.purple',
   pink: 'colors.pink',
   red: 'colors.red',
+  cyan: 'colors.cyan',
+  indigo: 'colors.indigo',
+  lime: 'colors.lime',
 };
 
 export const propLabel = (type: PropType): string => t(PROP[type]);

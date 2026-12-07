@@ -245,6 +245,15 @@
 .prose .text-purple {
   color: var(--c-purple-text);
 }
+.prose .text-cyan {
+  color: var(--c-cyan-text);
+}
+.prose .text-indigo {
+  color: var(--c-indigo-text);
+}
+.prose .text-lime {
+  color: var(--c-lime-text);
+}
 .prose .text-pink {
   color: var(--c-pink-text);
 }
@@ -277,6 +286,18 @@
 }
 .prose mark.bg-purple {
   background: var(--c-purple);
+  color: inherit;
+}
+.prose mark.bg-cyan {
+  background: var(--c-cyan);
+  color: inherit;
+}
+.prose mark.bg-indigo {
+  background: var(--c-indigo);
+  color: inherit;
+}
+.prose mark.bg-lime {
+  background: var(--c-lime);
   color: inherit;
 }
 .prose mark.bg-pink {
@@ -315,6 +336,15 @@
 }
 .menu-swatch.swatch-purple {
   background: var(--c-purple);
+}
+.menu-swatch.swatch-cyan {
+  background: var(--c-cyan);
+}
+.menu-swatch.swatch-indigo {
+  background: var(--c-indigo);
+}
+.menu-swatch.swatch-lime {
+  background: var(--c-lime);
 }
 .menu-swatch.swatch-pink {
   background: var(--c-pink);
@@ -377,6 +407,15 @@
 .prose .block-bg-purple {
   --block-bg: var(--c-purple);
 }
+.prose .block-bg-cyan {
+  --block-bg: var(--c-cyan);
+}
+.prose .block-bg-indigo {
+  --block-bg: var(--c-indigo);
+}
+.prose .block-bg-lime {
+  --block-bg: var(--c-lime);
+}
 .prose .block-bg-pink {
   --block-bg: var(--c-pink);
 }
@@ -422,8 +461,26 @@
 .color-dot.text-purple {
   color: var(--c-purple-text);
 }
+.color-dot.text-cyan {
+  color: var(--c-cyan-text);
+}
+.color-dot.text-indigo {
+  color: var(--c-indigo-text);
+}
+.color-dot.text-lime {
+  color: var(--c-lime-text);
+}
 .color-dot.bg-purple {
   background: var(--c-purple);
+}
+.color-dot.bg-cyan {
+  background: var(--c-cyan);
+}
+.color-dot.bg-indigo {
+  background: var(--c-indigo);
+}
+.color-dot.bg-lime {
+  background: var(--c-lime);
 }
 .color-dot.text-pink {
   color: var(--c-pink-text);
@@ -509,6 +566,18 @@
   background: var(--solid-purple);
   color: #fff;
 }
+:root[data-colorful='true'] .tag-chip.tag-cyan {
+  background: var(--solid-cyan);
+  color: #fff;
+}
+:root[data-colorful='true'] .tag-chip.tag-indigo {
+  background: var(--solid-indigo);
+  color: #fff;
+}
+:root[data-colorful='true'] .tag-chip.tag-lime {
+  background: var(--solid-lime);
+  color: #fff;
+}
 :root[data-colorful='true'] .tag-chip.tag-pink {
   background: var(--solid-pink);
   color: #fff;
@@ -546,6 +615,18 @@
 .tag-chip.tag-picked.tag-purple {
   background: var(--c-purple);
   color: var(--c-purple-text);
+}
+.tag-chip.tag-picked.tag-cyan {
+  background: var(--c-cyan);
+  color: var(--c-cyan-text);
+}
+.tag-chip.tag-picked.tag-indigo {
+  background: var(--c-indigo);
+  color: var(--c-indigo-text);
+}
+.tag-chip.tag-picked.tag-lime {
+  background: var(--c-lime);
+  color: var(--c-lime-text);
 }
 .tag-chip.tag-picked.tag-pink {
   background: var(--c-pink);
@@ -727,6 +808,18 @@
 .tint-purple {
   --tint: var(--c-purple);
   --tint-text: var(--c-purple-text);
+}
+.tint-cyan {
+  --tint: var(--c-cyan);
+  --tint-text: var(--c-cyan-text);
+}
+.tint-indigo {
+  --tint: var(--c-indigo);
+  --tint-text: var(--c-indigo-text);
+}
+.tint-lime {
+  --tint: var(--c-lime);
+  --tint-text: var(--c-lime-text);
 }
 .tint-pink {
   --tint: var(--c-pink);
@@ -1101,8 +1194,26 @@ button.home-stat:hover {
 .prose .page-embed-body mark.highlight-purple {
   color: var(--c-purple-text);
 }
+.prose .page-embed-body mark.highlight-cyan {
+  color: var(--c-cyan-text);
+}
+.prose .page-embed-body mark.highlight-indigo {
+  color: var(--c-indigo-text);
+}
+.prose .page-embed-body mark.highlight-lime {
+  color: var(--c-lime-text);
+}
 .prose .page-embed-body mark.highlight-purple_background {
   background: var(--c-purple);
+}
+.prose .page-embed-body mark.highlight-cyan_background {
+  background: var(--c-cyan);
+}
+.prose .page-embed-body mark.highlight-indigo_background {
+  background: var(--c-indigo);
+}
+.prose .page-embed-body mark.highlight-lime_background {
+  background: var(--c-lime);
 }
 .prose .page-embed-body mark.highlight-pink {
   color: var(--c-pink-text);
@@ -1701,6 +1812,18 @@ button.home-stat:hover {
 .flat-icon.has-colour.flat-icon-purple,
 .icon-colour-dot.flat-icon-purple {
   color: var(--c-purple-text);
+}
+.flat-icon.has-colour.flat-icon-cyan,
+.icon-colour-dot.flat-icon-cyan {
+  color: var(--c-cyan-text);
+}
+.flat-icon.has-colour.flat-icon-indigo,
+.icon-colour-dot.flat-icon-indigo {
+  color: var(--c-indigo-text);
+}
+.flat-icon.has-colour.flat-icon-lime,
+.icon-colour-dot.flat-icon-lime {
+  color: var(--c-lime-text);
 }
 .flat-icon.has-colour.flat-icon-pink,
 .icon-colour-dot.flat-icon-pink {

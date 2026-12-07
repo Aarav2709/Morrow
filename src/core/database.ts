@@ -1,5 +1,5 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
-import { COLORS, displayTitle } from './model';
+import { AUTO_COLORS, displayTitle } from './model';
 import type {
   ColorName,
   DatabaseDef,
@@ -53,7 +53,7 @@ export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
 }
 
 export function newOption(name: string, index: number, newId: () => string): SelectOption {
-  return { id: newId(), name, color: COLORS[index % COLORS.length]! };
+  return { id: newId(), name, color: AUTO_COLORS[index % AUTO_COLORS.length]! };
 }
 
 export function newView(type: ViewType, database: DatabaseDef, newId: () => string): ViewDef {

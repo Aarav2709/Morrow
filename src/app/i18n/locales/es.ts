@@ -2206,6 +2206,8 @@ export const es: TranslationSchema = {
     outOf: 'De un total de',
     optionName: 'Nombre de la opción',
     deleteOptionAria: 'Eliminar la opción {name}',
+    moveOptionAria: 'Mover {name}',
+    moveOptionHint: 'Arrastra para cambiar el orden o usa las flechas',
     sortAscending: 'Orden ascendente',
     hide: 'Ocultar',
     howFormulasWork: 'Cómo funcionan las fórmulas',
@@ -2248,5 +2250,8 @@ export const es: TranslationSchema = {
     purple: 'Morado',
     pink: 'Rosa',
     red: 'Rojo',
+    cyan: 'Cian',
+    indigo: 'Índigo',
+    lime: 'Lima',
   },
 };

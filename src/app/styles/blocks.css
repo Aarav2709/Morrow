@@ -697,6 +697,15 @@ html.is-printing body {
 .db-column.color-purple {
   --solid: var(--solid-purple);
 }
+.db-column.color-cyan {
+  --solid: var(--solid-cyan);
+}
+.db-column.color-indigo {
+  --solid: var(--solid-indigo);
+}
+.db-column.color-lime {
+  --solid: var(--solid-lime);
+}
 .db-column.color-pink {
   --solid: var(--solid-pink);
 }

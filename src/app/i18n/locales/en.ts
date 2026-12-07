@@ -2186,6 +2186,8 @@ export const en = {
     outOf: 'Out of',
     optionName: 'Option name',
     deleteOptionAria: 'Delete option {name}',
+    moveOptionAria: 'Move {name}',
+    moveOptionHint: 'Drag to change the order, or use the arrow keys',
     sortAscending: 'Sort ascending',
     hide: 'Hide',
     howFormulasWork: 'How formulas work',
@@ -2228,5 +2230,8 @@ export const en = {
     purple: 'Purple',
     pink: 'Pink',
     red: 'Red',
+    cyan: 'Cyan',
+    indigo: 'Indigo',
+    lime: 'Lime',
   },
 };

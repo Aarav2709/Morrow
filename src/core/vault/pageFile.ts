@@ -2,7 +2,7 @@
 import { dailyTitle, parseDateKey } from '../daily';
 import { isRecord } from '../doc';
 import { normalizeDatabase } from '../migrations';
-import { COLORS, displayTitle, MAX_ICON_LENGTH, MAX_TITLE_LENGTH, validCover } from '../model';
+import { AUTO_COLORS, displayTitle, MAX_ICON_LENGTH, MAX_TITLE_LENGTH, validCover } from '../model';
 import type { DatabaseDef, PageKind, PageMeta, PropDef, PropValue, SelectOption } from '../model';
 import {
   findKey,
@@ -198,7 +198,7 @@ export function readProperty(
     const option: SelectOption = {
       id: newOptionId(),
       name: name.slice(0, 200),
-      color: COLORS[(prop.options.length + added.length) % COLORS.length]!,
+      color: AUTO_COLORS[(prop.options.length + added.length) % AUTO_COLORS.length]!,
     };
     added.push(option);
     return option.id;
