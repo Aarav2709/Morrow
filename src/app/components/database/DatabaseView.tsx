@@ -32,6 +32,9 @@ import {
   arrangeGroups,
   groupKey,
   groupRows,
+  groupValue,
+  subGroupProp,
+  subGroups,
   moveGroup,
   propType,
   rowsOf,
@@ -902,6 +905,33 @@ function Toolbar({
               </select>
             </label>
           )}
+          {['table', 'list', 'gallery', 'board'].includes(view.type) && view.groupBy && (
+            <label className="field">
+              <span>{view.type === 'board' ? t('database.laneBy') : t('database.subGroupBy')}</span>
+              <select
+                className="text-input small"
+                value={view.subGroupBy ?? ''}
+                onChange={(event) =>
+                  updateView(dbId, view.id, (current) => {
+                    const { subGroupBy: _old, ...rest } = current;
+                    return event.target.value ? { ...rest, subGroupBy: event.target.value } : rest;
+                  })
+                }
+              >
+                <option value="">{t('database.none')}</option>
+                {database.properties
+                  .filter(
+                    (prop) =>
+                      prop.id !== view.groupBy && ['select', 'multiSelect', 'checkbox'].includes(prop.type),
+                  )
+                  .map((prop) => (
+                    <option key={prop.id} value={prop.id}>
+                      {prop.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           {view.type !== 'calendar' && view.type !== 'timeline' && view.groupBy && (
             <GroupSettings dbId={dbId} database={database} view={view} rows={rows} />
           )}
@@ -1678,40 +1708,50 @@ function BoardView({ dbId, database, view, rows, props, editable }: ViewProps) {
     (group) => group.key !== null || group.rows.length > 0,
   );
   const [over, setOver] = useState<string | null>(null);
+  const [folded, setFolded] = useState<string[] | null>(null);
   if (!prop) return <p className="muted db-hint">{t('database.boardHint')}</p>;
-  const shown = props.filter((item) => item.id !== prop.id);
-  const valueFor = (key: string | null): PropValue => {
-    if (prop.type === 'checkbox') return key === 'true';
-    if (key === null) return null;
-    return prop.type === 'multiSelect' ? [key] : key;
+  const lane = subGroupProp(view, database);
+  const shown = props.filter((item) => item.id !== prop.id && item.id !== lane?.id);
+  const collapsed = folded ?? view.collapsedGroups ?? [];
+  const toggle = (key: string) => {
+    const next = collapsed.includes(key) ? collapsed.filter((item) => item !== key) : [...collapsed, key];
+    if (editable) {
+      setFolded(null);
+      updateView(dbId, view.id, (current) => ({ ...current, collapsedGroups: next }));
+    } else setFolded(next);
   };
-  return (
+  // the columns of the board, or of one lane of it, where a card dropped or made also takes the lane's value
+  const columns = (laneRows: PageMeta[] | null, laneKey: string | null, extra: Record<string, PropValue>) => (
     <div className="db-board">
       {groups.map((group) => {
         const key = group.key ?? '__none';
+        const spot = laneKey === null ? key : `${laneKey}/${key}`;
+        const cards = laneRows ? group.rows.filter((row) => laneRows.includes(row)) : group.rows;
         return (
           <section
             key={key}
-            className={`db-column color-${group.color ?? 'gray'}${over === key ? ' is-over' : ''}`}
+            className={`db-column color-${group.color ?? 'gray'}${over === spot ? ' is-over' : ''}`}
             aria-label={group.label}
             onDragOver={(event) => {
               if (!editable || !event.dataTransfer.types.includes(DRAG)) return;
               event.preventDefault();
-              setOver(key);
+              setOver(spot);
             }}
-            onDragLeave={() => setOver((current) => (current === key ? null : current))}
+            onDragLeave={() => setOver((current) => (current === spot ? null : current))}
             onDrop={(event) => {
               setOver(null);
               const id = event.dataTransfer.getData(DRAG);
-              if (id) setValue(id, prop.id, valueFor(group.key));
+              if (!id) return;
+              setValue(id, prop.id, groupValue(prop, group.key));
+              for (const [propId, value] of Object.entries(extra)) setValue(id, propId, value);
             }}
           >
             <header className="db-column-head">
               <span className="db-column-dot" aria-hidden="true" />
               <Chip option={{ name: group.label, color: group.color }} />
-              <span className="muted small">{group.rows.length}</span>
+              <span className="muted small">{cards.length}</span>
             </header>
-            {group.rows.map((row) => (
+            {cards.map((row) => (
               <div
                 key={row.id}
                 draggable={editable}
@@ -1727,11 +1767,31 @@ function BoardView({ dbId, database, view, rows, props, editable }: ViewProps) {
               <button
                 type="button"
                 className="db-new-row"
-                onClick={() => newRowAndOpen(dbId, { [prop.id]: valueFor(group.key) })}
+                onClick={() => newRowAndOpen(dbId, { [prop.id]: groupValue(prop, group.key), ...extra })}
               >
                 <Plus size={13} /> {t('database.new')}
               </button>
             )}
+          </section>
+        );
+      })}
+    </div>
+  );
+  if (!lane) return columns(null, null, {});
+  // with a sub-group the board is split into lanes, one for each of its values, with the same columns in each
+  return (
+    <div className="db-lanes">
+      {subGroups(rows, view, database).map((sub) => {
+        const key = `lane:${groupKey(sub)}`;
+        const open = !collapsed.includes(key);
+        return (
+          <section key={key} className="db-lane" aria-label={sub.label}>
+            <button type="button" className="db-group-head" aria-expanded={open} onClick={() => toggle(key)}>
+              <ChevronRight size={14} className={`db-group-chevron${open ? ' is-open' : ''}`} />
+              <Chip option={{ name: sub.label, color: sub.color }} />
+              <span className="section-count">{sub.rows.length}</span>
+            </button>
+            {open && columns(sub.rows, key, { [lane.id]: groupValue(lane, sub.key) })}
           </section>
         );
       })}

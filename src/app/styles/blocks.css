@@ -1376,3 +1376,19 @@ html.is-printing body {
   font-size: 0.9em;
   font-style: italic;
 }
+
+/* a group split again by a second property, its sub-groups set in under it, and a board's lanes */
+.db-subgroup {
+  margin-left: 18px;
+}
+.db-subgroup .db-group-head {
+  font-size: var(--text-sm);
+}
+.db-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.db-lane > .db-group-head {
+  margin-bottom: 6px;
+}

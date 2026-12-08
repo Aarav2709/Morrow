@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { arrangeGroups, groupKey, groupRows } from '../../../core/database';
+import { arrangeGroups, groupKey, groupRows, subGroups } from '../../../core/database';
 import type { DatabaseDef, PageId, PageMeta, ViewDef } from '../../../core/model';
 import { t } from '../../i18n';
 import { usePreferences } from '../../platform/preferences';
@@ -69,6 +69,7 @@ export function Grouped({
   const [folded, setFolded] = useState<string[] | null>(null);
   const collapsed = folded ?? view.collapsedGroups ?? [];
   const groups = arrangeGroups(groupRows(rows, view.groupBy, database), view);
+  const subs = subGroups(rows, view, database).length > 0;
   const toggle = (key: string) => {
     const next = collapsed.includes(key) ? collapsed.filter((item) => item !== key) : [...collapsed, key];
     if (editable) {
@@ -89,11 +90,37 @@ export function Grouped({
               <span className={`chip color-${group.color}`}>{group.label}</span>
               <span className="section-count">{group.rows.length}</span>
             </button>
-            {open && (
+            {open && !subs && (
               <Limited view={view} rows={group.rows}>
                 {children}
               </Limited>
             )}
+            {open &&
+              subs &&
+              subGroups(group.rows, view, database).map((sub) => {
+                // a sub-group folds on its own, kept by both keys so the same value folds in each group apart
+                const subKey = `${key}/${groupKey(sub)}`;
+                const subOpen = !collapsed.includes(subKey);
+                return (
+                  <section key={subKey} className="db-group db-subgroup" aria-label={sub.label}>
+                    <button
+                      type="button"
+                      className="db-group-head"
+                      aria-expanded={subOpen}
+                      onClick={() => toggle(subKey)}
+                    >
+                      <ChevronRight size={13} className={`db-group-chevron${subOpen ? ' is-open' : ''}`} />
+                      <span className={`chip color-${sub.color}`}>{sub.label}</span>
+                      <span className="section-count">{sub.rows.length}</span>
+                    </button>
+                    {subOpen && (
+                      <Limited view={view} rows={sub.rows}>
+                        {children}
+                      </Limited>
+                    )}
+                  </section>
+                );
+              })}
           </section>
         );
       })}

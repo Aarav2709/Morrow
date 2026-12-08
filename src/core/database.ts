@@ -469,6 +469,26 @@ export function moveGroup(groups: RowGroup[], view: ViewDef, key: string, by: -1
   return keys;
 }
 
+// the property a view's groups are split by again, when it has one that is not the one it groups by
+export function subGroupProp(view: ViewDef, database: DatabaseDef): PropDef | null {
+  if (!view.groupBy || !view.subGroupBy || view.subGroupBy === view.groupBy) return null;
+  const prop = database.properties.find((candidate) => candidate.id === view.subGroupBy);
+  return prop && ['select', 'multiSelect', 'checkbox'].includes(prop.type) ? prop : null;
+}
+
+// the sub-groups of a group's rows, only the ones with rows in them
+export function subGroups(rows: PageMeta[], view: ViewDef, database: DatabaseDef): RowGroup[] {
+  const prop = subGroupProp(view, database);
+  return prop ? groupRows(rows, prop.id, database).filter((group) => group.rows.length > 0) : [];
+}
+
+// the value a row takes to be put in a group of a property, for a card dropped on it or a row made in it
+export function groupValue(prop: PropDef, key: string | null): PropValue {
+  if (prop.type === 'checkbox') return key === 'true';
+  if (key === null) return null;
+  return prop.type === 'multiSelect' ? [key] : key;
+}
+
 export function groupRows(rows: PageMeta[], propId: string | null, database: DatabaseDef): RowGroup[] {
   const prop = database.properties.find((candidate) => candidate.id === propId);
   if (!prop) return [{ key: null, label: 'All', color: 'gray', rows }];

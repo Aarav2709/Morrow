@@ -193,6 +193,7 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
       return prop ? [{ prop, dir: sort.dir === 'desc' ? ('desc' as const) : ('asc' as const) }] : [];
     }),
     groupBy: propRef(raw.groupBy),
+    ...(propRef(raw.subGroupBy) ? { subGroupBy: propRef(raw.subGroupBy) } : {}),
     dateProp: propRef(raw.dateProp),
     ...(propRef(raw.endProp) ? { endProp: propRef(raw.endProp) } : {}),
     hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id): id is string => propRef(id) !== null) : [],

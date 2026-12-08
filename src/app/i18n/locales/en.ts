@@ -2036,6 +2036,8 @@ export const en = {
     showAll: 'Show all',
     noGroups: 'No group has rows to show.',
     groupRowsBy: 'Group rows by',
+    subGroupBy: 'Sub-group by',
+    laneBy: 'Lanes by',
     loadLimit: 'Load limit',
     frozenColumns: 'Frozen columns',
     frozenNone: 'None',

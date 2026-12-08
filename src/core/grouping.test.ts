@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrangeGroups, groupRows, moveGroup, NO_VALUE_GROUP } from './database';
+import { arrangeGroups, groupRows, groupValue, moveGroup, NO_VALUE_GROUP, subGroups } from './database';
 import { newPageMeta } from './model';
 import type { DatabaseDef, ViewDef } from './model';
 
@@ -65,5 +65,49 @@ describe('a dashboard', () => {
       { month: '2026-10', count: 1 },
       { month: '2026-11', count: 1 },
     ]);
+  });
+});
+
+describe('sub-groups', () => {
+  const withOwner: DatabaseDef = {
+    ...database,
+    properties: [
+      ...database.properties,
+      { id: 'done', name: 'Done', type: 'checkbox', options: [] },
+      {
+        id: 'owner',
+        name: 'Owner',
+        type: 'multiSelect',
+        options: [
+          { id: 'ann', name: 'Ann', color: 'blue' },
+          { id: 'bo', name: 'Bo', color: 'pink' },
+        ],
+      },
+    ],
+  };
+  const rows = [
+    newPageMeta({ id: 'a', parentId: 'db', properties: { status: 'todo', owner: ['ann'] } }),
+    newPageMeta({ id: 'b', parentId: 'db', properties: { status: 'todo', owner: ['ann', 'bo'] } }),
+  ];
+
+  it('splits rows again by a second property, leaving out sub-groups with no rows', () => {
+    const subs = subGroups(rows, { ...view, subGroupBy: 'owner' }, withOwner);
+    expect(subs.map((group) => [group.label, group.rows.map((row) => row.id)])).toEqual([
+      ['Ann', ['a', 'b']],
+      ['Bo', ['b']],
+    ]);
+  });
+
+  it('has no sub-groups without a group, or by the property it already groups by', () => {
+    expect(subGroups(rows, { ...view, groupBy: null, subGroupBy: 'owner' }, withOwner)).toEqual([]);
+    expect(subGroups(rows, { ...view, subGroupBy: 'status' }, withOwner)).toEqual([]);
+  });
+
+  it('gives the value a row takes to go into a group', () => {
+    const [status, done, owner] = withOwner.properties;
+    expect(groupValue(status!, 'todo')).toBe('todo');
+    expect(groupValue(owner!, 'ann')).toEqual(['ann']);
+    expect(groupValue(done!, 'true')).toBe(true);
+    expect(groupValue(status!, null)).toBeNull();
   });
 });

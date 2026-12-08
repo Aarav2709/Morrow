@@ -2055,6 +2055,8 @@ export const es: TranslationSchema = {
     showAll: 'Mostrar todas',
     noGroups: 'Ningún grupo tiene filas que mostrar.',
     groupRowsBy: 'Agrupar filas por',
+    subGroupBy: 'Subagrupar por',
+    laneBy: 'Carriles por',
     loadLimit: 'Límite de carga',
     frozenColumns: 'Columnas fijas',
     frozenNone: 'Ninguna',

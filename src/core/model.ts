@@ -146,6 +146,8 @@ export interface ViewDef {
   filters: FilterRule[];
   sorts: SortRule[];
   groupBy: string | null;
+  // a second property each group is split by again, as lanes across a board
+  subGroupBy?: string | null;
   dateProp: string | null;
   // where a timeline's bars end, a second date, missing for bars one day long
   endProp?: string | null;

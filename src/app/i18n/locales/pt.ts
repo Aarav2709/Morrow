@@ -2053,6 +2053,8 @@ export const pt: TranslationSchema = {
     showAll: 'Mostrar todas',
     noGroups: 'Nenhum grupo tem linhas para mostrar.',
     groupRowsBy: 'Agrupar linhas por',
+    subGroupBy: 'Subagrupar por',
+    laneBy: 'Raias por',
     loadLimit: 'Limite de carregamento',
     frozenColumns: 'Colunas fixas',
     frozenNone: 'Nenhuma',
