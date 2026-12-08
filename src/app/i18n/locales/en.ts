@@ -925,6 +925,8 @@ export const en = {
     editAsWritten: 'Edit as written',
     codeLanguage: 'Code language',
     findLanguage: 'Find a language…',
+    linkedViewOf: 'Linked view of',
+    findDatabase: 'Find a database',
     selectedWords: '{count} words selected',
     selectedWordsOne: '{count} word selected',
     selectedCharacters: '{count} characters',
@@ -1259,6 +1261,11 @@ export const en = {
         title: 'Inline database',
         description: 'A database shown right on this page',
         keywords: 'inline table board embedded view',
+      },
+      linkedView: {
+        title: 'Linked view of database',
+        description: 'A view of a database from elsewhere, set out its own way',
+        keywords: 'linked view database filtered gallery board table embed existing',
       },
       inlineCanvas: {
         title: 'Inline canvas',

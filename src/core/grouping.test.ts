@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { arrangeGroups, groupRows, groupValue, moveGroup, NO_VALUE_GROUP, subGroups } from './database';
+import {
+  arrangeGroups,
+  groupRows,
+  groupValue,
+  linkedView,
+  moveGroup,
+  NO_VALUE_GROUP,
+  subGroups,
+} from './database';
 import { newPageMeta } from './model';
 import type { DatabaseDef, ViewDef } from './model';
 
@@ -109,5 +117,17 @@ describe('sub-groups', () => {
     expect(groupValue(owner!, 'ann')).toEqual(['ann']);
     expect(groupValue(done!, 'true')).toBe(true);
     expect(groupValue(status!, null)).toBeNull();
+  });
+});
+
+describe('linked views', () => {
+  it('names a linked view for its page, with a number when the name is taken', () => {
+    let n = 0;
+    const id = () => `id${n++}`;
+    const first = linkedView(database, 'Dashboard', id);
+    expect(first).toMatchObject({ name: 'Dashboard', type: 'table', linked: true });
+    const second = linkedView({ ...database, views: [first] }, 'dashboard', id);
+    expect(second.name).toBe('dashboard 2');
+    expect(linkedView(database, '  ', id).name).toBe('Linked view');
   });
 });

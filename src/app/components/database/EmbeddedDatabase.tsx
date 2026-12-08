@@ -25,7 +25,8 @@ export function EmbeddedDatabase({
   const state = useWorkspace();
   const page = state.pages[pageId];
   if (!page?.database) return null;
-  const views = page.database.views;
+  const views = page.database.views.filter((view) => !view.linked || view.id === viewId);
+  const linked = page.database.views.find((view) => view.id === viewId)?.linked === true;
   return (
     <div className="inline-database">
       <div className="inline-database-head">
@@ -33,7 +34,7 @@ export function EmbeddedDatabase({
           <PageIcon page={page} />
           <span>{displayTitle(page)}</span>
         </button>
-        {editable && onPickView && views.length > 1 && (
+        {editable && onPickView && views.length > 1 && !linked && (
           <select
             className="text-input small inline-database-view"
             aria-label={t('database.showInPage')}

@@ -935,6 +935,8 @@ export const es: TranslationSchema = {
     editAsWritten: 'Editar tal como se escribió',
     codeLanguage: 'Lenguaje del código',
     findLanguage: 'Buscar un lenguaje…',
+    linkedViewOf: 'Vista vinculada de',
+    findDatabase: 'Buscar una base de datos',
     selectedWords: '{count} palabras seleccionadas',
     selectedWordsOne: '{count} palabra seleccionada',
     selectedCharacters: '{count} caracteres',
@@ -1269,6 +1271,11 @@ export const es: TranslationSchema = {
         title: 'Base de datos en línea',
         description: 'Una base de datos mostrada en esta página',
         keywords: 'base datos en linea tabla tablero incrustada inline database',
+      },
+      linkedView: {
+        title: 'Vista vinculada de base de datos',
+        description: 'Una vista de una base de datos de otra página, con su propia disposición',
+        keywords: 'vista vinculada base de datos filtrada galería tablero tabla existente',
       },
       inlineCanvas: {
         title: 'Lienzo en línea',

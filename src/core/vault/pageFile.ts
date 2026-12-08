@@ -308,6 +308,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(view.sorts.length ? { sorts: view.sorts.map((sort) => ({ ...sort })) } : {}),
       ...(view.groupBy ? { groupBy: view.groupBy } : {}),
       ...(view.groupBy && view.subGroupBy ? { subGroupBy: view.subGroupBy } : {}),
+      ...(view.linked ? { linked: true } : {}),
       ...(view.dateProp ? { dateProp: view.dateProp } : {}),
       ...(view.endProp ? { endProp: view.endProp } : {}),
       ...(view.hidden.length ? { hidden: [...view.hidden] } : {}),

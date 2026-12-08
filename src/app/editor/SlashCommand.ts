@@ -366,6 +366,24 @@ export const BLOCK_ITEMS: BlockItem[] = [
     run: (e, r, options) => linkChild(e, r, options, 'database', true),
   },
   {
+    id: 'linkedView',
+    title: 'Linked view of database',
+    description: 'A view of a database from elsewhere, set out its own way',
+    icon: Table2,
+    keywords: 'linked view database filtered gallery board table embed existing',
+    // the page asks which database, then makes a view of it for this page
+    run: (e, r) => {
+      chain(e, r).run();
+      const pos = e.state.selection.from;
+      const at = e.view.coordsAtPos(pos);
+      e.view.dom.dispatchEvent(
+        new CustomEvent('morrow:linked-view', {
+          detail: { pos, rect: new DOMRect(at.left, at.top, 1, at.bottom - at.top) },
+        }),
+      );
+    },
+  },
+  {
     id: 'inlineCanvas',
     title: 'Inline canvas',
     description: 'A whiteboard shown right on this page',
@@ -538,7 +556,7 @@ const SECTIONS: Array<[string, string[], TranslationKey]> = [
   ['layout', ['columns2', 'columns3', 'columns4', 'columns5', 'table', 'toc'], 'slash.sections.layout'],
   [
     'pagesAndData',
-    ['link', 'embed', 'date', 'database', 'inlineDatabase', 'canvas', 'inlineCanvas'],
+    ['link', 'embed', 'date', 'database', 'inlineDatabase', 'linkedView', 'canvas', 'inlineCanvas'],
     'slash.sections.pagesAndData',
   ],
   [

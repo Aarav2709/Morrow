@@ -11,6 +11,9 @@ import { createRoot } from 'react-dom/client';
 import { docToMarkdown } from '../../core/markdown/serialize';
 import { docToHtml } from '../../core/site';
 import { displayTitle } from '../../core/model';
+import { linkedView } from '../../core/database';
+import { newId } from '../platform/files';
+import { updateDatabase } from '../components/database/data';
 import type { DocNode, PageId } from '../../core/model';
 import { findPagesByTitle, foldText, pageIdByTitle, resolveLinkTarget } from '../../core/search';
 import { ancestorsOf, isEffectivelyTrashed } from '../../core/tree';
@@ -532,6 +535,8 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   const [viewing, setViewing] = useState<{ pictures: LightboxPicture[]; start: number } | null>(null);
   // how many words and characters are selected, shown in the corner while there are some
   const [selected, setSelected] = useState<{ words: number; characters: number } | null>(null);
+  // /linked view asks which database to show a view of
+  const [databasePicker, setDatabasePicker] = useState<{ pos: number; rect: DOMRect } | null>(null);
   const [languagePicker, setLanguagePicker] = useState<{
     pos: number;
     anchor: HTMLElement;
@@ -910,7 +915,11 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
         (event as CustomEvent<{ pos: number; anchor: HTMLElement; language: string }>).detail,
       );
     dom.addEventListener('morrow:code-language', language);
+    const linked = (event: Event) =>
+      setDatabasePicker((event as CustomEvent<{ pos: number; rect: DOMRect }>).detail);
+    dom.addEventListener('morrow:linked-view', linked);
     return () => {
+      dom.removeEventListener('morrow:linked-view', linked);
       dom.removeEventListener('morrow:crop', crop);
       dom.removeEventListener('morrow:lightbox', view);
       dom.removeEventListener('morrow:code-language', language);
@@ -995,6 +1004,43 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
           ]}
           onPick={(language) => setCodeLanguage(editor.view, languagePicker.pos, language)}
           onClose={() => setLanguagePicker(null)}
+        />
+      )}
+      {databasePicker && editor && (
+        <SearchPicker
+          anchor={databasePicker.rect}
+          label={t('editor.linkedViewOf')}
+          placeholder={t('editor.findDatabase')}
+          value=""
+          options={Object.values(getState().pages)
+            .filter(
+              (page) =>
+                page.database &&
+                !page.encrypted &&
+                page.id !== pageId &&
+                !isEffectivelyTrashed(getState().pages, page.id),
+            )
+            .map((page) => ({ value: page.id, label: displayTitle(page) }))
+            .sort((a, b) => a.label.localeCompare(b.label))}
+          onPick={(id) => {
+            const target = getState().pages[id];
+            const host = getState().pages[pageId];
+            if (!target?.database) return;
+            const view = linkedView(target.database, host ? displayTitle(host) : '', newId);
+            if (!updateDatabase(id, (current) => ({ ...current, views: [...current.views, view] }))) return;
+            editor
+              .chain()
+              .focus()
+              .insertContentAt(databasePicker.pos, [
+                {
+                  type: 'pageLink',
+                  attrs: { id, label: displayTitle(target), embed: true, anchor: view.name },
+                },
+                { type: 'text', text: ' ' },
+              ])
+              .run();
+          }}
+          onClose={() => setDatabasePicker(null)}
         />
       )}
       {viewing && (

@@ -148,6 +148,8 @@ export interface ViewDef {
   groupBy: string | null;
   // a second property each group is split by again, as lanes across a board
   subGroupBy?: string | null;
+  // made for a linked view in another page, shown there alone and not among the database's own tabs
+  linked?: boolean;
   dateProp: string | null;
   // where a timeline's bars end, a second date, missing for bars one day long
   endProp?: string | null;

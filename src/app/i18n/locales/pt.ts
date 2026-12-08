@@ -935,6 +935,8 @@ export const pt: TranslationSchema = {
     editAsWritten: 'Editar como foi escrito',
     codeLanguage: 'Linguagem do código',
     findLanguage: 'Encontrar uma linguagem…',
+    linkedViewOf: 'Visualização vinculada de',
+    findDatabase: 'Encontrar um banco de dados',
     selectedWords: '{count} palavras selecionadas',
     selectedWordsOne: '{count} palavra selecionada',
     selectedCharacters: '{count} caracteres',
@@ -1269,6 +1271,11 @@ export const pt: TranslationSchema = {
         title: 'Banco de dados em linha',
         description: 'Um banco de dados exibido nesta página',
         keywords: 'banco dados em linha tabela quadro incorporada inline database',
+      },
+      linkedView: {
+        title: 'Visualização vinculada de banco de dados',
+        description: 'Uma visualização de um banco de dados de outro lugar, com seu próprio layout',
+        keywords: 'visualização vinculada banco de dados filtrada galeria quadro tabela existente',
       },
       inlineCanvas: {
         title: 'Quadro visual em linha',

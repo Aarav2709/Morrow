@@ -194,6 +194,7 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
     }),
     groupBy: propRef(raw.groupBy),
     ...(propRef(raw.subGroupBy) ? { subGroupBy: propRef(raw.subGroupBy) } : {}),
+    ...(raw.linked === true ? { linked: true } : {}),
     dateProp: propRef(raw.dateProp),
     ...(propRef(raw.endProp) ? { endProp: propRef(raw.endProp) } : {}),
     hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id): id is string => propRef(id) !== null) : [],

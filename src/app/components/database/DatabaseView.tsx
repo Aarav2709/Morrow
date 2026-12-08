@@ -118,8 +118,14 @@ export function DatabaseView({
   const state = useWorkspace();
   const database = useMemo(() => page.database ?? { properties: [], views: [] }, [page.database]);
   const [viewId, setViewId] = useState<string | null>(() => readViewChoice(page.id));
+  // views made for linked views in other pages show there, the database's own tabs leave them out
+  const ownViews = useMemo(() => database.views.filter((candidate) => !candidate.linked), [database.views]);
   const view =
-    database.views.find((candidate) => candidate.id === (onlyView ?? viewId)) ?? database.views[0] ?? null;
+    database.views.find((candidate) => candidate.id === onlyView) ??
+    ownViews.find((candidate) => candidate.id === viewId) ??
+    ownViews[0] ??
+    database.views[0] ??
+    null;
   const allRows = useMemo(() => rowsOf(state, page.id), [state, page.id]);
   const rows = useMemo(
     () => (view ? visibleRows(allRows, view, database) : allRows),
@@ -207,7 +213,7 @@ export function DatabaseView({
     >
       <div className="db-bar">
         <div className="db-tabs" role="tablist" aria-label={t('database.views')}>
-          {(onlyView ? database.views.filter((candidate) => candidate.id === view.id) : database.views).map(
+          {(onlyView ? database.views.filter((candidate) => candidate.id === view.id) : ownViews).map(
             (candidate) => {
               const Icon = VIEW_ICONS[candidate.type];
               return (
@@ -445,7 +451,8 @@ function ViewSettings({
 }) {
   return (
     <Popover anchor={anchor} onClose={onClose} label={t('database.viewSettings')}>
-      <label className="field">
+      {/* a linked view's name is how its page finds it, so it keeps the one it was made with */}
+      <label className="field" hidden={view.linked}>
         <span>{t('database.name')}</span>
         <DraftInput
           type="text"

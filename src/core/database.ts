@@ -469,6 +469,16 @@ export function moveGroup(groups: RowGroup[], view: ViewDef, key: string, by: -1
   return keys;
 }
 
+// a view of a database made for a linked view in another page, named for that page so ![[Database#Name]]
+// finds it, with a number after the name when the database has a view called that already
+export function linkedView(database: DatabaseDef, pageTitle: string, newId: () => string): ViewDef {
+  const base = pageTitle.trim().slice(0, 60) || 'Linked view';
+  const taken = new Set(database.views.map((view) => view.name.toLowerCase()));
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+  return { ...newView('table', database, newId), name, linked: true };
+}
+
 // the property a view's groups are split by again, when it has one that is not the one it groups by
 export function subGroupProp(view: ViewDef, database: DatabaseDef): PropDef | null {
   if (!view.groupBy || !view.subGroupBy || view.subGroupBy === view.groupBy) return null;
