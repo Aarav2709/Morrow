@@ -81,6 +81,8 @@ export interface PropDef {
   wrap?: boolean;
   // a relation to the rows of one database, by its id, rather than to any page
   relation?: string;
+  // the relation property in that database that points back here, making the two of them one two-way relation
+  backProp?: string;
   // a formula notifies when a row's value comes to say notifyWhen, or is true when that is empty
   notify?: boolean;
   notifyWhen?: string;

@@ -2209,6 +2209,8 @@ export const en = {
     hide: 'Hide',
     howFormulasWork: 'How formulas work',
     relationTo: 'Related to',
+    twoWay: 'Show in {database} too',
+    twoWayOn: 'Shown in {database} as {name}',
     relationAnyPage: 'Any page',
     relationThisDatabase: '{title} (this database)',
     notifyMe: 'Notify me',

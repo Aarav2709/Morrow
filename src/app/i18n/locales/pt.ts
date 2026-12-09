@@ -2227,6 +2227,8 @@ export const pt: TranslationSchema = {
     hide: 'Ocultar',
     howFormulasWork: 'Como as fórmulas funcionam',
     relationTo: 'Relacionado com',
+    twoWay: 'Mostrar também em {database}',
+    twoWayOn: 'Mostrado em {database} como {name}',
     relationAnyPage: 'Qualquer página',
     relationThisDatabase: '{title} (este banco de dados)',
     notifyMe: 'Me avisar',

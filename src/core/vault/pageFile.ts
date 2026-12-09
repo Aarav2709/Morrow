@@ -297,6 +297,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(prop.display === 'bar' && prop.max && prop.max !== 100 ? { max: prop.max } : {}),
       ...(prop.type === 'text' && prop.wrap ? { wrap: true } : {}),
       ...(prop.type === 'relation' && prop.relation ? { relation: prop.relation } : {}),
+      ...(prop.type === 'relation' && prop.relation && prop.backProp ? { backProp: prop.backProp } : {}),
       ...(prop.type === 'formula' && prop.notify ? { notify: true } : {}),
       ...(prop.type === 'formula' && prop.notify && prop.notifyWhen ? { notifyWhen: prop.notifyWhen } : {}),
     })),

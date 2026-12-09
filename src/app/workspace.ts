@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Command } from '../core/commands';
 import { automationValues } from '../core/automations';
+import { backRelationUpdates } from '../core/backRelations';
 import { dateKey } from '../core/daily';
 import { duplicateRow, rowsOf, setRelatedLookup } from '../core/database';
 import { displayTitle } from '../core/model';
@@ -55,6 +56,7 @@ export function runAll(commands: Command[]): Result<WorkspaceState> {
   else {
     if (before) recordProperties(before);
     runAutomations(prior, result.value, commands);
+    syncBackRelations(prior, commands);
     checkNames(commands);
   }
   return result;
@@ -86,6 +88,23 @@ function checkNames(commands: Command[]): void {
       }, 1200),
     );
   }
+}
+
+// a row linked or unlinked through a two-way relation is linked or unlinked on the other side too. these
+// changes go straight to the session, so they don't set off the same again
+function syncBackRelations(prior: WorkspaceState, commands: Command[]): void {
+  const ids = commands.flatMap((command) =>
+    command.type === 'page.setProperties' ||
+    command.type === 'page.setFields' ||
+    command.type === 'page.create'
+      ? [command.id]
+      : [],
+  );
+  if (!ids.length) return;
+  const updates = backRelationUpdates(prior, getState(), ids);
+  if (!updates.length) return;
+  const now = Date.now();
+  getSession().executeAll(updates.map(({ id, values }) => ({ type: 'page.setProperties', id, values, now })));
 }
 
 // rows whose properties a command changed set off their database's automations, which set others

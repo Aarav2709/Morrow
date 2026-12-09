@@ -8,11 +8,12 @@ import type { ColorName, DatabaseDef, PageId, PropDef, PropType, ViewDef } from 
 import { reservedPropertyName } from '../../../core/vault/pageFile';
 import { newId } from '../../platform/files';
 import { toast } from '../../ui';
-import { runAll, useWorkspace } from '../../workspace';
+import { getState, runAll, useWorkspace } from '../../workspace';
 import { Popover } from '../Popover';
 import { Select } from '../Select';
 import { Switch } from '../primitives';
-import { updateDatabase, updateProp, updateView } from './data';
+import { setValues, updateDatabase, updateProp, updateView } from './data';
+import { fillBackRelation } from '../../../core/backRelations';
 import { DraftInput } from './PropertyValue';
 import { t } from '../../i18n';
 import { tr } from '../../i18n/rich';
@@ -227,6 +228,7 @@ export function PropertySettings({
         </>
       )}
       {prop.type === 'relation' && <RelationTarget dbId={dbId} prop={prop} />}
+      {prop.type === 'relation' && prop.relation && <TwoWay dbId={dbId} prop={prop} />}
       {(prop.type === 'select' || prop.type === 'multiSelect') && (
         <ul className="db-prop-list db-option-list">
           {prop.options.map((option, index) => (
@@ -395,12 +397,92 @@ function RelationTarget({ dbId, prop }: { dbId: PageId; prop: PropDef }) {
                 : displayTitle(page),
           })),
         ]}
-        onChange={(relation) =>
+        onChange={(relation) => {
+          // another database to link to leaves the old two-way pair behind
+          if (prop.backProp && prop.relation) unlinkBack(prop.relation, prop.backProp);
           updateProp(dbId, prop.id, (current) => {
-            const { relation: _old, ...rest } = current;
+            const { relation: _old, backProp: _back, ...rest } = current;
             return relation ? { ...rest, relation } : rest;
-          })
-        }
+          });
+        }}
+      />
+    </label>
+  );
+}
+
+// the property on the other side of a two-way relation stops pointing back, it stays as a plain relation
+function unlinkBack(target: PageId, backId: string): void {
+  updateProp(target, backId, (current) => {
+    const { backProp: _old, ...rest } = current;
+    return rest;
+  });
+}
+
+// a relation to a database's rows made two-way: the database on the other side gets a relation back, named
+// for this one, which lists the rows that link to each of its rows and stays in step from then on
+function TwoWay({ dbId, prop }: { dbId: PageId; prop: PropDef }) {
+  const state = useWorkspace();
+  const target = prop.relation ? state.pages[prop.relation] : undefined;
+  if (!target?.database) return null;
+  const back = target.database.properties.find((item) => item.id === prop.backProp);
+  const on = !!back;
+  const toggle = (next: boolean) => {
+    if (!next) {
+      if (prop.backProp) unlinkBack(target.id, prop.backProp);
+      updateProp(dbId, prop.id, (current) => {
+        const { backProp: _old, ...rest } = current;
+        return rest;
+      });
+      return;
+    }
+    const source = getState().pages[dbId];
+    // a relation of a database to itself is its own other side
+    if (target.id === dbId) {
+      updateProp(dbId, prop.id, (current) => ({ ...current, backProp: current.id }));
+      setValues(
+        fillBackRelation(getState(), dbId, prop, dbId, prop.id).map(({ id, values }) => ({
+          rowId: id,
+          propId: prop.id,
+          value: values[prop.id] ?? null,
+        })),
+      );
+      return;
+    }
+    const taken = new Set(target.database!.properties.map((item) => item.name.toLowerCase()));
+    const base = source ? displayTitle(source) : t('database.typeRelation');
+    let name = base;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+    const backId = newId();
+    if (
+      !updateDatabase(target.id, (current) => ({
+        ...current,
+        properties: [
+          ...current.properties,
+          { id: backId, name, type: 'relation', options: [], relation: dbId, backProp: prop.id },
+        ],
+      }))
+    )
+      return;
+    updateProp(dbId, prop.id, (current) => ({ ...current, backProp: backId }));
+    setValues(
+      fillBackRelation(getState(), dbId, prop, target.id, backId).map(({ id, values }) => ({
+        rowId: id,
+        propId: backId,
+        value: values[backId] ?? null,
+      })),
+    );
+  };
+  return (
+    <label className="field-inline">
+      <span>
+        {on && back
+          ? t('database.twoWayOn', { database: displayTitle(target), name: back.name })
+          : t('database.twoWay', { database: displayTitle(target) })}
+      </span>
+      <Switch
+        label={t('database.twoWay', { database: displayTitle(target) })}
+        checked={on}
+        onChange={toggle}
       />
     </label>
   );
