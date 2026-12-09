@@ -42,3 +42,46 @@ describe('database automations', () => {
     ).toHaveLength(1);
   });
 });
+
+describe('automations with a formula', () => {
+  const costs: DatabaseDef = {
+    properties: [
+      {
+        id: 'status',
+        name: 'Status',
+        type: 'select',
+        options: [{ id: 'done', name: 'Done', color: 'green' }],
+      },
+      { id: 'pay', name: 'Pay', type: 'number', options: [] },
+      { id: 'due', name: 'Due', type: 'date', options: [] },
+    ],
+    views: [],
+    automations: [
+      { id: 'a', when: { prop: 'status', value: 'done' }, then: { prop: 'pay', value: null, formula: 'x' } },
+      { id: 'b', when: { prop: 'status', value: 'done' }, then: { prop: 'due', value: null, formula: 'y' } },
+    ],
+  };
+
+  it('set the value a formula works out, as the kind the property holds', () => {
+    const compute = (formula: string) => (formula === 'x' ? '30' : '2026-12-20T00:00');
+    expect(automationValues(costs, {}, { status: 'done' }, '2026-12-13', compute)).toEqual({
+      pay: 30,
+      due: '2026-12-20',
+    });
+  });
+
+  it('leave a property alone when the formula gives something it cannot hold', () => {
+    expect(automationValues(costs, {}, { status: 'done' }, '2026-12-13', () => 'soon')).toEqual({});
+  });
+
+  it('keep the formula when read back', () => {
+    const [read] = normalizeAutomations([
+      {
+        id: 'a',
+        when: { prop: 'status', value: 'done' },
+        then: { prop: 'pay', value: 5, formula: 'prop("Hours") * 10' },
+      },
+    ]);
+    expect(read!.then).toEqual({ prop: 'pay', value: null, formula: 'prop("Hours") * 10' });
+  });
+});

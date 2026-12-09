@@ -3,7 +3,7 @@ import type { Command } from '../core/commands';
 import { automationValues } from '../core/automations';
 import { backRelationUpdates } from '../core/backRelations';
 import { dateKey } from '../core/daily';
-import { duplicateRow, rowsOf, setRelatedLookup } from '../core/database';
+import { duplicateRow, formulaResult, rowsOf, setRelatedLookup } from '../core/database';
 import { displayTitle } from '../core/model';
 import type { PageId, PageMeta, WorkspaceState } from '../core/model';
 import type { Result } from '../core/result';
@@ -122,7 +122,16 @@ function runAutomations(prior: WorkspaceState, next: WorkspaceState, commands: C
     const row = next.pages[id];
     const database = row?.parentId ? next.pages[row.parentId]?.database : undefined;
     if (!row || !database?.automations?.length) continue;
-    const values = automationValues(database, prior.pages[id]?.properties ?? {}, row.properties, today);
+    const compute = (formula: string) =>
+      formulaResult(row, { id: '__automation', name: '', type: 'formula', options: [], formula }, database)
+        .value;
+    const values = automationValues(
+      database,
+      prior.pages[id]?.properties ?? {},
+      row.properties,
+      today,
+      compute,
+    );
     if (Object.keys(values).length)
       getSession().execute({ type: 'page.setProperties', id, values, now: Date.now() });
   }

@@ -2147,6 +2147,8 @@ export const es: TranslationSchema = {
     autoTicked: 'marcada',
     autoUnticked: 'sin marcar',
     autoToday: 'hoy',
+    autoFormula: 'calculado con una fórmula',
+    autoValueHint: 'Un valor, o = y una fórmula como = prop("Hours") * 10',
     viewTimeline: 'Cronología',
     viewForm: 'Formulario',
     timelineHint:

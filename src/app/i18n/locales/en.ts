@@ -2128,6 +2128,8 @@ export const en = {
     autoTicked: 'ticked',
     autoUnticked: 'not ticked',
     autoToday: 'today',
+    autoFormula: 'worked out by a formula',
+    autoValueHint: 'A value, or = and a formula such as = prop("Hours") * 10',
     viewTimeline: 'Timeline',
     viewForm: 'Form',
     timelineHint: 'Pick a date property in the view’s Date settings to place rows on a timeline.',

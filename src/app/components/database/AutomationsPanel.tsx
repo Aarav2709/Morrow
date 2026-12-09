@@ -23,11 +23,19 @@ function valueChoices(
         { value: 'false', label: t('database.autoUnticked') },
       ];
     case 'date':
-      return forSetting ? [{ value: TODAY, label: t('database.autoToday') }] : [];
+      return forSetting
+        ? [
+            { value: TODAY, label: t('database.autoToday') },
+            { value: FORMULA, label: t('database.autoFormula') },
+          ]
+        : [];
     default:
       return [];
   }
 }
+
+// picked for a date that is worked out by a formula, rather than today
+const FORMULA = '=';
 
 function readValue(prop: PropDef | undefined, text: string): PropValue {
   if (!prop) return null;
@@ -36,8 +44,9 @@ function readValue(prop: PropDef | undefined, text: string): PropValue {
   return text;
 }
 
-function describe(prop: PropDef | undefined, value: PropValue): string {
+function describe(prop: PropDef | undefined, value: PropValue, formula?: string): string {
   if (!prop) return '?';
+  if (formula) return `= ${formula}`;
   if (value === TODAY) return t('database.autoToday');
   if (prop.type === 'checkbox') return value === true ? t('database.autoTicked') : t('database.autoUnticked');
   if (prop.type === 'select' || prop.type === 'multiSelect')
@@ -57,6 +66,8 @@ export function AutomationsPanel({ dbId, database }: { dbId: PageId; database: D
   const [whenValue, setWhenValue] = useState('');
   const [thenProp, setThenProp] = useState('');
   const [thenValue, setThenValue] = useState('');
+  // a formula that works the value out from the row, written after = or picked for a date
+  const [thenFormula, setThenFormula] = useState('');
   const byId = (id: string) => database.properties.find((prop) => prop.id === id);
   const automations = database.automations ?? [];
   const whenChoices = valueChoices(byId(whenProp), false);
@@ -67,15 +78,26 @@ export function AutomationsPanel({ dbId, database }: { dbId: PageId; database: D
     const thenDef = byId(thenProp);
     const wantedThen = thenValue || thenChoices[0]?.value;
     if (!wantedWhen || !thenDef || wantedThen === undefined || wantedThen === '') return;
+    // = before what is typed, or the formula choice of a date, makes it a formula
+    const formula =
+      wantedThen === FORMULA
+        ? thenFormula.trim()
+        : wantedThen.startsWith('=')
+          ? wantedThen.slice(1).trim()
+          : '';
+    if (wantedThen === FORMULA && !formula) return;
     save([
       ...automations,
       {
         id: newId(),
         when: { prop: whenProp, value: readValue(byId(whenProp), wantedWhen) },
-        then: { prop: thenProp, value: wantedThen === TODAY ? TODAY : readValue(thenDef, wantedThen) },
+        then: formula
+          ? { prop: thenProp, value: null, formula }
+          : { prop: thenProp, value: wantedThen === TODAY ? TODAY : readValue(thenDef, wantedThen) },
       },
     ]);
     setThenValue('');
+    setThenFormula('');
   };
   if (watchable.length === 0) return <p className="muted small">{t('database.autoNeedsSelect')}</p>;
   return (
@@ -94,7 +116,7 @@ export function AutomationsPanel({ dbId, database }: { dbId: PageId; database: D
                     when: when?.name ?? '?',
                     whenValue: describe(when, automation.when.value),
                     then: then?.name ?? '?',
-                    thenValue: describe(then, automation.then.value),
+                    thenValue: describe(then, automation.then.value, automation.then.formula),
                   })}
                 </span>
                 <button
@@ -172,7 +194,18 @@ export function AutomationsPanel({ dbId, database }: { dbId: PageId; database: D
             className="text-input small"
             value={thenValue}
             disabled={!thenProp}
+            placeholder={t('database.autoValueHint')}
+            title={t('database.autoValueHint')}
             onChange={(event) => setThenValue(event.target.value)}
+          />
+        )}
+        {thenValue === FORMULA && (
+          <input
+            className="text-input small db-automation-formula"
+            value={thenFormula}
+            placeholder='dateAdd(prop("Start"), 7, "days")'
+            aria-label={t('database.autoFormula')}
+            onChange={(event) => setThenFormula(event.target.value)}
           />
         )}
         <button type="button" className="button small primary" disabled={!thenProp} onClick={add}>
