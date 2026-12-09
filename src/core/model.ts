@@ -139,6 +139,10 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'line',
 ];
 
+// what the foot of a table's column can work out, see core/database columnTotal
+export const TOTALS = ['count', 'filled', 'empty', 'sum', 'average', 'min', 'max'] as const;
+export type Total = (typeof TOTALS)[number];
+
 export interface ViewDef {
   id: string;
   name: string;
@@ -164,6 +168,8 @@ export interface ViewDef {
   hiddenGroups?: string[];
   collapsedGroups?: string[];
   hideEmptyGroups?: boolean;
+  // what each column of a table works out at its foot, by property id, see core/database TOTALS
+  totals?: Record<string, string>;
   // how many rows the view shows before more are asked for, 0 for all, missing for the default
   limit?: number;
   // how many of a table's first columns stay in place while it scrolls sideways
@@ -181,6 +187,8 @@ export interface DatabaseDef {
   automations?: Automation[];
   // warns when a row is given a name another row of the database already has
   uniqueNames?: boolean;
+  // what the rows' names are called in its header, Name when missing
+  titleName?: string;
 }
 
 // option ids for selects, yyyy mm dd for dates

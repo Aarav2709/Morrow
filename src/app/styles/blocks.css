@@ -1392,3 +1392,45 @@ html.is-printing body {
 .db-lane > .db-group-head {
   margin-bottom: 6px;
 }
+
+/* the foot of a table, what each column works out. a column without one says Calculate only on hover */
+.db-totals td {
+  border-top: 1px solid var(--border);
+  padding: 0;
+}
+.db-total {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.db-total:disabled {
+  cursor: default;
+}
+.db-total:not(:disabled):hover {
+  background: var(--hover);
+}
+.db-total-kind {
+  color: var(--muted);
+  font-size: var(--text-xs, 0.75rem);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.db-total-pick {
+  color: var(--muted);
+  opacity: 0;
+}
+.db-table:hover .db-total-pick,
+.db-total:focus-visible .db-total-pick {
+  opacity: 1;
+}

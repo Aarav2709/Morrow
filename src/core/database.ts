@@ -1,8 +1,10 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
 import { AUTO_COLORS, displayTitle } from './model';
+export { TOTALS } from './model';
 import type {
   ColorName,
   DatabaseDef,
+  Total,
   FilterOp,
   FilterRule,
   PageId,
@@ -91,10 +93,11 @@ function defaultWidgets(database: DatabaseDef, newId: () => string): Widget[] {
 }
 
 // what a number tile shows for the rows, null when there is nothing to work it out from
-export function widgetNumber(widget: Widget, rows: PageMeta[]): number | null {
+// a formula is worked out for each row, so a tile can add up what a formula gives as well as a number
+export function widgetNumber(widget: Widget, rows: PageMeta[], database?: DatabaseDef): number | null {
   if (widget.kind === 'count') return rows.length;
   const values = rows
-    .map((row) => (widget.prop ? row.properties[widget.prop] : null))
+    .map((row) => (widget.prop ? valueOf(row, widget.prop, database) : null))
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
   if (values.length === 0) return widget.kind === 'sum' ? 0 : null;
   switch (widget.kind) {
@@ -109,6 +112,27 @@ export function widgetNumber(widget: Widget, rows: PageMeta[]): number | null {
     default:
       return null;
   }
+}
+
+// what can be worked out at the foot of a table's column: how many rows, how many have a value or don't, and
+// for numbers and formulas that give them their sum, average, smallest and largest
+export const NUMBER_TOTALS: readonly Total[] = ['sum', 'average', 'min', 'max'];
+
+export function columnTotal(
+  total: Total,
+  rows: PageMeta[],
+  propId: string,
+  database: DatabaseDef,
+): number | null {
+  if (total === 'count') return rows.length;
+  const values = rows.map((row) => valueOf(row, propId, database));
+  const filled = values.filter(
+    (value) =>
+      value !== null && value !== '' && value !== false && !(Array.isArray(value) && value.length === 0),
+  ).length;
+  if (total === 'filled') return filled;
+  if (total === 'empty') return rows.length - filled;
+  return widgetNumber({ id: '', kind: total, prop: propId }, rows, database);
 }
 
 // rows counted by month of a date, the created date when none is given, for the last twelve months

@@ -8,6 +8,7 @@ import {
   PAGE_KINDS,
   PROP_TYPES,
   SCHEMA_VERSION,
+  TOTALS,
   validCover,
   VIEW_TYPES,
   WIDGET_KINDS,
@@ -195,6 +196,7 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
     groupBy: propRef(raw.groupBy),
     ...(propRef(raw.subGroupBy) ? { subGroupBy: propRef(raw.subGroupBy) } : {}),
     ...(raw.linked === true ? { linked: true } : {}),
+    ...(isRecord(raw.totals) ? normalizeTotals(raw.totals) : {}),
     dateProp: propRef(raw.dateProp),
     ...(propRef(raw.endProp) ? { endProp: propRef(raw.endProp) } : {}),
     hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id): id is string => propRef(id) !== null) : [],
@@ -253,6 +255,17 @@ function groupSettings(raw: Record<string, unknown>): Partial<ViewDef> {
   return out;
 }
 
+// the totals at the foot of a table's columns, only the kinds morrow knows and only for real property ids
+function normalizeTotals(raw: Record<string, unknown>): { totals?: Record<string, string> } {
+  const known = new Set<string>(TOTALS);
+  const totals = Object.fromEntries(
+    Object.entries(raw)
+      .filter(([key, value]) => key.length <= 64 && typeof value === 'string' && known.has(value))
+      .slice(0, 200),
+  ) as Record<string, string>;
+  return Object.keys(totals).length ? { totals } : {};
+}
+
 export const MIN_COLUMN_WIDTH = 80;
 export const MAX_COLUMN_WIDTH = 1200;
 
@@ -274,6 +287,9 @@ export function normalizeDatabase(raw: unknown): DatabaseDef | null {
       ? { automations: normalizeAutomations(raw.automations) }
       : {}),
     ...(raw.uniqueNames === true ? { uniqueNames: true } : {}),
+    ...(typeof raw.titleName === 'string' && raw.titleName.trim()
+      ? { titleName: raw.titleName.trim().slice(0, 200) }
+      : {}),
   };
 }
 

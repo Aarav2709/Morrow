@@ -45,7 +45,11 @@ import {
   visibleRows,
   newView,
   valueOf,
+  columnTotal,
+  NUMBER_TOTALS,
+  TOTALS,
 } from '../../../core/database';
+import type { Total } from '../../../core/model';
 import { displayTitle, VIEW_TYPES } from '../../../core/model';
 import { unclaimedKeys } from '../../../core/properties';
 import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from '../../../core/migrations';
@@ -65,6 +69,7 @@ import { newId, pickFiles, saveFile } from '../../platform/files';
 import { eventsToIcs, parseIcs } from '../../../core/ics';
 import { toast } from '../../ui';
 import { openPage } from '../../router';
+import { trashRows } from '../../operations';
 import { getState, run, useWorkspace } from '../../workspace';
 import { usePreferences } from '../../platform/preferences';
 import { Menu } from '../Menu';
@@ -203,11 +208,17 @@ export function DatabaseView({
       aria-label={t('sidebar.database')}
       onKeyDown={(event) => {
         if (
-          event.key === 'Escape' &&
-          selectedRows.length > 0 &&
-          !(event.target as HTMLElement).closest('input, textarea, select, [role="dialog"]')
-        ) {
-          clearSelection();
+          selectedRows.length === 0 ||
+          (event.target as HTMLElement).closest(
+            'input:not([type="checkbox"]), textarea, select, [role="dialog"]',
+          )
+        )
+          return;
+        if (event.key === 'Escape') clearSelection();
+        // rows picked with their boxes go to the trash with delete, as files do
+        if (editable && (event.key === 'Delete' || event.key === 'Backspace')) {
+          event.preventDefault();
+          if (trashRows(selectedRows.map((row) => row.id))) clearSelection();
         }
       }}
     >
@@ -595,7 +606,10 @@ function Toolbar({
   const [panel, setPanel] = useState<{ kind: ToolPanel; anchor: HTMLElement } | null>(null);
   const open = (kind: ToolPanel) => (event: React.MouseEvent<HTMLElement>) =>
     setPanel({ kind, anchor: event.currentTarget });
-  const names = [{ id: TITLE_PROP, name: 'Name', type: 'text' as const }, ...database.properties];
+  const names = [
+    { id: TITLE_PROP, name: database.titleName || t('database.name'), type: 'text' as const },
+    ...database.properties,
+  ];
   return (
     <div className="db-tools">
       {/* a form shows no rows, so there is nothing to filter or sort */}
@@ -1326,6 +1340,76 @@ function ColumnResizer({
   );
 }
 
+// what a table's column works out at its foot, picked from a menu. a column without one shows the word to
+// pick it only while the pointer is over the table
+function ColumnTotal({
+  dbId,
+  database,
+  view,
+  rows,
+  propId,
+  numeric,
+  editable,
+}: {
+  dbId: PageId;
+  database: DatabaseDef;
+  view: ViewDef;
+  rows: PageMeta[];
+  propId: string;
+  numeric: boolean;
+  editable: boolean;
+}) {
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const picked = view.totals?.[propId] as Total | undefined;
+  const value = picked ? columnTotal(picked, rows, propId, database) : null;
+  const shown =
+    value === null
+      ? '—'
+      : Number.isInteger(value)
+        ? value.toLocaleString()
+        : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const set = (total: Total | null) =>
+    updateView(dbId, view.id, (current) => {
+      const totals = { ...(current.totals ?? {}) };
+      if (total) totals[propId] = total;
+      else delete totals[propId];
+      const { totals: _old, ...rest } = current;
+      return Object.keys(totals).length ? { ...rest, totals } : rest;
+    });
+  return (
+    <>
+      <button
+        type="button"
+        className={`db-total${picked ? ' is-set' : ''}`}
+        disabled={!editable}
+        onClick={(event) => setMenu(event.currentTarget)}
+      >
+        {picked ? (
+          <>
+            <span className="db-total-kind">{t(`database.totals.${picked}`)}</span> {shown}
+          </>
+        ) : (
+          <span className="db-total-pick">{t('database.calculate')}</span>
+        )}
+      </button>
+      {menu && (
+        <Menu
+          anchor={menu}
+          label={t('database.calculate')}
+          onClose={() => setMenu(null)}
+          entries={[
+            { label: t('database.totals.none'), onSelect: () => set(null) },
+            ...TOTALS.filter((total) => numeric || !NUMBER_TOTALS.includes(total)).map((total) => ({
+              label: t(`database.totals.${total}`),
+              onSelect: () => set(total),
+            })),
+          ]}
+        />
+      )}
+    </>
+  );
+}
+
 function TableView({
   dbId,
   database,
@@ -1341,6 +1425,8 @@ function TableView({
   onToggleRow: (id: PageId, shiftKey: boolean) => void;
   onToggleAll: (ids: PageId[], checked: boolean) => void;
 }) {
+  // the rows' names column renamed from its header, the database keeps what it is called
+  const [renamingTitle, setRenamingTitle] = useState<HTMLElement | null>(null);
   const [header, setHeader] = useState<{ prop: PropDef; anchor: HTMLElement } | null>(null);
   const [adding, setAdding] = useState<HTMLElement | null>(null);
   const [focusNew, setFocusNew] = useState<string | null>(null);
@@ -1494,7 +1580,14 @@ function TableView({
                     style={stuck(index)}
                     {...drag}
                   >
-                    {t('database.name')}
+                    <button
+                      type="button"
+                      className="db-header"
+                      disabled={!editable}
+                      onClick={(event) => setRenamingTitle(event.currentTarget)}
+                    >
+                      {database.titleName || t('database.name')}
+                    </button>
                     {resizer(TITLE_PROP)}
                   </th>
                 );
@@ -1592,6 +1685,34 @@ function TableView({
             );
           })}
         </tbody>
+        {(editable || Object.keys(view.totals ?? {}).length > 0) && (
+          <tfoot>
+            <tr className="db-totals">
+              {editable && (
+                <td className={`db-col-select${frozen > 0 ? ' is-frozen' : ''}`} style={selectStuck} />
+              )}
+              {columns.map((column, index) => {
+                const id = column === TITLE_PROP ? TITLE_PROP : column.id;
+                return (
+                  <td key={id} className={stuckClass(index).trim() || undefined} style={stuck(index)}>
+                    <ColumnTotal
+                      dbId={dbId}
+                      database={database}
+                      view={view}
+                      rows={rows}
+                      propId={id}
+                      numeric={
+                        column !== TITLE_PROP && (column.type === 'number' || column.type === 'formula')
+                      }
+                      editable={editable}
+                    />
+                  </td>
+                );
+              })}
+              {editable && <td />}
+            </tr>
+          </tfoot>
+        )}
       </table>
       {editable && (
         <button
@@ -1604,6 +1725,31 @@ function TableView({
         >
           <Plus size={14} /> {t('database.new')}
         </button>
+      )}
+      {renamingTitle && (
+        <Popover
+          anchor={renamingTitle}
+          onClose={() => setRenamingTitle(null)}
+          label={t('database.renameTitle')}
+        >
+          <label className="field">
+            <span>{t('database.name')}</span>
+            <DraftInput
+              type="text"
+              label={t('database.renameTitle')}
+              className="text-input small"
+              value={database.titleName ?? ''}
+              placeholder={t('database.name')}
+              editable
+              onCommit={(name) =>
+                updateDatabase(dbId, (current) => {
+                  const { titleName: _old, ...rest } = current;
+                  return name.trim() ? { ...rest, titleName: name.trim().slice(0, 200) } : rest;
+                })
+              }
+            />
+          </label>
+        </Popover>
       )}
       {header && (
         <PropertySettings

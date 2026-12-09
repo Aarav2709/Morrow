@@ -78,7 +78,7 @@ export function FormView({
     >
       <label className="db-form-field">
         <span className="db-form-label">
-          {t('database.name')} <span className="db-form-required">*</span>
+          {database.titleName || t('database.name')} <span className="db-form-required">*</span>
         </span>
         <input
           className="text-input"

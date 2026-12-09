@@ -1,4 +1,5 @@
-import { Check, Pencil, Plus, X } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { trashRows } from '../../operations';
 import { useState } from 'react';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue } from '../../../core/model';
 import { displayTitle } from '../../../core/model';
@@ -120,6 +121,15 @@ export function BulkEditBar({
       <div className="db-bulk-actions">
         <button type="button" className="button small" onClick={(event) => setAnchor(event.currentTarget)}>
           <Pencil size={13} /> {t('database.editProperty')}
+        </button>
+        <button
+          type="button"
+          className="button small db-bulk-delete"
+          onClick={() => {
+            if (trashRows(selectedRows.map((row) => row.id))) onClear();
+          }}
+        >
+          <Trash2 size={13} /> {t('database.deleteRows')}
         </button>
         <button
           type="button"

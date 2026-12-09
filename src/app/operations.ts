@@ -53,7 +53,7 @@ import { navigate, openPage, parseRoute } from './router';
 import type { Route } from './router';
 import { getTabs } from './tabs';
 import type { PaneId } from './tabs';
-import { dateLocale, t } from './i18n';
+import { dateLocale, t, tp } from './i18n';
 import { confirmAction, setUi, toast } from './ui';
 import { getSession, getState, run, runAll } from './workspace';
 import { noteFavorite } from './favoriteOrder';
@@ -481,6 +481,22 @@ export function trashPage(id: PageId): void {
       },
     },
   });
+}
+
+// rows picked in a database moved to the trash together, one undo brings them all back
+export function trashRows(ids: PageId[]): boolean {
+  const live = ids.filter((id) => getState().pages[id] && !getState().pages[id]!.trashedAt);
+  if (!live.length) return false;
+  const now = Date.now();
+  const result = runAll(live.map((id) => ({ type: 'page.trash' as const, id, now })));
+  if (!result.ok) return false;
+  toast(tp('toasts.rowsMovedToTrash', live.length), {
+    action: {
+      label: t('toasts.undo'),
+      run: () => void runAll(live.map((id) => ({ type: 'page.restore' as const, id }))),
+    },
+  });
+  return true;
 }
 
 export function restorePage(id: PageId): void {

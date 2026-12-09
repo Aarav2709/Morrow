@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrangeGroups,
+  columnTotal,
   groupRows,
   groupValue,
   linkedView,
@@ -129,5 +130,30 @@ describe('linked views', () => {
     const second = linkedView({ ...database, views: [first] }, 'dashboard', id);
     expect(second.name).toBe('dashboard 2');
     expect(linkedView(database, '  ', id).name).toBe('Linked view');
+  });
+});
+
+describe('column totals', () => {
+  const costs: DatabaseDef = {
+    properties: [
+      { id: 'h', name: 'Hours', type: 'number', options: [] },
+      { id: 'pay', name: 'Pay', type: 'formula', options: [], formula: 'prop("Hours") * 10' },
+    ],
+    views: [],
+  };
+  const rows = [2, 3, null].map((hours, i) =>
+    newPageMeta({ id: `r${i}`, parentId: 'db', properties: hours === null ? {} : { h: hours } }),
+  );
+
+  it('counts rows and the ones with a value or without', () => {
+    expect(columnTotal('count', rows, 'h', costs)).toBe(3);
+    expect(columnTotal('filled', rows, 'h', costs)).toBe(2);
+    expect(columnTotal('empty', rows, 'h', costs)).toBe(1);
+  });
+
+  it('adds up numbers and what a formula gives', () => {
+    expect(columnTotal('sum', rows, 'h', costs)).toBe(5);
+    expect(columnTotal('max', rows, 'pay', costs)).toBe(30);
+    expect(columnTotal('average', rows.slice(0, 2), 'pay', costs)).toBe(25);
   });
 });
