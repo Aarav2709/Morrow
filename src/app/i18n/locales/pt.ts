@@ -2248,6 +2248,7 @@ export const pt: TranslationSchema = {
     selectRow: 'Selecionar {title}',
     selectedCount: '{count} selecionados',
     deleteRows: 'Excluir',
+    fromTemplate: 'De um modelo',
     renameTitle: 'Renomear a coluna Nome',
     calculate: 'Calcular',
     totals: {

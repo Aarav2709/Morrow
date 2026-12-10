@@ -1107,6 +1107,11 @@ td:hover .prop-empty,
   border-radius: 5px;
   color: var(--text-faint);
 }
+.db-new-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
 .db-new-row:hover {
   background: var(--hover);
   color: var(--text-muted);

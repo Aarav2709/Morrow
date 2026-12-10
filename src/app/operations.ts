@@ -27,8 +27,10 @@ import {
   fillTemplate,
   findTemplatesPage,
   hasPlaceholder,
+  TEMPLATE_FOR,
   TEMPLATES_TITLE,
 } from '../core/templates';
+import { takeProperties, writeProperty } from '../core/vault/pageFile';
 import {
   attachmentNames,
   base64ToBytes,
@@ -407,6 +409,40 @@ export function createFromTemplate(templateId: PageId, parentId: PageId | null):
   return id;
 }
 
+// a new row of a database made from one of its templates: the template's text, icon and tags, and its values
+// read as the database's properties by their names. what the template says it is for is left behind
+export function createRowFromTemplate(
+  dbId: PageId,
+  templateId: PageId,
+  values: Record<string, PropValue> = {},
+): PageId | null {
+  const id = newId();
+  if (!run({ type: 'page.create', id, parentId: dbId, now: Date.now(), properties: values }).ok) return null;
+  applyTemplateTo(id, templateId);
+  const state = getState();
+  const row = state.pages[id];
+  const database = state.pages[dbId]?.database;
+  if (!row || !database) return id;
+  const extra: Record<string, unknown> = { ...row.extra };
+  delete extra[TEMPLATE_FOR];
+  const copy = structuredClone(database);
+  const properties: Record<string, PropValue> = {};
+  takeProperties(copy, extra, properties, newId);
+  // options the template's values name that the database has not seen are added to it
+  const grown = copy.properties.some(
+    (prop, index) => prop.options.length !== database.properties[index]?.options.length,
+  );
+  if (grown) run({ type: 'database.set', id: dbId, database: copy, now: Date.now() });
+  run({
+    type: 'page.setFields',
+    id,
+    extra,
+    properties: { ...properties, ...row.properties, ...values },
+    now: Date.now(),
+  });
+  return id;
+}
+
 // copies a page into the templates page so new pages can start from it
 export function saveAsTemplate(id: PageId): void {
   const state = getState();
@@ -425,10 +461,23 @@ export function saveAsTemplate(id: PageId): void {
     tags: page.tags,
     doc: state.docs[id] ?? { type: 'doc', content: [{ type: 'paragraph' }] },
   });
-  // the template keeps the page's other properties and cover as they are, filled in when it's used
+  // the template keeps the page's other properties and cover as they are, filled in when it's used. a
+  // database's row keeps its values by their names too, and which database it is for
+  const parent = page.parentId ? state.pages[page.parentId] : undefined;
+  const rowValues = parent?.database
+    ? Object.fromEntries(
+        parent.database.properties.flatMap((prop) => {
+          const written = writeProperty(prop, page.properties[prop.id]);
+          return written === undefined ? [] : [[prop.name, written]];
+        }),
+      )
+    : {};
+  const extra = parent?.database
+    ? { ...page.extra, ...rowValues, [TEMPLATE_FOR]: `[[${displayTitle(parent)}]]` }
+    : page.extra;
   if (result.ok) {
     const now = Date.now();
-    if (Object.keys(page.extra).length) run({ type: 'page.setFields', id: copy, extra: page.extra, now });
+    if (Object.keys(extra).length) run({ type: 'page.setFields', id: copy, extra, now });
     if (page.cover) run({ type: 'page.setCover', id: copy, cover: page.cover, now });
   }
   if (result.ok)

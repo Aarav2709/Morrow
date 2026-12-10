@@ -1,6 +1,7 @@
 // templates are the subpages of the templates page, a new page starts as a copy of one
 import { cloneDoc } from './doc';
-import type { DocNode, PageMeta, WorkspaceState } from './model';
+import { displayTitle } from './model';
+import type { DocNode, PageId, PageMeta, WorkspaceState } from './model';
 import { childrenOf, livePages } from './tree';
 
 export const TEMPLATES_TITLE = 'Templates';
@@ -14,6 +15,29 @@ export function findTemplatesPage(state: WorkspaceState): PageMeta | null {
 export function listTemplates(state: WorkspaceState): PageMeta[] {
   const container = findTemplatesPage(state);
   return container ? childrenOf(state.pages, container.id) : [];
+}
+
+// a template made from a database's row says which database in its frontmatter, as a link, so it is offered
+// when a new row is made there
+export const TEMPLATE_FOR = 'templateFor';
+
+export function templateDatabaseName(template: PageMeta): string | null {
+  const raw = template.extra[TEMPLATE_FOR];
+  const text = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof text !== 'string') return null;
+  const name = text
+    .replace(/^\[\[|\]\]$/g, '')
+    .split('|')[0]!
+    .trim();
+  return name || null;
+}
+
+// the templates for a database's rows, by its name
+export function databaseTemplates(state: WorkspaceState, databaseId: PageId): PageMeta[] {
+  const database = state.pages[databaseId];
+  if (!database) return [];
+  const name = displayTitle(database).toLowerCase();
+  return listTemplates(state).filter((template) => templateDatabaseName(template)?.toLowerCase() === name);
 }
 
 export function dailyTemplate(state: WorkspaceState): PageMeta | null {

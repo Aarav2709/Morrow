@@ -15,6 +15,7 @@ import {
   GanttChart,
   LayoutDashboard,
   LayoutList,
+  LayoutTemplate,
   Maximize2,
   Plus,
   Settings2,
@@ -69,7 +70,8 @@ import { newId, pickFiles, saveFile } from '../../platform/files';
 import { eventsToIcs, parseIcs } from '../../../core/ics';
 import { toast } from '../../ui';
 import { openPage } from '../../router';
-import { trashRows } from '../../operations';
+import { createRowFromTemplate, trashRows } from '../../operations';
+import { databaseTemplates } from '../../../core/templates';
 import { getState, run, useWorkspace } from '../../workspace';
 import { usePreferences } from '../../platform/preferences';
 import { Menu } from '../Menu';
@@ -359,9 +361,12 @@ export function DatabaseView({
         <FormView dbId={page.id} database={database} hidden={view.hidden} editable={editable} />
       )}
       {view.type !== 'table' && view.type !== 'dashboard' && view.type !== 'form' && editable && (
-        <button type="button" className="db-new-row" onClick={() => newRowAndOpen(page.id, {})}>
-          <Plus size={14} /> {t('database.new')}
-        </button>
+        <span className="db-new-rows">
+          <button type="button" className="db-new-row" onClick={() => newRowAndOpen(page.id, {})}>
+            <Plus size={14} /> {t('database.new')}
+          </button>
+          <FromTemplate dbId={page.id} />
+        </span>
       )}
       <p className="db-count muted small">
         {rows.length === allRows.length
@@ -440,6 +445,36 @@ async function importIcs(dbId: PageId, propId: string): Promise<void> {
       });
   }
   toast(t('database.importedIcs', { count: events.length }));
+}
+
+// a new row from one of the database's templates, offered beside New when it has some. a row becomes one
+// with Save as template in its page's menu
+function FromTemplate({ dbId }: { dbId: PageId }) {
+  const state = useWorkspace();
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const templates = databaseTemplates(state, dbId);
+  if (!templates.length) return null;
+  return (
+    <>
+      <button type="button" className="db-new-row" onClick={(event) => setMenu(event.currentTarget)}>
+        <LayoutTemplate size={14} /> {t('database.fromTemplate')}
+      </button>
+      {menu && (
+        <Menu
+          anchor={menu}
+          label={t('database.fromTemplate')}
+          onClose={() => setMenu(null)}
+          entries={templates.map((template) => ({
+            label: displayTitle(template),
+            onSelect: () => {
+              const id = createRowFromTemplate(dbId, template.id);
+              if (id) openPage(id);
+            },
+          }))}
+        />
+      )}
+    </>
+  );
 }
 
 function newRowAndOpen(dbId: PageId, values: Record<string, PropValue>): void {
@@ -1715,16 +1750,19 @@ function TableView({
         )}
       </table>
       {editable && (
-        <button
-          type="button"
-          className="db-new-row"
-          onClick={() => {
-            const id = createRow(dbId);
-            if (id) setFocusNew(id);
-          }}
-        >
-          <Plus size={14} /> {t('database.new')}
-        </button>
+        <span className="db-new-rows">
+          <button
+            type="button"
+            className="db-new-row"
+            onClick={() => {
+              const id = createRow(dbId);
+              if (id) setFocusNew(id);
+            }}
+          >
+            <Plus size={14} /> {t('database.new')}
+          </button>
+          <FromTemplate dbId={dbId} />
+        </span>
       )}
       {renamingTitle && (
         <Popover

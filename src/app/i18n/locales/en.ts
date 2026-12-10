@@ -2230,6 +2230,7 @@ export const en = {
     selectRow: 'Select {title}',
     selectedCount: '{count} selected',
     deleteRows: 'Delete',
+    fromTemplate: 'From a template',
     renameTitle: 'Rename the name column',
     calculate: 'Calculate',
     totals: {
