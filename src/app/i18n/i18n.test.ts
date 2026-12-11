@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from './locales/en';
 import { es } from './locales/es';
 import { pt } from './locales/pt';
+import { ru } from './locales/ru';
 import { t } from './index';
 
 function collectKeys(obj: Record<string, unknown>, prefix = ''): string[] {
@@ -50,5 +51,25 @@ describe('i18n locales', () => {
     expect(t('sidebar.today', undefined, 'pt')).toBe('Hoje');
     expect(t('settings.title', undefined, 'pt')).toBe('Configurações');
     expect(t('settings.sections.appearance', undefined, 'pt')).toBe('Aparência');
+  });
+});
+
+describe('russian', () => {
+  const valueAt = (obj: unknown, key: string): string =>
+    key.split('.').reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], obj) as string;
+  const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+
+  it('has every string english has, with the same placeholders', () => {
+    const keys = collectKeys(en);
+    expect(collectKeys(ru).sort()).toEqual([...keys].sort());
+    const wrong = keys.filter(
+      (key) => placeholders(valueAt(ru, key)).join() !== placeholders(valueAt(en, key)).join(),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it('is used when picked', () => {
+    expect(t('common.cancel', undefined, 'ru')).toBe('Отмена');
+    expect(t('database.rows', { count: 5 }, 'ru')).toBe('Строк: 5');
   });
 });

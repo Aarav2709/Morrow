@@ -172,7 +172,7 @@ export function ensureToday(date = new Date()): PageId | null {
   if (existing) {
     // a note still titled with its date as another language writes it takes the app's language
     const title = dailyTitle(date, dateLocale());
-    const automatic = [undefined, 'en', 'es', 'pt', ...(navigator.languages ?? [])].map((locale) =>
+    const automatic = [undefined, 'en', 'es', 'pt', 'ru', ...(navigator.languages ?? [])].map((locale) =>
       dailyTitle(date, locale),
     );
     if (existing.title !== title && automatic.includes(existing.title))
