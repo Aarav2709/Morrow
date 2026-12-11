@@ -15,7 +15,7 @@ export interface SiteOptions {
   // publish this page and its subpages, or every page when null
   rootId: PageId | null;
   title: string;
-  // formulas as html, the app renders them with katex into mathml so no fonts are needed
+  // formulas as html, the app renders them with katex
   renderMath?: (latex: string, display: boolean) => string;
   font?: SiteFont;
 }
@@ -183,7 +183,8 @@ ${sub}${back ? `<section class="backlinks"><h2>Linked from</h2><ul>${back}</ul><
 export function standalonePage(
   title: string,
   body: string,
-  options: { font?: SiteFont; icon?: string | null } = {},
+  // more of a stylesheet written in after the site's, such as katex's for formulas
+  options: { font?: SiteFont; icon?: string | null; styles?: string } = {},
 ): string {
   const icon =
     options.icon && !/^(icon|emoji):/.test(options.icon)
@@ -196,7 +197,7 @@ export function standalonePage(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="Morrow">
 <title>${escape(title)}</title>
-<style>${SITE_CSS}</style>
+<style>${SITE_CSS}${options.styles ?? ''}</style>
 </head>
 <body class="font-${options.font ?? 'serif'}">
 <main>

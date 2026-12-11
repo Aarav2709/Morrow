@@ -2,7 +2,7 @@ import { docToDocx } from '../core/docx';
 import type { DocxPicture } from '../core/docx';
 import { htmlFileToMarkdown } from './htmlImport';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import katex from 'katex';
+import { mathFonts, mathStyles, renderMathHtml, usesMath } from './mathExport';
 import {
   dailyInsertIndex,
   dailyTitle,
@@ -743,11 +743,17 @@ export async function exportPageHtml(id: PageId): Promise<void> {
     // other pages are not in the file, their links stay as their names
     href: () => null,
     assetPath: (fileId) => pictures.get(fileId) ?? '',
-    renderMath: (latex, display) =>
-      katex.renderToString(latex, { output: 'mathml', displayMode: display, throwOnError: false }),
+    renderMath: renderMathHtml,
   });
   const title = displayTitle(page);
-  const html = standalonePage(title, body, { font: getPreferences().font, icon: page.icon });
+  let styles = '';
+  if (usesMath(body)) {
+    const fonts = await mathFonts();
+    styles = mathStyles(
+      (name) => `data:font/woff2;base64,${bytesToBase64(fonts.get(name) ?? new Uint8Array())}`,
+    );
+  }
+  const html = standalonePage(title, body, { font: getPreferences().font, icon: page.icon, styles });
   saveFile(`${safeFileName(title)}.html`, html, 'text/html;charset=utf-8');
 }
 
@@ -912,12 +918,16 @@ export async function publishSite(rootId: PageId | null = null): Promise<void> {
       font: getPreferences().font,
       rootId,
       title,
-      // mathml shows formulas in every current browser without shipping fonts
-      renderMath: (latex, display) =>
-        katex.renderToString(latex, { output: 'mathml', displayMode: display, throwOnError: false }),
+      renderMath: renderMathHtml,
     });
     const folder = safeFileName(title);
     const entries: Record<string, Uint8Array> = {};
+    // formulas bring katex's stylesheet into the site's, and its fonts beside it
+    if (site.files.some((file) => usesMath(file.content))) {
+      const style = site.files.find((file) => file.path === 'style.css')!;
+      style.content += mathStyles((name) => `katex/${name}`);
+      for (const [name, bytes] of await mathFonts()) entries[`${folder}/katex/${name}`] = bytes;
+    }
     for (const file of site.files) entries[`${folder}/${file.path}`] = strToU8(file.content);
     for (const [fileId, path] of site.assets) {
       const file = await getSession().getFile(fileId);
