@@ -316,6 +316,48 @@ describe('nested lists', () => {
   });
 });
 
+describe('backspace in a quote', () => {
+  const quote = (...lines: unknown[]) => ({ type: 'blockquote', content: lines });
+  const press = (target: Editor, key: string) => {
+    const event = new KeyboardEvent('keydown', { key });
+    target.view.someProp('handleKeyDown', (handler) => handler(target.view, event));
+  };
+  const startOf = (target: Editor, text: string) => {
+    let at = 0;
+    target.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === text) at = pos;
+    });
+    return at;
+  };
+
+  it('joins a line to the one above it, keeping the cursor where they meet', () => {
+    const target = make({ type: 'doc', content: [quote(p('One'), p('Two'), p('Three'))] });
+    const at = startOf(target, 'Three');
+    target.commands.setTextSelection(at);
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(blockquote(paragraph("One"), paragraph("TwoThree")))');
+    expect(target.state.selection.from).toBe(at - 2);
+  });
+
+  it('takes an empty line away without splitting the quote', () => {
+    const target = make({ type: 'doc', content: [quote(p('One'), p(''), p('Two'))] });
+    target.commands.setTextSelection(startOf(target, 'Two'));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(blockquote(paragraph("One"), paragraph("Two")))');
+    expect(target.state.selection.$from.parentOffset).toBe(0);
+  });
+
+  it('brings the line under a quote into it with the cursor at its start', () => {
+    const target = make({ type: 'doc', content: [quote(p('One')), p('Two')] });
+    target.commands.setTextSelection(startOf(target, 'Two'));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(blockquote(paragraph("One"), paragraph("Two")))');
+    const { $from } = target.state.selection;
+    expect($from.parent.textContent).toBe('Two');
+    expect($from.parentOffset).toBe(0);
+  });
+});
+
 describe('home and end', () => {
   it('move to the start and end of the line, and shift selects', () => {
     const target = make({ type: 'doc', content: [p('Hello world'), p('Next')] });
