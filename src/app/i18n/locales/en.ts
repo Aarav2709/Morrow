@@ -1043,6 +1043,8 @@ export const en = {
     headerRow: 'Header row',
     headerColumn: 'Header column',
     deleteTable: 'Delete table',
+    mergeCells: 'Merge cells',
+    splitCell: 'Unmerge cells',
     turnInto: 'Turn into',
     formattingAria: 'Formatting',
     linkPlaceholder: 'Paste or type a link',

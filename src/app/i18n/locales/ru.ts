@@ -1053,6 +1053,8 @@ export const ru: TranslationSchema = {
     headerRow: 'Строка заголовков',
     headerColumn: 'Столбец заголовков',
     deleteTable: 'Удалить таблицу',
+    mergeCells: 'Объединить ячейки',
+    splitCell: 'Разделить ячейки',
     turnInto: 'Превратить в',
     formattingAria: 'Форматирование',
     linkPlaceholder: 'Вставьте или введите ссылку',

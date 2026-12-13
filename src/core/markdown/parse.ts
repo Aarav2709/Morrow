@@ -18,7 +18,8 @@ import {
   imageWidth,
   toggleLevel,
 } from './serialize';
-import { blockBackground, COLUMN_WIDTHS_PATTERN } from './serialize';
+import { blockBackground, COLUMN_WIDTHS_PATTERN, MERGED_CELLS_PATTERN } from './serialize';
+import type { CellSpan } from './serialize';
 
 export interface ParseOptions {
   // resolves a [[wiki link]] target, a title or a path inside the vault, to a page id
@@ -222,11 +223,15 @@ export function markdownToDoc(source: string, options: ParseOptions = {}): DocNo
   // the widths from a comment above a table, for its cells
   let columnWidths: number[] = [];
   let tableWidths: number[] = [];
+  // cells merged in the next table, from the comment above it
+  let mergedCells: CellSpan[] = [];
+  let tableMerges: CellSpan[] = [];
 
   for (const token of tokens) {
     if (token.type !== 'table_open' && token.type !== 'html_block') {
       headerColumn = false;
       columnWidths = [];
+      mergedCells = [];
     }
     switch (token.type) {
       case 'paragraph_open':
@@ -254,6 +259,8 @@ export function markdownToDoc(source: string, options: ParseOptions = {}): DocNo
         headerColumn = false;
         tableWidths = columnWidths;
         columnWidths = [];
+        tableMerges = mergedCells;
+        mergedCells = [];
         open({ type: 'table', content: [] });
         break;
       case 'tr_open':
@@ -287,8 +294,12 @@ export function markdownToDoc(source: string, options: ParseOptions = {}): DocNo
       case 'bullet_list_close':
       case 'ordered_list_close':
       case 'list_item_close':
-      case 'table_close':
       case 'tr_close':
+        close();
+        break;
+      case 'table_close':
+        if (top().type === 'table') mergeCells(top(), tableMerges, tableWidths);
+        tableMerges = [];
         close();
         break;
       case 'inline': {
@@ -337,6 +348,20 @@ export function markdownToDoc(source: string, options: ParseOptions = {}): DocNo
           const widths = COLUMN_WIDTHS_PATTERN.exec(token.content.trim())?.[1];
           if (widths) {
             columnWidths = widths.split(/\s+/).map((width) => Math.min(2000, Number(width) || 0));
+            break;
+          }
+          const merged = MERGED_CELLS_PATTERN.exec(token.content.trim())?.[1];
+          if (merged) {
+            mergedCells = merged
+              .split(',')
+              .map((part) => part.trim().split(/\s+/).map(Number))
+              .filter((n) => n.length === 4 && n.every((v) => Number.isInteger(v) && v >= 0))
+              .map(([row, column, rows, columns]) => ({
+                row: row!,
+                column: column!,
+                rows: rows!,
+                columns: columns!,
+              }));
             break;
           }
         }
@@ -390,6 +415,36 @@ const CELL_ITEM_OPEN = /^<li\b([^>]*)>$/i;
 const CELL_ITEM_CLOSE = /^<\/li\s*>$/i;
 
 // a table cell is one line of markdown, lists in it are written as html tags, the way obsidian reads them
+// a table read from markdown has every cell of its grid, the comment above it says which ones were one
+// merged cell: the first takes the span and the ones it covers go
+function mergeCells(table: DocNode, spans: CellSpan[], widths: number[]): void {
+  const rows = table.content ?? [];
+  const covered = new Set<DocNode>();
+  for (const { row, column, rows: down, columns: across } of spans) {
+    if (down * across < 2) continue;
+    const anchor = rows[row]?.content?.[column];
+    if (!anchor || covered.has(anchor)) continue;
+    const cells: DocNode[] = [];
+    for (let r = row; r < row + down; r++)
+      for (let c = column; c < column + across; c++) {
+        const cell = rows[r]?.content?.[c];
+        if (cell && cell !== anchor) cells.push(cell);
+      }
+    // a span that runs off the table or over another merged cell is left as plain cells
+    if (cells.length !== down * across - 1 || cells.some((cell) => covered.has(cell))) continue;
+    for (const cell of cells) covered.add(cell);
+    const own = widths.slice(column, column + across);
+    anchor.attrs = {
+      ...anchor.attrs,
+      colspan: across,
+      rowspan: down,
+      ...(own.some((width) => width > 0) ? { colwidth: own.map((width) => width || 0) } : {}),
+    };
+  }
+  if (covered.size === 0) return;
+  for (const row of rows) row.content = (row.content ?? []).filter((cell) => !covered.has(cell));
+}
+
 function cellInline(children: Token[], options: ParseOptions, cell: DocNode, first: DocNode): void {
   const containers: DocNode[] = [cell];
   let paragraph: DocNode | null = first;

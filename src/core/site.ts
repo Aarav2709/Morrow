@@ -354,6 +354,14 @@ const background = (node: DocNode) => {
   const color = notionColor(node.attrs?.backgroundColor);
   return color ? `block-color-${color}_background` : '';
 };
+// a merged cell's rows and columns, left out for a cell of its own
+const spans = (cell: DocNode) =>
+  (['colspan', 'rowspan'] as const)
+    .map((name) => {
+      const value = Math.floor(Number(cell.attrs?.[name] ?? 1));
+      return value > 1 ? ` ${name}="${Math.min(100, value)}"` : '';
+    })
+    .join('');
 const classes = (...names: string[]) => {
   const list = names.filter(Boolean).join(' ');
   return list ? ` class="${list}"` : '';
@@ -502,9 +510,9 @@ export function docToHtml(doc: DocNode, context: RenderContext): string {
       case 'tableRow':
         return `<tr>${children()}</tr>`;
       case 'tableHeader':
-        return `<th${classes(background(node))}>${(node.content ?? []).map((child) => inline(child.content, context)).join('<br>')}</th>`;
+        return `<th${classes(background(node))}${spans(node)}>${(node.content ?? []).map((child) => inline(child.content, context)).join('<br>')}</th>`;
       case 'tableCell':
-        return `<td${classes(background(node))}>${(node.content ?? []).map((child) => inline(child.content, context)).join('<br>')}</td>`;
+        return `<td${classes(background(node))}${spans(node)}>${(node.content ?? []).map((child) => inline(child.content, context)).join('<br>')}</td>`;
       case 'image': {
         const alt = escape(String(node.attrs?.alt ?? ''));
         if (typeof node.attrs?.fileId === 'string') {

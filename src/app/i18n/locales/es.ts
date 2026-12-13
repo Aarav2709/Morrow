@@ -1053,6 +1053,8 @@ export const es: TranslationSchema = {
     headerRow: 'Fila de encabezado',
     headerColumn: 'Columna de encabezado',
     deleteTable: 'Eliminar tabla',
+    mergeCells: 'Combinar celdas',
+    splitCell: 'Separar celdas',
     turnInto: 'Convertir en',
     formattingAria: 'Formato',
     linkPlaceholder: 'Pega o escribe un enlace',

@@ -3,6 +3,7 @@ import { findParentNode, getMarkRange } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import type { Transaction } from '@tiptap/pm/state';
+import { CellSelection } from '@tiptap/pm/tables';
 import { useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import type { BubbleMenuProps } from '@tiptap/react/menus';
@@ -255,8 +256,9 @@ const showLink: BubbleMenuProps['shouldShow'] = ({ editor, view, from, to }) => 
   if (dismissed !== undefined && dismissed !== start) dismissedLinks.delete(editor);
   return start !== null && dismissed !== start && view.hasFocus();
 };
-const showTable: BubbleMenuProps['shouldShow'] = ({ editor, from, to }) =>
-  editor.isEditable && from === to && editor.isActive('table');
+// cells picked across a table keep its bar, for merging them
+const showTable: BubbleMenuProps['shouldShow'] = ({ editor, state, from, to }) =>
+  editor.isEditable && (from === to || state.selection instanceof CellSelection) && editor.isActive('table');
 const TABLE_OPTIONS = { placement: 'top-start', offset: 8, flip: false, shift: { padding: 8 } } as const;
 
 function useMarks(editor: Editor) {
@@ -759,6 +761,10 @@ export function TableMenu({ editor }: { editor: Editor }) {
     const dom = table ? (editor.view.nodeDOM(table.pos) as HTMLElement | null) : null;
     return dom ? { getBoundingClientRect: () => dom.getBoundingClientRect() } : null;
   }, [editor]);
+  const cells = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({ merge: e.can().mergeCells(), split: e.can().splitCell() }),
+  });
   return (
     <BubbleMenu
       editor={editor}
@@ -818,6 +824,27 @@ export function TableMenu({ editor }: { editor: Editor }) {
         >
           {t('editor.headerColumn')}
         </button>
+        {(cells.merge || cells.split) && <span className="toolbar-divider" />}
+        {cells.merge && (
+          <button
+            type="button"
+            className="text-tool"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => editor.chain().focus().mergeCells().run()}
+          >
+            {t('editor.mergeCells')}
+          </button>
+        )}
+        {cells.split && (
+          <button
+            type="button"
+            className="text-tool"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => editor.chain().focus().splitCell().run()}
+          >
+            {t('editor.splitCell')}
+          </button>
+        )}
         <button
           type="button"
           className="text-tool is-danger"

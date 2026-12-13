@@ -284,6 +284,41 @@ export const HEADER_COLUMN = '<!-- header-column -->';
 // a table's column widths in pixels, a comment above it like the header column, other apps leave it out
 export const COLUMN_WIDTHS = (widths: number[]) => `<!-- column-widths: ${widths.join(' ')} -->`;
 export const COLUMN_WIDTHS_PATTERN = /^<!--\s*column-widths:\s*([\d ]+?)\s*-->$/;
+// cells merged across rows or columns, as row column rows columns of each, a comment above the table. the
+// table itself keeps every cell, a merged one's text in its first, so other apps show the plain grid
+export const MERGED_CELLS = (spans: CellSpan[]) =>
+  `<!-- merged-cells: ${spans.map((span) => `${span.row} ${span.column} ${span.rows} ${span.columns}`).join(', ')} -->`;
+export const MERGED_CELLS_PATTERN = /^<!--\s*merged-cells:\s*([\d ,]+?)\s*-->$/;
+export type CellSpan = { row: number; column: number; rows: number; columns: number };
+
+const span = (cell: DocNode, name: 'colspan' | 'rowspan') => {
+  const value = Number(cell.attrs?.[name] ?? 1);
+  return Number.isFinite(value) && value > 1 ? Math.min(100, Math.floor(value)) : 1;
+};
+
+// where each of a table's cells sits on its grid, a merged one in every place it covers, the way a
+// browser lays out rowspan and colspan
+export function tableGrid(node: DocNode): { grid: (DocNode | null)[][]; spans: CellSpan[] } {
+  const grid: (DocNode | null)[][] = [];
+  const spans: CellSpan[] = [];
+  (node.content ?? []).forEach((row, r) => {
+    grid[r] ??= [];
+    let c = 0;
+    for (const cell of row.content ?? []) {
+      while (grid[r]![c] !== undefined) c++;
+      const rows = span(cell, 'rowspan');
+      const columns = span(cell, 'colspan');
+      if (rows > 1 || columns > 1) spans.push({ row: r, column: c, rows, columns });
+      for (let dr = 0; dr < rows; dr++)
+        for (let dc = 0; dc < columns; dc++)
+          (grid[r + dr] ??= [])[c + dc] = dr === 0 && dc === 0 ? cell : null;
+      c += columns;
+    }
+  });
+  // a span past the last row has no line of its own to sit on
+  grid.length = (node.content ?? []).length;
+  return { grid, spans };
+}
 
 // a block's background colour is a comment on the line above it, other apps hide it and show the block as is
 export const BACKGROUND_COMMENT = (color: ColorName) => `<!-- background: ${color} -->`;
@@ -351,11 +386,14 @@ function listHtml(list: DocNode, options: SerializeOptions): string {
 }
 
 function table(node: DocNode, options: SerializeOptions): string {
-  const rows = (node.content ?? []).map((row) =>
-    (row.content ?? []).map((cell) =>
-      cellBlocks(cell.content ?? [], options)
-        .replace(/(?<!\\)\|/g, '\\|')
-        .trim(),
+  const { grid, spans } = tableGrid(node);
+  const rows = grid.map((row) =>
+    Array.from(row, (cell) =>
+      cell
+        ? cellBlocks(cell.content ?? [], options)
+            .replace(/(?<!\\)\|/g, '\\|')
+            .trim()
+        : '',
     ),
   );
   if (rows.length === 0) return '';
@@ -366,15 +404,21 @@ function table(node: DocNode, options: SerializeOptions): string {
   const lines = [line(header!), line(Array.from({ length: width }, () => '---')), ...body.map(line)];
   // markdown has no header column, a comment above the table keeps it. every row past the first starts
   // with a header cell when it is on
-  const later = (node.content ?? []).slice(1);
-  const headerColumn = later.length > 0 && later.every((row) => row.content?.[0]?.type === 'tableHeader');
-  // the widths columns were dragged to, by the first row's cells, 0 for one left to fit
-  const widths = (node.content?.[0]?.content ?? []).map((cell) => {
-    const width = Array.isArray(cell.attrs?.colwidth) ? Number(cell.attrs.colwidth[0]) : 0;
-    return Number.isFinite(width) && width > 0 ? Math.round(width) : 0;
-  });
+  const later = grid.slice(1).filter((row) => row[0]);
+  const headerColumn = later.length > 0 && later.every((row) => row[0]?.type === 'tableHeader');
+  // the widths columns were dragged to, by the first row's cells, 0 for one left to fit. a merged cell
+  // holds one width for each column it covers
+  const widths: number[] = [];
+  for (const cell of node.content?.[0]?.content ?? []) {
+    const own = Array.isArray(cell.attrs?.colwidth) ? (cell.attrs.colwidth as unknown[]) : [];
+    for (let i = 0; i < span(cell, 'colspan'); i++) {
+      const width = Number(own[i] ?? 0);
+      widths.push(Number.isFinite(width) && width > 0 ? Math.round(width) : 0);
+    }
+  }
   const sized = widths.some((width) => width > 0) ? [COLUMN_WIDTHS(widths)] : [];
-  return [...(headerColumn ? [HEADER_COLUMN] : []), ...sized, ...lines].join('\n');
+  const merged = spans.length > 0 ? [MERGED_CELLS(spans)] : [];
+  return [...(headerColumn ? [HEADER_COLUMN] : []), ...sized, ...merged, ...lines].join('\n');
 }
 
 export function wikiLink(node: DocNode, options: SerializeOptions, inTable = false): string {

@@ -787,6 +787,63 @@ describe('table column widths', () => {
     expect(out.startsWith('<!-- column-widths: 240 0 -->\n| Name | Note |')).toBe(true);
     expect(markdownToDoc(out)).toEqual(doc);
   });
+
+  it('keeps merged cells as a plain grid with a comment, and merges them again on load', () => {
+    const cell = (type: string, words: string, attrs?: Record<string, unknown>): DocNode => ({
+      type,
+      ...(attrs ? { attrs } : {}),
+      content: [{ type: 'paragraph', content: words ? [{ type: 'text', text: words }] : [] }],
+    });
+    const doc: DocNode = {
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                cell('tableHeader', 'Plan', { colspan: 2, rowspan: 1, colwidth: [120, 80] }),
+                cell('tableHeader', 'Cost'),
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                cell('tableCell', 'Q1', { colspan: 1, rowspan: 2 }),
+                cell('tableCell', 'Rent'),
+                cell('tableCell', '10'),
+              ],
+            },
+            { type: 'tableRow', content: [cell('tableCell', 'Food'), cell('tableCell', '5')] },
+          ],
+        },
+      ],
+    };
+    const out = docToMarkdown(doc);
+    expect(out).toBe(
+      [
+        '<!-- column-widths: 120 80 0 -->',
+        '<!-- merged-cells: 0 0 1 2, 1 0 2 1 -->',
+        '| Plan |  | Cost |',
+        '| --- | --- | --- |',
+        '| Q1 | Rent | 10 |',
+        '|  | Food | 5 |',
+        '',
+      ].join('\n'),
+    );
+    const back = markdownToDoc(out).content![0]!;
+    expect(back.content!.map((row) => row.content!.length)).toEqual([2, 3, 2]);
+    expect(back.content![0]!.content![0]!.attrs).toEqual({ colspan: 2, rowspan: 1, colwidth: [120, 80] });
+    expect(back.content![1]!.content![0]!.attrs).toMatchObject({ colspan: 1, rowspan: 2 });
+    expect(docToMarkdown(markdownToDoc(out))).toBe(out);
+  });
+
+  it('leaves a merge that runs off the table as plain cells', () => {
+    const out = markdownToDoc('<!-- merged-cells: 0 1 1 5 -->\n| a | b |\n| --- | --- |\n| c | d |');
+    expect(out.content![0]!.content![0]!.content).toHaveLength(2);
+    expect(JSON.stringify(out)).not.toContain('colspan');
+  });
 });
 
 describe('tabs', () => {

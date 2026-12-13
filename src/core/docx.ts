@@ -1,5 +1,6 @@
 // a page as a word document: the files of a .docx, written from the page's blocks. headings, lists, tasks,
 // quotes, code, tables, pictures, links and the usual text formatting come through as word's own
+import { tableGrid } from './markdown/serialize';
 import type { DocMark, DocNode } from './model';
 
 export interface DocxPicture {
@@ -191,18 +192,36 @@ export function docToDocx(doc: DocNode, options: DocxOptions): Record<string, Ui
       .join('');
   };
 
+  // a merged cell spans grid columns, and rows by a cell in each row below that carries on the merge
   const table = (node: DocNode): string => {
-    const rows = (node.content ?? [])
-      .map(
-        (row) =>
-          `<w:tr>${(row.content ?? [])
-            .map((cell) => {
-              const inner = (cell.content ?? []).map(block).join('') || '<w:p/>';
-              const header = cell.type === 'tableHeader' ? '<w:shd w:val="clear" w:fill="F1F1EF"/>' : '';
-              return `<w:tc><w:tcPr>${header}</w:tcPr>${inner}</w:tc>`;
-            })
-            .join('')}</w:tr>`,
-      )
+    const { grid, spans } = tableGrid(node);
+    const below = new Map<string, number>();
+    for (const span of spans)
+      for (let r = span.row + 1; r < span.row + span.rows; r++)
+        below.set(`${r}:${span.column}`, span.columns);
+    const gridSpan = (columns: number) => (columns > 1 ? `<w:gridSpan w:val="${columns}"/>` : '');
+    const rows = grid
+      .map((row, r) => {
+        let cells = '';
+        for (let c = 0; c < row.length;) {
+          const cell = row[c];
+          if (cell) {
+            const columns = Math.max(1, Math.floor(Number(cell.attrs?.colspan ?? 1)) || 1);
+            const merged = Number(cell.attrs?.rowspan ?? 1) > 1 ? '<w:vMerge w:val="restart"/>' : '';
+            const inner = (cell.content ?? []).map(block).join('') || '<w:p/>';
+            const header = cell.type === 'tableHeader' ? '<w:shd w:val="clear" w:fill="F1F1EF"/>' : '';
+            cells += `<w:tc><w:tcPr>${gridSpan(columns)}${merged}${header}</w:tcPr>${inner}</w:tc>`;
+            c += columns;
+            continue;
+          }
+          const columns = below.get(`${r}:${c}`);
+          if (columns) {
+            cells += `<w:tc><w:tcPr>${gridSpan(columns)}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
+            c += columns;
+          } else c++;
+        }
+        return `<w:tr>${cells}</w:tr>`;
+      })
       .join('');
     return `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="5000" w:type="pct"/></w:tblPr>${rows}</w:tbl><w:p/>`;
   };
