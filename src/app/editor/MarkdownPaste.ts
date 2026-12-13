@@ -88,7 +88,7 @@ export const MarkdownPaste = Extension.create<{ resolvePage: (title: string) => 
 
 // blocks that only hold other blocks. a copy made inside one of them, with both of its ends inside, is just
 // the copied blocks, so a line copied out of a toggle pastes as that line rather than a new toggle around it
-const HOLDERS = new Set(['details', 'detailsContent', 'callout', 'columns', 'column']);
+const HOLDERS = new Set(['details', 'detailsContent', 'callout', 'columns', 'column', 'tabs', 'tab']);
 
 export function unwrapHolders(slice: Slice): Slice {
   let { content, openStart, openEnd } = slice;

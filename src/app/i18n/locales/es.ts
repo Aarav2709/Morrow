@@ -876,6 +876,13 @@ export const es: TranslationSchema = {
     pressEnterToAdd: 'Pulsa Enter para añadir',
   },
   editor: {
+    tabs: {
+      untitled: 'Pestaña {index}',
+      rename: 'Nombre de la pestaña',
+      renameHint: 'Haz clic otra vez en la pestaña abierta para cambiarle el nombre',
+      add: 'Añadir una pestaña',
+      remove: 'Quitar {title}',
+    },
     showEmbedTitle: 'Mostrar el título de la página',
     showPreview: 'Mostrar vista previa',
     editHtml: 'Editar HTML',
@@ -1306,6 +1313,11 @@ export const es: TranslationSchema = {
         title: 'Tabla de contenidos',
         description: 'Todos los encabezados de esta página',
         keywords: 'tabla contenidos indice esquema encabezados toc outline',
+      },
+      tabs: {
+        title: 'Pestañas',
+        description: 'Secciones que se ven de una en una, bajo pestañas',
+        keywords: 'pestañas tabs diseño secciones cambiar',
       },
       base: {
         title: 'Base',

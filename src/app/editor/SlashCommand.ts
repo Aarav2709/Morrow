@@ -5,6 +5,7 @@ import Suggestion from '@tiptap/suggestion';
 import {
   CalendarDays,
   Columns2,
+  PanelTop,
   Columns3,
   Columns4,
   ListTree,
@@ -424,6 +425,14 @@ export const BLOCK_ITEMS: BlockItem[] = [
     run: (e, r) => chain(e, r).setColumns(5).run(),
   },
   {
+    id: 'tabs',
+    title: 'Tabs',
+    description: 'Sections shown one at a time, under tabs',
+    icon: PanelTop,
+    keywords: 'tabs layout sections switch',
+    run: (e, r) => chain(e, r).setTabs().run(),
+  },
+  {
     id: 'toc',
     title: 'Table of contents',
     description: 'Every heading on this page',
@@ -553,7 +562,11 @@ const SECTIONS: Array<[string, string[], TranslationKey]> = [
     'slash.sections.basic',
   ],
   ['media', ['image', 'file', 'embedMedia'], 'slash.sections.media'],
-  ['layout', ['columns2', 'columns3', 'columns4', 'columns5', 'table', 'toc'], 'slash.sections.layout'],
+  [
+    'layout',
+    ['columns2', 'columns3', 'columns4', 'columns5', 'tabs', 'table', 'toc'],
+    'slash.sections.layout',
+  ],
   [
     'pagesAndData',
     ['link', 'embed', 'date', 'database', 'inlineDatabase', 'linkedView', 'canvas', 'inlineCanvas'],

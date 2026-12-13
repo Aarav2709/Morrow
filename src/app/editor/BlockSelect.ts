@@ -50,6 +50,8 @@ const CONTAINERS = new Set([
   'detailsContent',
   'columns',
   'column',
+  'tabs',
+  'tab',
   'blockquote',
   'callout',
 ]);

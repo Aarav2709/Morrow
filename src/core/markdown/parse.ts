@@ -507,14 +507,21 @@ function htmlBlock(source: string, options: ParseOptions, b: Builder): void {
     b.push({ type: 'tableOfContents' });
     return;
   }
-  // column wrappers come as runs of bare tags, each one opens or closes a level
-  const layoutTags = html.match(/<div data-columns>|<div data-column>|<\/div>/gi);
-  if (layoutTags && html.replace(/<div data-columns>|<div data-column>|<\/div>/gi, '').trim() === '') {
-    const inLayout = b.stack.some((node) => node.type === 'columns');
-    if (inLayout || /<div data-columns>/i.test(html)) {
+  // column and tab wrappers come as runs of bare tags, each one opens or closes a level
+  const LAYOUT = /<div data-columns>|<div data-column>|<div data-tabs>|<div data-tab="[^"]*">|<\/div>/gi;
+  const layoutTags = html.match(LAYOUT);
+  if (layoutTags && html.replace(LAYOUT, '').trim() === '') {
+    const inLayout = b.stack.some((node) => node.type === 'columns' || node.type === 'tabs');
+    if (inLayout || /<div data-(columns|tabs)>/i.test(html)) {
       for (const tag of layoutTags) {
-        if (/data-columns/i.test(tag)) {
-          const node: DocNode = { type: 'columns', content: [] };
+        const tab = /data-tab="([^"]*)"/i.exec(tag);
+        if (/data-columns|data-tabs/i.test(tag)) {
+          const node: DocNode = { type: /data-tabs/i.test(tag) ? 'tabs' : 'columns', content: [] };
+          b.push(node);
+          b.stack.push(node);
+        } else if (tab) {
+          if (b.top().type !== 'tabs') continue;
+          const node: DocNode = { type: 'tab', attrs: { title: decodeEntities(tab[1]!) }, content: [] };
           b.push(node);
           b.stack.push(node);
         } else if (/data-column/i.test(tag)) {
@@ -522,7 +529,13 @@ function htmlBlock(source: string, options: ParseOptions, b: Builder): void {
           const node: DocNode = { type: 'column', content: [] };
           b.push(node);
           b.stack.push(node);
-        } else if (b.top().type === 'column' || b.top().type === 'columns') b.close();
+        } else if (['column', 'columns', 'tab', 'tabs'].includes(b.top().type)) {
+          // an empty column or tab still has a line to write on
+          const top = b.top();
+          if ((top.type === 'column' || top.type === 'tab') && !top.content?.length)
+            b.push({ type: 'paragraph', content: [] });
+          b.close();
+        }
       }
       return;
     }

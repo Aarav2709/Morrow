@@ -875,6 +875,13 @@ export const ru: TranslationSchema = {
     pressEnterToAdd: 'Нажмите Enter, чтобы добавить',
   },
   editor: {
+    tabs: {
+      untitled: 'Вкладка {index}',
+      rename: 'Название вкладки',
+      renameHint: 'Нажмите на открытую вкладку ещё раз, чтобы переименовать её',
+      add: 'Добавить вкладку',
+      remove: 'Убрать {title}',
+    },
     showEmbedTitle: 'Показывать название страницы',
     showPreview: 'Показать предпросмотр',
     editHtml: 'Править HTML',
@@ -1306,6 +1313,11 @@ export const ru: TranslationSchema = {
         title: 'Оглавление',
         description: 'Все заголовки этой страницы',
         keywords: 'оглавление содержание заголовки toc outline contents',
+      },
+      tabs: {
+        title: 'Вкладки',
+        description: 'Разделы, показанные по одному под вкладками',
+        keywords: 'вкладки разделы макет tabs layout',
       },
       base: {
         title: 'Выборка',

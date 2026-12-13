@@ -287,6 +287,8 @@ export const KNOWN_NODE_TYPES = new Set([
   'rawBlock',
   'columns',
   'column',
+  'tabs',
+  'tab',
   'tableOfContents',
   'dateMention',
   'webEmbed',

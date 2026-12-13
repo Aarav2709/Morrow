@@ -442,6 +442,19 @@ export function docToHtml(doc: DocNode, context: RenderContext): string {
         return `<div class="column-list columns" style="--columns:${(node.content ?? []).length}">${children()}</div>`;
       case 'column':
         return `<div class="column">${children()}</div>`;
+      case 'tabs': {
+        // radio buttons pick the tab, so they work with no script
+        const group = `tabs-${++tabGroups}`;
+        const bar = (node.content ?? [])
+          .map((tab, index) => {
+            const title = String(tab.attrs?.title ?? '').trim() || `${index + 1}`;
+            return `<input type="radio" name="${group}" id="${group}-${index}"${index ? '' : ' checked'}><label for="${group}-${index}">${escape(title)}</label>`;
+          })
+          .join('');
+        return `<div class="tabs">${bar}${children()}</div>`;
+      }
+      case 'tab':
+        return `<div class="tab-panel">${children()}</div>`;
       case 'tableOfContents': {
         // every heading on the page, those in toggles and columns too, each a link to it and indented under
         // the bigger one before it
@@ -578,6 +591,8 @@ function canvasHtml(doc: DocNode | undefined, context: RenderContext): string {
   return `<div class="cards">${cards}</div>`;
 }
 
+let tabGroups = 0;
+
 const SITE_CSS = `:root{color-scheme:light;--bg:#fff;--text:#37352f;--muted:#787774;--line:#e9e9e7;--accent:#b04f29;--soft:rgba(55,53,47,.06);--code:#f7f6f3;--font-ui:Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;--font-serif:'Source Serif 4',Lyon-Text,Georgia,ui-serif,serif;--font-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box}body{margin:2em auto;max-width:900px;padding:0 24px;background:var(--bg);color:var(--text);font:16px/1.65 var(--font-serif)}
 body.font-sans{font-family:var(--font-ui)}body.font-mono{font-family:var(--font-mono);font-size:14px}
@@ -597,6 +612,7 @@ blockquote{margin:.4em 0;padding:0 .9em;border-left:3px solid currentColor;font-
 details.toggle>summary{cursor:pointer}details.toggle>summary>h1,details.toggle>summary>h2,details.toggle>summary>h3,details.toggle>summary>h4{display:inline}.indented{padding-left:1.5em}
 ul.to-do-list{list-style:none;padding-left:0}ul.to-do-list .checkbox{margin:0 .4em 0 0;vertical-align:-.1em}.to-do-children-checked{text-decoration:line-through;opacity:.375}
 .table_of_contents{margin:.5em 0}.table_of_contents-item{padding:2px 0}.table_of_contents-link{color:inherit;opacity:.7;text-decoration:none;border-bottom:1px solid rgba(55,53,47,.18)}.table_of_contents-indent-1{margin-left:1.5em}.table_of_contents-indent-2{margin-left:3em}.table_of_contents-indent-3{margin-left:4.5em}
+.tabs{display:flex;flex-wrap:wrap;margin:1em 0}.tabs>input{position:absolute;opacity:0;pointer-events:none}.tabs>label{font:15px/1.5 var(--font-ui);padding:6px 12px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer}.tabs>input:checked+label{color:var(--text);font-weight:600;border-bottom-color:var(--text)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}.tab-panel{display:none;width:100%;border-top:1px solid var(--line);padding-top:.4em}.tabs>input:nth-of-type(1):checked~.tab-panel:nth-of-type(1),.tabs>input:nth-of-type(2):checked~.tab-panel:nth-of-type(2),.tabs>input:nth-of-type(3):checked~.tab-panel:nth-of-type(3),.tabs>input:nth-of-type(4):checked~.tab-panel:nth-of-type(4),.tabs>input:nth-of-type(5):checked~.tab-panel:nth-of-type(5),.tabs>input:nth-of-type(6):checked~.tab-panel:nth-of-type(6),.tabs>input:nth-of-type(7):checked~.tab-panel:nth-of-type(7),.tabs>input:nth-of-type(8):checked~.tab-panel:nth-of-type(8),.tabs>input:nth-of-type(9):checked~.tab-panel:nth-of-type(9),.tabs>input:nth-of-type(10):checked~.tab-panel:nth-of-type(10),.tabs>input:nth-of-type(11):checked~.tab-panel:nth-of-type(11),.tabs>input:nth-of-type(12):checked~.tab-panel:nth-of-type(12),.tabs>input:nth-of-type(13):checked~.tab-panel:nth-of-type(13),.tabs>input:nth-of-type(14):checked~.tab-panel:nth-of-type(14),.tabs>input:nth-of-type(15):checked~.tab-panel:nth-of-type(15),.tabs>input:nth-of-type(16):checked~.tab-panel:nth-of-type(16),.tabs>input:nth-of-type(17):checked~.tab-panel:nth-of-type(17),.tabs>input:nth-of-type(18):checked~.tab-panel:nth-of-type(18),.tabs>input:nth-of-type(19):checked~.tab-panel:nth-of-type(19),.tabs>input:nth-of-type(20):checked~.tab-panel:nth-of-type(20){display:block}
 .column-list{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:2em}
 .table{overflow:auto}table{border-collapse:collapse;font:14px/1.5 var(--font-ui)}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:#f7f6f3;font-weight:500}
 img{max-width:100%;border-radius:3px}figure{margin:1em 0}figure.image{text-align:center}figcaption{font-size:.875em;color:var(--muted);margin-top:.4em;text-align:left}figure.image-left{text-align:left}figure.image-right{text-align:right}.equation-container{overflow:auto;text-align:center}

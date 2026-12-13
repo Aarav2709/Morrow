@@ -788,3 +788,37 @@ describe('table column widths', () => {
     expect(markdownToDoc(out)).toEqual(doc);
   });
 });
+
+describe('tabs', () => {
+  it('keeps tabs, their titles and what is in them through a save and load', () => {
+    const doc: DocNode = {
+      type: 'doc',
+      content: [
+        {
+          type: 'tabs',
+          content: [
+            { type: 'tab', attrs: { title: 'Notes & "ideas"' }, content: [p(text('First'))] },
+            {
+              type: 'tab',
+              attrs: { title: 'Links' },
+              content: [
+                p(text('Second')),
+                {
+                  type: 'columns',
+                  content: [
+                    { type: 'column', content: [p(text('A'))] },
+                    { type: 'column', content: [p(text('B'))] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        p(text('After')),
+      ],
+    };
+    const markdown = docToMarkdown(doc);
+    expect(markdown).toContain('<div data-tab="Notes &amp; &quot;ideas&quot;">');
+    expect(markdownToDoc(markdown)).toEqual(doc);
+  });
+});

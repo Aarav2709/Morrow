@@ -181,6 +181,18 @@ function block(node: DocNode, options: SerializeOptions): string | null {
       );
       return `<div data-columns>\n${columns.join('\n')}\n</div>`;
     }
+    case 'tabs': {
+      // the same wrappers as columns, each tab's title on its own. other apps show the tabs one after another
+      const tabs = (node.content ?? []).map((tab) => {
+        const title = String(tab.attrs?.title ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        return `<div data-tab="${title}">\n\n${blocks(tab.content ?? [], options)}\n\n</div>`;
+      });
+      return `<div data-tabs>\n${tabs.join('\n')}\n</div>`;
+    }
     case 'details': {
       const [summary, content] = node.content ?? [];
       const text = summary ? escapeHtml(inline(summary.content ?? [], options)) : '';

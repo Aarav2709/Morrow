@@ -866,6 +866,13 @@ export const en = {
     pressEnterToAdd: 'Press Enter to add',
   },
   editor: {
+    tabs: {
+      untitled: 'Tab {index}',
+      rename: 'Tab name',
+      renameHint: 'Click the open tab again to rename it',
+      add: 'Add a tab',
+      remove: 'Remove {title}',
+    },
     showEmbedTitle: "Show the page's title",
     showPreview: 'Show preview',
     editHtml: 'Edit HTML',
@@ -1296,6 +1303,11 @@ export const en = {
         title: 'Table of contents',
         description: 'Every heading on this page',
         keywords: 'toc outline contents headings index',
+      },
+      tabs: {
+        title: 'Tabs',
+        description: 'Sections shown one at a time, under tabs',
+        keywords: 'tabs layout sections switch',
       },
       base: {
         title: 'Base',

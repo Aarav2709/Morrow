@@ -32,6 +32,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Column, Columns, DateMention, RepeatingTasks, TableOfContents } from './Structure';
+import { Tab, Tabs } from './Tabs';
 
 export interface ExtensionOptions extends PageLinkOptions {
   onBlockMenu: (request: BlockMenuRequest) => void;
@@ -399,6 +400,8 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     Columns,
     Column,
     ColumnGrip,
+    Tabs,
+    Tab,
     TableOfContents,
     DateMention.configure({
       openDate: options.openDate,

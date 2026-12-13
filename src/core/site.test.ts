@@ -70,3 +70,35 @@ describe('exporting a page as html', () => {
     expect(page).not.toContain('prefers-color-scheme:dark');
   });
 });
+
+describe('tabs in a site', () => {
+  it('shows tabs that switch with no script, the first one picked', () => {
+    const html = docToHtml(
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'tabs',
+            content: [
+              {
+                type: 'tab',
+                attrs: { title: 'One' },
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }],
+              },
+              {
+                type: 'tab',
+                attrs: { title: 'Two' },
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'b' }] }],
+              },
+            ],
+          },
+        ],
+      },
+      context,
+    );
+    expect(html).toMatch(
+      /<input type="radio" name="(tabs-\d+)" id="\1-0" checked><label for="\1-0">One<\/label>/,
+    );
+    expect(html).toContain('<div class="tab-panel"><p dir="auto">b</p></div>');
+  });
+});

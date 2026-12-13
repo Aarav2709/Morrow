@@ -876,6 +876,13 @@ export const pt: TranslationSchema = {
     pressEnterToAdd: 'Pressione Enter para adicionar',
   },
   editor: {
+    tabs: {
+      untitled: 'Aba {index}',
+      rename: 'Nome da aba',
+      renameHint: 'Clique de novo na aba aberta para mudar o nome',
+      add: 'Adicionar uma aba',
+      remove: 'Remover {title}',
+    },
     showEmbedTitle: 'Mostrar o título da página',
     showPreview: 'Mostrar pré-visualização',
     editHtml: 'Editar HTML',
@@ -1306,6 +1313,11 @@ export const pt: TranslationSchema = {
         title: 'Sumário',
         description: 'Todos os títulos desta página',
         keywords: 'sumario indice conteudo titulos toc outline',
+      },
+      tabs: {
+        title: 'Abas',
+        description: 'Seções mostradas uma de cada vez, em abas',
+        keywords: 'abas tabs layout seções alternar',
       },
       base: {
         title: 'Base',

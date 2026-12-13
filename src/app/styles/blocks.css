@@ -1434,3 +1434,129 @@ html.is-printing body {
 .db-total:focus-visible .db-total-pick {
   opacity: 1;
 }
+
+/* tabs: a bar of titles over the panels, only the picked panel shows */
+.prose .tabs-block {
+  margin: 0.6em 0;
+}
+.prose .tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  user-select: none;
+}
+.prose .tabs-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.prose .tabs-tab,
+.prose .tabs-add,
+.prose .tabs-close {
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.prose .tabs-tab {
+  padding: 6px 10px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.prose .tabs-tab:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.prose .tabs-tab.is-active {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--text);
+}
+.prose .tabs-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  line-height: 14px;
+  border-radius: 50%;
+  font-size: 13px;
+  opacity: 0;
+}
+.prose .tabs-item:hover .tabs-close,
+.prose .tabs-close:focus-visible {
+  opacity: 1;
+}
+.prose .tabs-close:hover,
+.prose .tabs-add:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.prose .tabs-add {
+  padding: 4px 8px;
+  margin-bottom: 3px;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+}
+.prose .tabs-block:hover .tabs-add,
+.prose .tabs-add:focus-visible {
+  opacity: 1;
+}
+.prose .tabs-rename {
+  width: 12ch;
+  margin: 3px 4px 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.prose .tabs-panels {
+  padding-top: 0.4em;
+}
+.prose .tabs-panels > .tabs-panel {
+  display: none;
+}
+.prose .tabs-panels[data-active='1'] > .tabs-panel:nth-child(1),
+.prose .tabs-panels[data-active='2'] > .tabs-panel:nth-child(2),
+.prose .tabs-panels[data-active='3'] > .tabs-panel:nth-child(3),
+.prose .tabs-panels[data-active='4'] > .tabs-panel:nth-child(4),
+.prose .tabs-panels[data-active='5'] > .tabs-panel:nth-child(5),
+.prose .tabs-panels[data-active='6'] > .tabs-panel:nth-child(6),
+.prose .tabs-panels[data-active='7'] > .tabs-panel:nth-child(7),
+.prose .tabs-panels[data-active='8'] > .tabs-panel:nth-child(8),
+.prose .tabs-panels[data-active='9'] > .tabs-panel:nth-child(9),
+.prose .tabs-panels[data-active='10'] > .tabs-panel:nth-child(10),
+.prose .tabs-panels[data-active='11'] > .tabs-panel:nth-child(11),
+.prose .tabs-panels[data-active='12'] > .tabs-panel:nth-child(12),
+.prose .tabs-panels[data-active='13'] > .tabs-panel:nth-child(13),
+.prose .tabs-panels[data-active='14'] > .tabs-panel:nth-child(14),
+.prose .tabs-panels[data-active='15'] > .tabs-panel:nth-child(15),
+.prose .tabs-panels[data-active='16'] > .tabs-panel:nth-child(16),
+.prose .tabs-panels[data-active='17'] > .tabs-panel:nth-child(17),
+.prose .tabs-panels[data-active='18'] > .tabs-panel:nth-child(18),
+.prose .tabs-panels[data-active='19'] > .tabs-panel:nth-child(19),
+.prose .tabs-panels[data-active='20'] > .tabs-panel:nth-child(20),
+.prose .tabs-panels[data-active='21'] > .tabs-panel:nth-child(21),
+.prose .tabs-panels[data-active='22'] > .tabs-panel:nth-child(22),
+.prose .tabs-panels[data-active='23'] > .tabs-panel:nth-child(23),
+.prose .tabs-panels[data-active='24'] > .tabs-panel:nth-child(24),
+.prose .tabs-panels[data-active='25'] > .tabs-panel:nth-child(25),
+.prose .tabs-panels[data-active='26'] > .tabs-panel:nth-child(26),
+.prose .tabs-panels[data-active='27'] > .tabs-panel:nth-child(27),
+.prose .tabs-panels[data-active='28'] > .tabs-panel:nth-child(28),
+.prose .tabs-panels[data-active='29'] > .tabs-panel:nth-child(29),
+.prose .tabs-panels[data-active='30'] > .tabs-panel:nth-child(30) {
+  display: block;
+}
+.prose .tabs-item:has(.tabs-close) .tabs-tab {
+  padding-right: 20px;
+}
