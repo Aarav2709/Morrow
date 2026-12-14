@@ -366,6 +366,13 @@ export function AssistantSettings() {
                 onChange={(assistantAsk) => setPreferences({ assistantAsk })}
               />
             </SettingRow>
+            <SettingRow label={t('settings.assistant.vision')} help={t('settings.assistant.visionHelp')}>
+              <Switch
+                label={t('settings.assistant.vision')}
+                checked={prefs.assistantVision}
+                onChange={(assistantVision) => setPreferences({ assistantVision })}
+              />
+            </SettingRow>
           </SettingsGroup>
         </>
       )}

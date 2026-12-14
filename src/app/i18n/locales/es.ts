@@ -470,6 +470,9 @@ export const es: TranslationSchema = {
       theProvider: 'el proveedor',
       askBeforeChanging: 'Preguntar antes de modificar páginas',
       askBeforeChangingHelp: 'Todos los cambios se conservan en el historial de página en cualquier caso.',
+      vision: 'Dejar que vea las imágenes',
+      visionHelp:
+        'Las imágenes de la página abierta, y de las páginas que lee, se envían con tus mensajes. El modelo tiene que poder leer imágenes.',
       mcpGroupTitle: 'Servidor MCP (Model Context Protocol)',
       mcpGroupHelp:
         'Expone las notas, etiquetas y herramientas de Morrow mediante el protocolo MCP para asistentes y agentes de IA externos.',
@@ -1772,6 +1775,9 @@ export const es: TranslationSchema = {
     stop: 'Detener',
     send: 'Enviar',
     sendHint: 'Enviar (Intro)',
+    searchedWeb: 'Buscó en la web',
+    webSearch: 'Buscar en la web',
+    reasoning: 'Pensar más antes de responder',
   },
   acp: {
     tabTitle: 'Cliente de Agentes',

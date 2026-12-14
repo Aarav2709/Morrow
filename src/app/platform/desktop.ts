@@ -122,6 +122,12 @@ export interface AssistantToolSpec {
   parameters: Record<string, unknown>;
 }
 
+// a picture sent to the assistant, its bytes in base64
+export interface AssistantImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+  data: string;
+}
+
 export type AssistantTurnResult =
   | {
       ok: true;
@@ -131,6 +137,8 @@ export type AssistantTurnResult =
       toolCalls: Array<{ id: string; name: string; input: Record<string, unknown> }>;
       stop: 'done' | 'tools' | 'refusal' | 'length';
       model: string;
+      // what was searched for on the web during the turn, by the provider itself
+      searches?: string[];
     }
   | { ok: false; error: string };
 
@@ -148,10 +156,16 @@ export interface DesktopAssistantApi {
     id: string;
     history: unknown[];
     add:
-      | { kind: 'user'; text: string }
-      | { kind: 'tools'; results: Array<{ id: string; content: string; isError: boolean }>; text?: string };
+      | { kind: 'user'; text: string; images?: AssistantImage[] }
+      | {
+          kind: 'tools';
+          results: Array<{ id: string; content: string; isError: boolean }>;
+          text?: string;
+          images?: AssistantImage[];
+        };
     system: string;
     tools: AssistantToolSpec[];
+    options?: { webSearch?: boolean; reasoning?: boolean };
   }): Promise<AssistantTurnResult>;
   cancel(id: string): Promise<void>;
 }

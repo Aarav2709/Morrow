@@ -208,6 +208,16 @@ function findPage(state: WorkspaceState, reference: string): PageMeta {
   return found;
 }
 
+// the page a read_page call read, for sending its pictures after it
+export function pageReadBy(call: ToolCall): PageId | null {
+  if (call.name !== 'read_page') return null;
+  try {
+    return guarded(findPage(getState(), text(call.input, 'page'))).id;
+  } catch {
+    return null;
+  }
+}
+
 function guarded(found: PageMeta): PageMeta {
   if (found.encrypted || getSession().unreadable.has(found.id))
     throw new ToolError(

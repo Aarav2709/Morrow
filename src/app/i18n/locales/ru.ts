@@ -471,6 +471,9 @@ export const ru: TranslationSchema = {
       theProvider: 'провайдеру',
       askBeforeChanging: 'Спрашивать перед изменением страниц',
       askBeforeChangingHelp: 'Каждое изменение в любом случае сохраняется в истории страницы.',
+      vision: 'Показывать изображения',
+      visionHelp:
+        'Изображения с открытой страницы и со страниц, которые он читает, отправляются вместе с вашими сообщениями. Модель должна уметь читать изображения.',
       mcpGroupTitle: 'Сервер Model Context Protocol (MCP)',
       mcpGroupHelp:
         'Открывает заметки, теги и инструменты Morrow через Model Context Protocol для внешних ИИ-агентов и ассистентов.',
@@ -1768,6 +1771,9 @@ export const ru: TranslationSchema = {
     stop: 'Остановить',
     send: 'Отправить',
     sendHint: 'Отправить (Enter)',
+    searchedWeb: 'Поиск в интернете',
+    webSearch: 'Искать в интернете',
+    reasoning: 'Думать дольше перед ответом',
   },
   acp: {
     tabTitle: 'Клиент агентов',

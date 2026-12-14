@@ -1,9 +1,11 @@
 import katex from 'katex';
 import {
   ArrowUp,
+  Brain,
   Check,
   CircleAlert,
   FileText,
+  Globe,
   Loader2,
   Plus,
   Search,
@@ -115,7 +117,7 @@ function Diff({ before, after }: { before: string; after: string }) {
 }
 
 function ToolLine({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
-  const Icon = item.name === 'search_pages' ? Search : FileText;
+  const Icon = item.name === 'search_pages' ? Search : item.name === 'web_search' ? Globe : FileText;
   if (!item.proposal)
     return (
       <div className={`assistant-tool is-${item.status}`}>
@@ -222,6 +224,7 @@ function ApiAssistantPanel({
   startResize: (event: React.PointerEvent) => void;
 }) {
   const chat = useChat();
+  const prefs = usePreferences();
   const [settings, setSettings] = useState<AssistantSettings | null>(null);
   const [text, setText] = useState('');
   const list = useRef<HTMLDivElement>(null);
@@ -407,6 +410,30 @@ function ApiAssistantPanel({
             }
           }}
         />
+        <div className="assistant-options">
+          {settings && searchesWeb(settings) && (
+            <button
+              type="button"
+              className={`icon-button assistant-option${prefs.assistantWebSearch ? ' is-on' : ''}`}
+              aria-label={t('assistant.webSearch')}
+              aria-pressed={prefs.assistantWebSearch}
+              title={t('assistant.webSearch')}
+              onClick={() => setPreferences({ assistantWebSearch: !prefs.assistantWebSearch })}
+            >
+              <Globe size={15} />
+            </button>
+          )}
+          <button
+            type="button"
+            className={`icon-button assistant-option${prefs.assistantReasoning ? ' is-on' : ''}`}
+            aria-label={t('assistant.reasoning')}
+            aria-pressed={prefs.assistantReasoning}
+            title={t('assistant.reasoning')}
+            onClick={() => setPreferences({ assistantReasoning: !prefs.assistantReasoning })}
+          >
+            <Brain size={15} />
+          </button>
+        </div>
         {chat.busy ? (
           <button
             type="button"
@@ -435,6 +462,10 @@ function ApiAssistantPanel({
 
 const QUICK_ACTIONS = ['improve', 'fix', 'shorter', 'longer', 'simpler'] as const;
 type QuickAction = (typeof QUICK_ACTIONS)[number];
+
+// claude searches the web itself, openrouter does it for any model, the others have no search to ask for
+const searchesWeb = (settings: AssistantSettings) =>
+  settings.provider === 'anthropic' || settings.provider === 'openrouter';
 
 const providerNeedsKey = (settings: AssistantSettings) =>
   settings.providers.find((item) => item.id === settings.provider)?.needsKey ?? true;

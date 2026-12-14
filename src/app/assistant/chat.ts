@@ -9,7 +9,9 @@ import { activeRoute } from '../router';
 import { getSession, getState } from '../workspace';
 import { assistantRules } from './rules';
 import { SELECTION_TOOL, selectionContext } from './selection';
-import { runTool, TOOL_SPECS } from './tools';
+import { pageReadBy, runTool, TOOL_SPECS } from './tools';
+import { picturesOn } from './vision';
+import type { AssistantImage } from '../platform/desktop';
 import type { AppliedChange, Proposal, ToolCall } from './tools';
 import { t } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -37,7 +39,9 @@ interface ChatState {
 }
 
 type ToolResult = { id: string; content: string; isError: boolean };
-type TurnInput = { kind: 'user'; text: string } | { kind: 'tools'; results: ToolResult[]; text?: string };
+type TurnInput =
+  | { kind: 'user'; text: string; images?: AssistantImage[] }
+  | { kind: 'tools'; results: ToolResult[]; text?: string; images?: AssistantImage[] };
 
 const SAVE_KEY = 'morrow.assistantChat';
 // past this the provider's side of the conversation is let go, the messages still show
@@ -50,6 +54,8 @@ interface Saved {
   history: unknown[];
   owed: ToolResult[];
   provider: string | null;
+  // the pictures already sent in this conversation, each goes once
+  pictures?: string[];
 }
 
 // one saved conversation for each vault, pages and their ids belong to it
@@ -89,6 +95,9 @@ function restore(): Saved {
       history: Array.isArray(raw.history) ? raw.history : [],
       owed: Array.isArray(raw.owed) ? raw.owed : [],
       provider: typeof raw.provider === 'string' ? raw.provider : null,
+      pictures: Array.isArray(raw.pictures)
+        ? raw.pictures.filter((id): id is string => typeof id === 'string')
+        : [],
     };
   } catch {
     return empty;
@@ -104,7 +113,13 @@ function save(): void {
       return;
     }
     // functions, like a proposal's apply, are left out by json
-    let saved = JSON.stringify({ items: state.items, history, owed, provider } satisfies Saved);
+    let saved = JSON.stringify({
+      items: state.items,
+      history,
+      owed,
+      provider,
+      pictures: [...pictures],
+    } satisfies Saved);
     if (saved.length > MAX_SAVED)
       saved = JSON.stringify({ items: state.items, history: [], owed: [], provider: null } satisfies Saved);
     localStorage.setItem(key, saved);
@@ -121,6 +136,7 @@ let history: unknown[] = saved.history;
 // failed or morrow closed. they go out before the next message
 let owed: ToolResult[] = saved.owed;
 let provider: string | null = saved.provider;
+let pictures = new Set<string>(saved.pictures ?? []);
 let currentTurn: string | null = null;
 let stopped = false;
 const approvals = new Map<string, (approved: boolean) => void>();
@@ -153,6 +169,7 @@ export function newChat(): void {
   history = [];
   owed = [];
   provider = null;
+  pictures = new Set();
   set({ items: [], busy: false });
 }
 
@@ -210,6 +227,29 @@ function withContext(text: string): string {
   return `${text}${page}${highlighted ? `\n\n${highlighted}` : ''}`;
 }
 
+// the pictures on pages not sent yet in this conversation, with a line saying where they are from
+async function picturesFrom(
+  pageIds: string[],
+): Promise<{ ids: string[]; images: AssistantImage[]; note: string } | null> {
+  const ids: string[] = [];
+  const images: AssistantImage[] = [];
+  const titles: string[] = [];
+  for (const pageId of new Set(pageIds)) {
+    const found = await picturesOn(pageId, new Set([...pictures, ...ids]));
+    if (found.images.length === 0) continue;
+    ids.push(...found.ids);
+    images.push(...found.images);
+    const page = getState().pages[pageId];
+    titles.push(page ? `"${displayTitle(page)}"` : pageId);
+  }
+  if (images.length === 0) return null;
+  return {
+    ids,
+    images,
+    note: `\n\n(Attached ${images.length === 1 ? 'is the picture' : `are the ${images.length} pictures`} on ${titles.join(', ')}, in the order they are on the page.)`,
+  };
+}
+
 // the tool for changing highlighted text is only there while something is highlighted
 const toolsNow = () => (selectionContext() ? [...TOOL_SPECS, SELECTION_TOOL] : TOOL_SPECS);
 
@@ -265,6 +305,7 @@ export async function sendMessage(text: string): Promise<void> {
   if (provider && provider !== settings.provider) {
     history = [];
     owed = [];
+    pictures = new Set();
     push({
       kind: 'note',
       id: nextId(),
@@ -278,13 +319,27 @@ export async function sendMessage(text: string): Promise<void> {
   push({ kind: 'user', id: nextId(), text: message });
   set({ busy: true });
   const system = assistantRules(new Date());
+  const prefs = getPreferences();
+  const options = { webSearch: prefs.assistantWebSearch, reasoning: prefs.assistantReasoning };
+  const route = activeRoute();
+  const seen = prefs.assistantVision && route.name === 'page' ? await picturesFrom([route.id]) : null;
+  const words = withContext(message) + (seen ? seen.note : '');
   let add: TurnInput = owed.length
-    ? { kind: 'tools', results: owed, text: withContext(message) }
-    : { kind: 'user', text: withContext(message) };
+    ? { kind: 'tools', results: owed, text: words, ...(seen ? { images: seen.images } : {}) }
+    : { kind: 'user', text: words, ...(seen ? { images: seen.images } : {}) };
+  // the pictures going with this turn, kept as sent once the provider has them
+  let sending = seen?.ids ?? [];
   try {
     for (let step = 0; ; step++) {
       currentTurn = nextId();
-      const result = await assistant.turn({ id: currentTurn, history, add, system, tools: toolsNow() });
+      const result = await assistant.turn({
+        id: currentTurn,
+        history,
+        add,
+        system,
+        tools: toolsNow(),
+        options,
+      });
       currentTurn = null;
       if (!result.ok) {
         push({ kind: 'note', id: nextId(), text: result.error, tone: stopped ? 'info' : 'error' });
@@ -292,7 +347,17 @@ export async function sendMessage(text: string): Promise<void> {
       }
       history = result.history;
       owed = [];
+      for (const id of sending) pictures.add(id);
+      sending = [];
       save();
+      for (const query of result.searches ?? [])
+        push({
+          kind: 'tool',
+          id: nextId(),
+          name: 'web_search',
+          label: `${t('assistant.searchedWeb')} “${query}”`,
+          status: 'done',
+        });
       if (result.text.trim()) push({ kind: 'assistant', id: nextId(), text: result.text.trim() });
       if (result.stop === 'refusal') {
         push({ kind: 'note', id: nextId(), text: t('assistant.refused'), tone: 'info' });
@@ -329,6 +394,15 @@ export async function sendMessage(text: string): Promise<void> {
         return;
       }
       add = { kind: 'tools', results: owed };
+      // a page the assistant read shows it the pictures on it too
+      if (getPreferences().assistantVision) {
+        const read = result.toolCalls.map(pageReadBy).filter((id): id is string => id !== null);
+        const more = read.length ? await picturesFrom(read) : null;
+        if (more) {
+          add = { ...add, text: more.note.trim(), images: more.images };
+          sending = more.ids;
+        }
+      }
     }
   } finally {
     currentTurn = null;

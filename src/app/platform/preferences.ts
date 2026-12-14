@@ -145,6 +145,10 @@ export interface Preferences {
   assistantOpen: boolean;
   // changes the assistant proposes wait for approval
   assistantAsk: boolean;
+  // the assistant may search the web, think longer before answering, and see the pictures on pages
+  assistantWebSearch: boolean;
+  assistantReasoning: boolean;
+  assistantVision: boolean;
   // whether the assistant uses local ACP CLI agents or direct API providers
   assistantEngine: 'acp' | 'api';
   acpSendShortcut: 'enter' | 'mod-enter';
@@ -249,6 +253,9 @@ const defaults: Preferences = {
   assistant: false,
   assistantOpen: false,
   assistantAsk: true,
+  assistantWebSearch: false,
+  assistantReasoning: false,
+  assistantVision: false,
   assistantEngine: 'acp',
   acpSendShortcut: 'enter',
   acpAutoMentionActive: true,
@@ -425,6 +432,9 @@ function read(): Preferences {
       assistant: parsed.assistant === true,
       assistantOpen: parsed.assistantOpen === true,
       assistantAsk: parsed.assistantAsk !== false,
+      assistantWebSearch: parsed.assistantWebSearch === true,
+      assistantReasoning: parsed.assistantReasoning === true,
+      assistantVision: parsed.assistantVision === true,
       assistantEngine: parsed.assistantEngine === 'api' ? 'api' : 'acp',
       acpSendShortcut: parsed.acpSendShortcut === 'mod-enter' ? 'mod-enter' : 'enter',
       acpAutoMentionActive: parsed.acpAutoMentionActive !== false,

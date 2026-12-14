@@ -2449,6 +2449,19 @@ td:hover .prop-empty,
   padding: 4px 0;
   field-sizing: content;
 }
+.assistant-options {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+.assistant-option {
+  color: var(--text-muted);
+  border-radius: 8px;
+}
+.assistant-option.is-on {
+  color: var(--accent);
+  background: var(--accent-soft, var(--hover));
+}
 .assistant-send {
   flex: none;
   background: var(--accent);

@@ -8,6 +8,9 @@ use std::sync::Mutex;
 use tokio::sync::oneshot;
 
 const MAX_TOKENS: u64 = 16000;
+// pictures sent with one message, and times a paused turn is carried on
+const MAX_IMAGES: usize = 8;
+const MAX_PAUSES: usize = 5;
 const ANTHROPIC: &str = "https://api.anthropic.com/v1";
 const KEYCHAIN_SERVICE: &str = "Morrow";
 const KEYCHAIN_USER: &str = "assistant";
@@ -483,11 +486,102 @@ pub async fn turn(request: Value) -> Value {
     result
 }
 
+// pictures sent with a message, each { mediaType, data } with the data in base64
+fn images_of(add: &Value) -> Vec<(String, String)> {
+    add["images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|image| {
+            let kind = image["mediaType"].as_str()?;
+            let data = image["data"].as_str()?;
+            matches!(
+                kind,
+                "image/jpeg" | "image/png" | "image/gif" | "image/webp"
+            )
+            .then(|| (kind.to_string(), data.to_string()))
+        })
+        .take(MAX_IMAGES)
+        .collect()
+}
+
+fn claude_images(add: &Value) -> Vec<Value> {
+    images_of(add)
+        .into_iter()
+        .map(|(kind, data)| {
+            json!({ "type": "image", "source": { "type": "base64", "media_type": kind, "data": data } })
+        })
+        .collect()
+}
+
+// claude models before 4.6 have the first web search tool and think within a budget, later ones decide
+// how much to think themselves
+fn older_claude(model: &str) -> bool {
+    let model = model.to_ascii_lowercase();
+    model.starts_with("claude-3")
+        || [
+            "-4-5",
+            "-4-1",
+            "-4-0",
+            "-4-2025",
+            "opus-4-2025",
+            "sonnet-4-2025",
+        ]
+        .iter()
+        .any(|old| model.contains(old))
+}
+
+// one request to claude with what the panel asked for: searching the web and thinking longer
+fn claude_body(request: &Value, stored: &Stored, history: &[Value]) -> Value {
+    let mut tools: Vec<Value> = request["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|tool| json!({ "name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"] }))
+        .collect();
+    let older = older_claude(&stored.model);
+    let options = &request["options"];
+    if options["webSearch"].as_bool() == Some(true) {
+        tools.push(json!({
+            "type": if older { "web_search_20250305" } else { "web_search_20260318" },
+            "name": "web_search",
+            "max_uses": 5,
+        }));
+    }
+    let mut body = json!({
+        "model": stored.model,
+        "max_tokens": MAX_TOKENS,
+        "system": request["system"],
+        "tools": tools,
+        "messages": history,
+        // the rules and tools stay the same all conversation, so they are read from the cache after the first turn
+        "cache_control": { "type": "ephemeral" },
+        // a declined request is answered by the model anthropic recommends for it instead of stopping
+        "fallbacks": "default",
+    });
+    if options["reasoning"].as_bool() == Some(true) {
+        if older {
+            body["thinking"] = json!({ "type": "enabled", "budget_tokens": MAX_TOKENS / 2 });
+        } else {
+            body["thinking"] = json!({ "type": "adaptive" });
+            body["output_config"] = json!({ "effort": "high" });
+        }
+    }
+    body
+}
+
 async fn claude_turn(request: &Value, stored: &Stored, key: &str) -> Result<Value, String> {
     let mut history = request["history"].as_array().cloned().unwrap_or_default();
     let add = &request["add"];
+    let images = claude_images(add);
     if add["kind"] == "user" {
-        history.push(json!({ "role": "user", "content": add["text"] }));
+        if images.is_empty() {
+            history.push(json!({ "role": "user", "content": add["text"] }));
+        } else {
+            let mut content = images;
+            content.push(json!({ "type": "text", "text": add["text"] }));
+            history.push(json!({ "role": "user", "content": content }));
+        }
     } else {
         let mut content: Vec<Value> = add["results"]
             .as_array()
@@ -508,50 +602,60 @@ async fn claude_turn(request: &Value, stored: &Stored, key: &str) -> Result<Valu
         if let Some(text) = add["text"].as_str().filter(|text| !text.is_empty()) {
             content.push(json!({ "type": "text", "text": text }));
         }
+        // pictures from the pages the tools read come after the results, which have to be first
+        content.extend(images);
         history.push(json!({ "role": "user", "content": content }));
     }
-    let tools: Vec<Value> = request["tools"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|tool| json!({ "name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"] }))
-        .collect();
-    let body = json!({
-        "model": stored.model,
-        "max_tokens": MAX_TOKENS,
-        "system": request["system"],
-        "tools": tools,
-        "messages": history,
-        // the rules and tools stay the same all conversation, so they are read from the cache after the first turn
-        "cache_control": { "type": "ephemeral" },
-        // a declined request is answered by the model anthropic recommends for it instead of stopping
-        "fallbacks": "default",
-    });
-    let response = anthropic(
-        client().post(format!("{ANTHROPIC}/messages?beta=true")),
-        key,
-    )
-    .header("anthropic-beta", "server-side-fallback-2026-07-01")
-    .json(&body)
-    .send()
-    .await
-    .map_err(|error| describe_error(&error, false))?;
-    if !response.status().is_success() {
-        return Err(http_error(response).await);
-    }
-    let reply: Value = response
-        .json()
+    let mut content: Vec<Value> = Vec::new();
+    let mut reply = Value::Null;
+    // a long web search pauses the turn, sending it back as it is lets claude carry on
+    for _ in 0..MAX_PAUSES {
+        let body = claude_body(request, stored, &history);
+        let response = anthropic(
+            client().post(format!("{ANTHROPIC}/messages?beta=true")),
+            key,
+        )
+        .header("anthropic-beta", "server-side-fallback-2026-07-01")
+        .json(&body)
+        .send()
         .await
         .map_err(|error| describe_error(&error, false))?;
-    let content = reply["content"].as_array().cloned().unwrap_or_default();
-    // the whole reply goes back next time, as it came, so nothing the model needs is lost
-    history.push(json!({ "role": "assistant", "content": content }));
-    let text = content
+        if !response.status().is_success() {
+            return Err(http_error(response).await);
+        }
+        reply = response
+            .json()
+            .await
+            .map_err(|error| describe_error(&error, false))?;
+        let part = reply["content"].as_array().cloned().unwrap_or_default();
+        // the whole reply goes back next time, as it came, so nothing the model needs is lost
+        history.push(json!({ "role": "assistant", "content": part }));
+        content.extend(part);
+        if reply["stop_reason"] != "pause_turn" {
+            break;
+        }
+    }
+    // an answer from the web comes in pieces split around what each cites, they belong on one line
+    let mut text = String::new();
+    let mut cited = false;
+    for block in content.iter().filter(|block| block["type"] == "text") {
+        let Some(part) = block["text"].as_str() else {
+            continue;
+        };
+        let cites = block["citations"].is_array();
+        if !text.is_empty() && !cites && !cited {
+            text.push_str("\n\n");
+        }
+        text.push_str(part);
+        cited = cites;
+    }
+    // what was searched for, shown in the panel like the tools morrow runs
+    let searches: Vec<Value> = content
         .iter()
-        .filter(|block| block["type"] == "text")
-        .filter_map(|block| block["text"].as_str())
-        .collect::<Vec<_>>()
-        .join("\n\n");
+        .filter(|block| block["type"] == "server_tool_use" && block["name"] == "web_search")
+        .map(|block| block["input"]["query"].clone())
+        .filter(Value::is_string)
+        .collect();
     let tool_calls: Vec<Value> = content
         .iter()
         .filter(|block| block["type"] == "tool_use")
@@ -576,6 +680,7 @@ async fn claude_turn(request: &Value, stored: &Stored, key: &str) -> Result<Valu
             "toolCalls": [],
             "stop": "refusal",
             "model": model,
+            "searches": searches,
         }));
     }
     let stop = if reason == "max_tokens" {
@@ -585,9 +690,15 @@ async fn claude_turn(request: &Value, stored: &Stored, key: &str) -> Result<Valu
     } else {
         "done"
     };
-    Ok(
-        json!({ "ok": true, "history": history, "text": text, "toolCalls": tool_calls, "stop": stop, "model": model }),
-    )
+    Ok(json!({
+        "ok": true,
+        "history": history,
+        "text": text,
+        "toolCalls": tool_calls,
+        "stop": stop,
+        "model": model,
+        "searches": searches,
+    }))
 }
 
 fn parse_arguments(raw: Option<&str>) -> Value {
@@ -608,8 +719,21 @@ async fn compatible_turn(
 ) -> Result<Value, String> {
     let mut history = request["history"].as_array().cloned().unwrap_or_default();
     let add = &request["add"];
+    // pictures go in a user message as data urls, the way openai's api takes them
+    let pictures: Vec<Value> = images_of(add)
+        .into_iter()
+        .map(|(kind, data)| json!({ "type": "image_url", "image_url": { "url": format!("data:{kind};base64,{data}") } }))
+        .collect();
+    let with_pictures = |text: &Value| -> Value {
+        if pictures.is_empty() {
+            return text.clone();
+        }
+        let mut content = vec![json!({ "type": "text", "text": text })];
+        content.extend(pictures.iter().cloned());
+        Value::Array(content)
+    };
     if add["kind"] == "user" {
-        history.push(json!({ "role": "user", "content": add["text"] }));
+        history.push(json!({ "role": "user", "content": with_pictures(&add["text"]) }));
     } else {
         for result in add["results"].as_array().into_iter().flatten() {
             let content = result["content"].as_str().unwrap_or_default();
@@ -619,8 +743,15 @@ async fn compatible_turn(
                 "content": if result["isError"].as_bool() == Some(true) { format!("Error: {content}") } else { content.to_string() },
             }));
         }
-        if let Some(text) = add["text"].as_str().filter(|text| !text.is_empty()) {
-            history.push(json!({ "role": "user", "content": text }));
+        match add["text"].as_str().filter(|text| !text.is_empty()) {
+            Some(text) => {
+                history.push(json!({ "role": "user", "content": with_pictures(&json!(text)) }))
+            }
+            None if !pictures.is_empty() => history.push(json!({
+                "role": "user",
+                "content": with_pictures(&json!("The pictures on the pages just read.")),
+            })),
+            None => {}
         }
     }
     let mut messages = vec![json!({ "role": "system", "content": request["system"] })];
@@ -636,9 +767,22 @@ async fn compatible_turn(
             })
         })
         .collect();
+    let mut body = json!({ "model": stored.model, "messages": messages, "tools": tools });
+    let options = &request["options"];
+    if options["reasoning"].as_bool() == Some(true) {
+        if stored.provider == "openrouter" {
+            body["reasoning"] = json!({ "effort": "high" });
+        } else {
+            body["reasoning_effort"] = json!("high");
+        }
+    }
+    // openrouter searches the web for any model it serves
+    if options["webSearch"].as_bool() == Some(true) && stored.provider == "openrouter" {
+        body["plugins"] = json!([{ "id": "web" }]);
+    }
     let mut post = client()
         .post(format!("{}/chat/completions", stored.base_url))
-        .json(&json!({ "model": stored.model, "messages": messages, "tools": tools }));
+        .json(&body);
     if let Some(key) = key {
         post = post.bearer_auth(key);
     }

@@ -465,6 +465,9 @@ export const en = {
       theProvider: 'the provider',
       askBeforeChanging: 'Ask before changing pages',
       askBeforeChangingHelp: 'Every change is kept in page history either way.',
+      vision: 'Let it see pictures',
+      visionHelp:
+        'Pictures on the open page, and on pages it reads, are sent with your messages. The model has to be one that reads images.',
       mcpGroupTitle: 'Model Context Protocol (MCP) Server',
       mcpGroupHelp:
         'Exposes Morrow notes, tags, and tools via the Model Context Protocol for external AI agents and assistants.',
@@ -1757,6 +1760,9 @@ export const en = {
     stop: 'Stop',
     send: 'Send',
     sendHint: 'Send (Enter)',
+    searchedWeb: 'Searched the web',
+    webSearch: 'Search the web',
+    reasoning: 'Think longer before answering',
   },
   acp: {
     tabTitle: 'Agent Client',
