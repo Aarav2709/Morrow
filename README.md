@@ -5,7 +5,7 @@ and ideas. Every page is a plain Markdown file in a folder you choose. No
 account, no subscription and no cloud, and no AI unless you bring your own. Just
 a calm place to write and think, on your own computer.
 
-https://github.com/user-attachments/assets/a279710f-1a50-4f1a-82ff-17714cfe7641
+https://github.com/user-attachments/assets/6e0859f6-08d0-4084-bb30-48cd82ebc703
 
 ## Why Morrow
 
