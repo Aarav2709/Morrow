@@ -284,7 +284,8 @@
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
 }
-.media-pdf .pdf-highlight[aria-pressed='true'] {
+.media-pdf .pdf-mode[aria-pressed='true'],
+.media-pdf .pdf-full-button[aria-pressed='true'] {
   background: var(--accent-soft, var(--hover));
   border-color: var(--accent);
   color: var(--accent);
@@ -312,6 +313,83 @@
 }
 .media-pdf.is-loading {
   min-height: 120px;
+}
+/* pdf.js names its pages .page like morrow's own page, whose width they must not take */
+.media-pdf .pdfViewer .page {
+  max-width: none;
+}
+/* the pdf over the whole window, with its name in the bar */
+.media-pdf .pdf-name {
+  display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.pdf-full {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.pdf-full .pdf-bar {
+  flex: none;
+  padding: 8px 12px;
+  background: var(--surface, var(--bg));
+}
+.pdf-full .pdf-name {
+  display: block;
+  margin-right: 8px;
+}
+.media-pdf.pdf-full .pdf-frame {
+  flex: 1;
+  height: auto;
+}
+/* a note being written on a page shows where text goes */
+.media-pdf.is-noting .pdf-scroll {
+  cursor: text;
+}
+/* writing a note on what is highlighted, and a note shown beside its button */
+.pdf-note-dialog,
+.pdf-note-popup {
+  position: fixed;
+  z-index: 80;
+  width: 280px;
+  padding: 10px;
+  font-size: 13px;
+}
+.pdf-note-dialog textarea {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.pdf-note-dialog textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.pdf-note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pdf-note-popup {
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+.pdf-note-dialog[hidden],
+.pdf-note-popup[hidden] {
+  display: none;
 }
 /* a post on x has its own card and frame, without the box around other players */
 .media-block.media-post {

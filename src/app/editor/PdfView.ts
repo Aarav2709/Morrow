@@ -9,6 +9,8 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { t } from '../i18n';
 import { getSession } from '../workspace';
 import { toast } from '../ui';
+import { pdfNotes } from './pdfNotes';
+import type { PdfNotes } from './pdfNotes';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -39,6 +41,12 @@ const LABELS: Record<string, Label> = {
   'pdfjs-editor-colorpicker-pink': { name: () => t('editor.pdf.pink'), as: 'label' },
   'pdfjs-editor-colorpicker-red': { name: () => t('editor.pdf.red'), as: 'label' },
   'pdfjs-editor-highlight-added-alert': { name: () => t('editor.pdf.added'), as: 'text' },
+  'pdfjs-editor-add-comment-button': { name: () => t('editor.pdf.addNote'), as: 'label' },
+  'pdfjs-show-comment-button': { name: () => t('editor.pdf.showNote'), as: 'label' },
+  'pdfjs-comment-floating-button-label': { name: () => t('editor.pdf.addNote'), as: 'text' },
+  'pdfjs-free-text2': { name: () => t('editor.pdf.noteTitle'), as: 'label' },
+  'pdfjs-editor-remove-freetext-button': { name: () => t('editor.pdf.deleteNote'), as: 'label' },
+  'pdfjs-editor-freetext-added-alert': { name: () => t('editor.pdf.noteAdded'), as: 'text' },
 };
 
 function label(element: Element) {
@@ -118,6 +126,9 @@ export async function mountPdf(
 
   // highlights need a pdf that can be written back, which a page only being read can't do
   const canHighlight = editable && session.canReplaceFiles;
+  // set once saving is ready below, notes written before that are saved with the next change
+  let noteChanged = () => {};
+  const notes: PdfNotes | null = canHighlight ? pdfNotes(() => noteChanged()) : null;
   const eventBus = new EventBus();
   const linkService = new PDFLinkService({ eventBus });
   const viewer = new PDFViewer({
@@ -131,6 +142,7 @@ export async function mountPdf(
     // text selected without turning highlighting on offers a highlight button beside it. pdf.js reads this
     // option but leaves it out of its types
     ...({ enableHighlightFloatingButton: canHighlight } as object),
+    ...(notes ? { commentManager: notes.manager as never } : {}),
   });
   linkService.setViewer(viewer);
   // the pages fit the block's width. a block not yet in the window, or on a page being left, has none, and
@@ -181,6 +193,7 @@ export async function mountPdf(
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void save(), SAVE_DELAY_MS);
   };
+  noteChanged = changed;
 
   if (canHighlight) {
     const storage = pdf.annotationStorage as unknown as {
@@ -196,17 +209,23 @@ export async function mountPdf(
       remove(key);
       if (had) changed();
     };
-    const highlight = document.createElement('button');
-    highlight.type = 'button';
-    highlight.className = 'button small pdf-highlight';
-    highlight.setAttribute('aria-pressed', 'false');
-    highlight.textContent = t('editor.pdf.highlight');
-    highlight.title = t('editor.pdf.highlightHelp');
-    highlight.addEventListener('click', () => {
-      const on = highlight.getAttribute('aria-pressed') !== 'true';
-      viewer.annotationEditorMode = {
-        mode: on ? AnnotationEditorType.HIGHLIGHT : AnnotationEditorType.NONE,
-      };
+    // highlighting picks text to mark, a note is a box of text put anywhere on a page with a click
+    const modes = [
+      { mode: AnnotationEditorType.HIGHLIGHT, name: 'highlight', help: 'highlightHelp' },
+      { mode: AnnotationEditorType.FREETEXT, name: 'note', help: 'noteHelp' },
+    ] as const;
+    const buttons = modes.map(({ mode, name, help }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `button small pdf-mode pdf-${name}`;
+      button.setAttribute('aria-pressed', 'false');
+      button.textContent = t(`editor.pdf.${name}`);
+      button.title = t(`editor.pdf.${help}`);
+      button.addEventListener('click', () => {
+        const on = button.getAttribute('aria-pressed') !== 'true';
+        viewer.annotationEditorMode = { mode: on ? mode : AnnotationEditorType.NONE };
+      });
+      return { mode, button };
     });
     // pdf.js changes mode itself too: the button beside selected text turns highlighting on, and escape or
     // clicking an existing highlight asks for a mode. its own viewer app answers these, here morrow does
@@ -217,16 +236,79 @@ export async function mountPdf(
       viewer.annotationEditorMode = request;
     });
     eventBus.on('annotationeditormodechanged', ({ mode }: { mode: number }) => {
-      const on = mode === AnnotationEditorType.HIGHLIGHT;
-      highlight.setAttribute('aria-pressed', String(on));
-      shell.classList.toggle('is-highlighting', on);
+      for (const { mode: own, button } of buttons) button.setAttribute('aria-pressed', String(mode === own));
+      shell.classList.toggle('is-highlighting', mode === AnnotationEditorType.HIGHLIGHT);
+      shell.classList.toggle('is-noting', mode === AnnotationEditorType.FREETEXT);
     });
-    bar.append(highlight);
+    bar.append(...buttons.map(({ button }) => button));
   }
-  bar.append(status);
+  // full view: the pdf over the whole window, its bar and pages moved there and back, so what is highlighted
+  // or written in one is the same in the other
+  const name = document.createElement('span');
+  name.className = 'pdf-name';
+  name.textContent = stored.meta.name;
+  const full = document.createElement('button');
+  full.type = 'button';
+  full.className = 'button small pdf-full-button';
+  full.setAttribute('aria-pressed', 'false');
+  full.textContent = t('editor.pdf.fullView');
+  let overlay: HTMLElement | null = null;
+  let mode: number = AnnotationEditorType.NONE;
+  eventBus.on('annotationeditormodechanged', (changed: { mode: number }) => (mode = changed.mode));
+  const onKey = (event: KeyboardEvent) => {
+    // escape first leaves highlighting or writing a note, then full view
+    if (event.key !== 'Escape') return;
+    // a note being written, or a highlight's own bar, takes escape for itself
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest('.pdf-note-dialog, .freeTextEditor, .editToolbar')
+    )
+      return;
+    event.preventDefault();
+    if (mode !== AnnotationEditorType.NONE) viewer.annotationEditorMode = { mode: AnnotationEditorType.NONE };
+    else leave();
+  };
+  const enter = () => {
+    overlay = document.createElement('div');
+    overlay.className = 'media-pdf pdf-full';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', stored.meta.name);
+    for (const kind of ['is-highlighting', 'is-noting'])
+      overlay.classList.toggle(kind, shell.classList.contains(kind));
+    overlay.append(bar, frame);
+    document.body.append(overlay);
+    full.textContent = t('editor.pdf.exitFullView');
+    full.setAttribute('aria-pressed', 'true');
+    window.addEventListener('keydown', onKey, true);
+    container.focus({ preventScroll: true });
+  };
+  const leave = () => {
+    if (!overlay) return;
+    window.removeEventListener('keydown', onKey, true);
+    shell.prepend(bar, frame);
+    overlay.remove();
+    overlay = null;
+    full.textContent = t('editor.pdf.fullView');
+    full.setAttribute('aria-pressed', 'false');
+  };
+  // the classes for what mode is on follow the pdf into full view
+  const mirror = new MutationObserver(() => {
+    if (!overlay) return;
+    for (const kind of ['is-highlighting', 'is-noting'])
+      overlay.classList.toggle(kind, shell.classList.contains(kind));
+  });
+  mirror.observe(shell, { attributes: true, attributeFilter: ['class'] });
+  full.addEventListener('click', () => (overlay ? leave() : enter()));
+  container.tabIndex = -1;
+  bar.prepend(name);
+  bar.append(status, full);
 
   return {
     async destroy() {
+      leave();
+      mirror.disconnect();
+      notes?.destroy();
       resize.disconnect();
       labeller.disconnect();
       if (timer) {
