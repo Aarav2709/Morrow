@@ -173,4 +173,15 @@ describe('two-way relations', () => {
     expect(renamedRelationUpdates(state(film, acme, twin), [{ id: 'film', from: 'Film' }])).toEqual([]);
     expect(renamedRelationUpdates(current, [{ id: 'film', from: 'Movie' }])).toEqual([]);
   });
+
+  it('follows a row first named after it was linked while it had no title', () => {
+    const film = row('film', 'projects', 'Movie');
+    const acme = row('acme', 'clients', 'Acme', { projects: ['Untitled'] });
+    expect(renamedRelationUpdates(state(film, acme), [{ id: 'film', from: '' }])).toEqual([
+      { id: 'acme', values: { projects: ['Movie'] } },
+    ]);
+    // another row still without a title could be the one linked
+    const blank = row('blank', 'projects', '');
+    expect(renamedRelationUpdates(state(film, acme, blank), [{ id: 'film', from: '' }])).toEqual([]);
+  });
 });

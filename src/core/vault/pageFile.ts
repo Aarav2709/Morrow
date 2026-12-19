@@ -1,4 +1,5 @@
 // how one page maps to its markdown file: frontmatter for metadata, the body for content
+import { automationToYaml } from '../automations';
 import { dailyTitle, parseDateKey } from '../daily';
 import { isRecord } from '../doc';
 import { normalizeDatabase } from '../migrations';
@@ -371,11 +372,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
     })),
     ...(database.automations?.length
       ? {
-          automations: database.automations.map((automation) => ({
-            id: automation.id,
-            when: { ...automation.when },
-            then: { ...automation.then },
-          })),
+          automations: database.automations.map(automationToYaml),
         }
       : {}),
     ...(database.uniqueNames ? { uniqueNames: true } : {}),

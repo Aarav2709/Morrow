@@ -3,6 +3,7 @@ import { isRecord, validateDoc } from './doc';
 import { normalizeExtra } from './vault/frontmatter';
 import {
   COLORS,
+  FILTER_OPS,
   MAX_DECIMALS,
   MAX_ICON_LENGTH,
   NUMBER_FORMATS,
@@ -123,18 +124,6 @@ export function normalizePage(raw: unknown): PageMeta | null {
 }
 
 const MAX_NAME_LENGTH = 200;
-const FILTER_OPS = new Set<FilterOp>([
-  'contains',
-  'notContains',
-  'is',
-  'isNot',
-  'empty',
-  'notEmpty',
-  'gt',
-  'lt',
-  'checked',
-  'unchecked',
-]);
 
 const nameOf = (value: unknown, fallback: string) =>
   typeof value === 'string' ? value.slice(0, MAX_NAME_LENGTH) : fallback;

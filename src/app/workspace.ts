@@ -1,15 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import type { Command } from '../core/commands';
-import { automationValues } from '../core/automations';
+import { automationEffects } from '../core/automations';
 import { backRelationUpdates, renamedRelationUpdates } from '../core/backRelations';
 import { dateKey } from '../core/daily';
-import { duplicateRow, formulaResult, rowsOf, setRelatedLookup } from '../core/database';
+import { duplicateRow, rowsOf, setRelatedLookup } from '../core/database';
 import { renamedTemplateLinks } from '../core/templates';
 import { displayTitle } from '../core/model';
-import type { PageId, PageMeta, WorkspaceState } from '../core/model';
+import type { PageId, PageMeta, PropValue, WorkspaceState } from '../core/model';
 import type { Result } from '../core/result';
 import type { SaveStatus } from '../storage/saveQueue';
 import type { WorkspaceSession } from '../storage/session';
+import { newId } from './platform/files';
 import { toast } from './ui';
 import { t } from './i18n';
 
@@ -62,8 +63,8 @@ export function runAll(commands: Command[]): Result<WorkspaceState> {
   if (!result.ok) toast(result.error, { tone: 'error' });
   else {
     if (before) recordProperties(before);
-    runAutomations(prior, result.value, commands);
     syncBackRelations(prior, commands);
+    runAutomations(prior, commands);
     followRenames(prior, commands);
     checkNames(commands);
   }
@@ -161,34 +162,50 @@ function syncBackRelations(prior: WorkspaceState, commands: Command[]): void {
   getSession().executeAll(updates.map(({ id, values }) => ({ type: 'page.setProperties', id, values, now })));
 }
 
-// rows whose properties a command changed set off their database's automations, which set others
-function runAutomations(prior: WorkspaceState, next: WorkspaceState, commands: Command[]): void {
-  const ids = new Set<PageId>();
+// rows added or whose properties a command changed set off their database's automations, whose actions set
+// properties, add pages and edit pages, maybe in other databases. what they change can set off automations of
+// its own, a few rounds deep, each automation once a row and never on what it did itself, so two that set each
+// other off stop
+const AUTOMATION_ROUNDS = 3;
+function runAutomations(
+  prior: WorkspaceState,
+  commands: Command[],
+  round = 0,
+  fired = new Set<string>(),
+  made = new Map<PageId, Set<string>>(),
+): void {
+  const rows = new Map<PageId, Record<string, PropValue> | null>();
   for (const command of commands)
     if (
       command.type === 'page.setProperties' ||
       command.type === 'page.setFields' ||
       command.type === 'page.create'
     )
-      ids.add(command.id);
+      rows.set(command.id, prior.pages[command.id]?.properties ?? null);
+  if (!rows.size) return;
   const today = dateKey(new Date());
-  for (const id of ids) {
-    const row = next.pages[id];
-    const database = row?.parentId ? next.pages[row.parentId]?.database : undefined;
-    if (!row || !database?.automations?.length) continue;
-    const compute = (formula: string) =>
-      formulaResult(row, { id: '__automation', name: '', type: 'formula', options: [], formula }, database)
-        .value;
-    const values = automationValues(
-      database,
-      prior.pages[id]?.properties ?? {},
-      row.properties,
+  const start = getState();
+  const done: Command[] = [];
+  for (const [id, before] of rows) {
+    // each row's automations see what the ones before them did. a row changed by hand sets off every automation
+    // it should, even one that changed it a moment ago through another row
+    if (round === 0) made.delete(id);
+    const effects = automationEffects(getState(), id, before, {
       today,
-      compute,
-    );
-    if (Object.keys(values).length)
-      getSession().execute({ type: 'page.setProperties', id, values, now: Date.now() });
+      now: Date.now(),
+      newId,
+      fired,
+      made,
+    });
+    if (!effects.length) continue;
+    const result = getSession().executeAll(effects);
+    if (!result.ok) toast(result.error, { tone: 'error' });
+    else done.push(...effects);
   }
+  if (!done.length) return;
+  // a relation an automation set is two-way like one set by hand
+  syncBackRelations(start, done);
+  if (round + 1 < AUTOMATION_ROUNDS) runAutomations(start, done, round + 1, fired, made);
 }
 
 // property values and types live outside a page's text, so the editor's undo never sees them. ctrl+z away

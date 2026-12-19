@@ -1,5 +1,5 @@
 import { rowsOf } from './database';
-import { displayTitle } from './model';
+import { displayTitle, UNTITLED } from './model';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue, WorkspaceState } from './model';
 
 // a two-way relation: a relation property to another database's rows with a property there that points back,
@@ -122,8 +122,10 @@ export function renamedRelationUpdates(
   const databases = live.filter((page) => page.kind === 'database' && page.database);
   for (const { id, from } of renames) {
     const page = state.pages[id];
-    const old = from.trim();
-    if (!page || page.trashedAt !== null || !old) continue;
+    // a page that had no title was linked under the name it is shown by, such as one an automation linked as
+    // soon as it was added
+    const old = from.trim() || UNTITLED;
+    if (!page || page.trashedAt !== null) continue;
     const name = displayTitle(page);
     if (name === old) continue;
     for (const database of databases)

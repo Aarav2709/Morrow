@@ -186,10 +186,17 @@ export function withoutStages(database: DatabaseDef, propId: string): DatabaseDe
     }),
     ...(database.automations
       ? {
+          // an automation set off by a stage, or setting a row of this database to one, goes
           automations: database.automations.filter(
-            (automation) =>
-              !staged(automation.when.prop, automation.when.value) &&
-              !staged(automation.then.prop, automation.then.value),
+            ({ trigger, actions }) =>
+              !(trigger.kind === 'value' && staged(trigger.prop, trigger.value)) &&
+              !actions.some(
+                (action) =>
+                  action.kind === 'set' &&
+                  Object.entries(action.values).some(
+                    ([prop, entry]) => !entry.formula && staged(prop, entry.value),
+                  ),
+              ),
           ),
         }
       : {}),

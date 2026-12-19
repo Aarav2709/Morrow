@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { automationValues, formulaAs, TODAY } from './automations';
+import { automationEffects, formulaAs, TODAY } from './automations';
 import {
   columnTotal,
   convertValue,
@@ -298,6 +298,25 @@ describe('status in rollups', () => {
   });
 });
 
+// the values a row's automations set when its properties go from before to after
+function automationValues(
+  db: DatabaseDef,
+  before: Record<string, PropValue>,
+  after: Record<string, PropValue>,
+  today: string,
+): Record<string, PropValue> {
+  const pages = [
+    newPageMeta({ id: 'db', parentId: null, title: 'Tasks', kind: 'database', database: db }),
+    newPageMeta({ id: 'r', parentId: 'db', title: 'Row', properties: after }),
+  ];
+  const state = { pages: Object.fromEntries(pages.map((page) => [page.id, page])), docs: {} };
+  const commands = automationEffects(state, 'r', before, { today, now: 1, newId: () => 'new' });
+  return Object.assign(
+    {},
+    ...commands.map((command) => (command.type === 'page.setProperties' ? command.values : {})),
+  ) as Record<string, PropValue>;
+}
+
 describe('status in automations', () => {
   const automated: DatabaseDef = {
     ...database,
@@ -308,13 +327,13 @@ describe('status in automations', () => {
     automations: [
       {
         id: 'a',
-        when: { prop: 'status', value: groupValueOf('done') },
-        then: { prop: 'finished', value: TODAY },
+        trigger: { kind: 'value', prop: 'status', value: groupValueOf('done') },
+        actions: [{ kind: 'set', values: { finished: { value: TODAY } } }],
       },
       {
         id: 'b',
-        when: { prop: 'status', value: groupValueOf('doing') },
-        then: { prop: 'review', value: groupValueOf('done') },
+        trigger: { kind: 'value', prop: 'status', value: groupValueOf('doing') },
+        actions: [{ kind: 'set', values: { review: { value: groupValueOf('done') } } }],
       },
     ],
   };
@@ -454,10 +473,14 @@ describe('a status that changes type', () => {
       automations: [
         {
           id: 'a',
-          when: { prop: 'status', value: groupValueOf('done') },
-          then: { prop: 'finished', value: TODAY },
+          trigger: { kind: 'value', prop: 'status', value: groupValueOf('done') },
+          actions: [{ kind: 'set', values: { finished: { value: TODAY } } }],
         },
-        { id: 'b', when: { prop: 'status', value: 'done' }, then: { prop: 'finished', value: TODAY } },
+        {
+          id: 'b',
+          trigger: { kind: 'value', prop: 'status', value: 'done' },
+          actions: [{ kind: 'set', values: { finished: { value: TODAY } } }],
+        },
       ],
     };
     const left = withoutStages(db, 'status');
@@ -474,8 +497,8 @@ describe('a status that changes type', () => {
       automations: [
         {
           id: 'a',
-          when: { prop: 'status', value: 'done' },
-          then: { prop: 'kind', value: groupValueOf('done') },
+          trigger: { kind: 'value', prop: 'status', value: 'done' },
+          actions: [{ kind: 'set', values: { kind: { value: groupValueOf('done') } } }],
         },
       ],
     };

@@ -146,6 +146,18 @@ export interface PropDef {
 
 export type FilterOp =
   'contains' | 'notContains' | 'is' | 'isNot' | 'empty' | 'notEmpty' | 'gt' | 'lt' | 'checked' | 'unchecked';
+export const FILTER_OPS: ReadonlySet<FilterOp> = new Set<FilterOp>([
+  'contains',
+  'notContains',
+  'is',
+  'isNot',
+  'empty',
+  'notEmpty',
+  'gt',
+  'lt',
+  'checked',
+  'unchecked',
+]);
 
 export interface FilterRule {
   id: string;

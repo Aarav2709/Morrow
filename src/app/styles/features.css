@@ -4234,7 +4234,7 @@ span.prop-place-cell {
   align-self: flex-start;
 }
 
-/* a database's automations, each a sentence, and the sentence that makes a new one */
+/* a database's automations, each a sentence */
 .db-automations {
   display: flex;
   flex-direction: column;
@@ -4256,17 +4256,61 @@ span.prop-place-cell {
   gap: 8px;
   font-size: var(--text-sm);
 }
-.db-automation-new {
+.db-automation-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.db-automation-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
+}
+/* one automation being made or changed: its trigger, its actions in order, and their values */
+.db-automation-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: var(--text-sm);
 }
-.db-automation-new select,
-.db-automation-new input {
+.db-automation-row select,
+.db-automation-row input,
+.db-automation-add {
   width: auto;
-  max-width: 160px;
+  max-width: 200px;
+}
+.db-automation-row .db-automation-formula {
+  flex: 1;
+  min-width: 160px;
+  max-width: none;
+  font-family: var(--font-mono);
+}
+.db-automation-actions {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.db-automation-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+.db-automation-action > .db-automation-row:first-child {
+  align-self: stretch;
+}
+.db-automation-filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
 }
 
 /* a task from the tasks calendar in full */
