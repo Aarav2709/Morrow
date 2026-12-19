@@ -29,7 +29,16 @@ export type PropType =
   | 'url'
   | 'files'
   | 'relation'
-  | 'formula';
+  | 'formula'
+  | 'status'
+  | 'uniqueId'
+  | 'email'
+  | 'phone'
+  | 'place'
+  | 'createdTime'
+  | 'editedTime'
+  | 'rollup'
+  | 'button';
 export const PROP_TYPES: readonly PropType[] = [
   'text',
   'number',
@@ -42,6 +51,14 @@ export const PROP_TYPES: readonly PropType[] = [
   'relation',
   'formula',
 ];
+// properties whose value is worked out from the row or its database rather than kept in the row's file
+export const COMPUTED_TYPES: ReadonlySet<PropType> = new Set<PropType>([
+  'formula',
+  'rollup',
+  'button',
+  'createdTime',
+  'editedTime',
+]);
 export const COLORS = [
   'gray',
   'brown',

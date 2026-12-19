@@ -15,6 +15,15 @@ const PROP: Record<PropType, TranslationKey> = {
   files: 'database.typeFiles',
   relation: 'database.typeRelation',
   formula: 'database.typeFormula',
+  status: 'database.typeStatus',
+  uniqueId: 'database.typeUniqueId',
+  email: 'database.typeEmail',
+  phone: 'database.typePhone',
+  place: 'database.typePlace',
+  createdTime: 'database.typeCreatedTime',
+  editedTime: 'database.typeEditedTime',
+  rollup: 'database.typeRollup',
+  button: 'database.typeButton',
 };
 
 const VIEW: Record<ViewType, TranslationKey> = {

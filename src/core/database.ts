@@ -1,5 +1,5 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
-import { AUTO_COLORS, displayTitle } from './model';
+import { AUTO_COLORS, COMPUTED_TYPES, displayTitle } from './model';
 export { TOTALS } from './model';
 import type {
   ColorName,
@@ -692,7 +692,7 @@ export function tableIntoDatabase(
     const name = rawName.trim() || `Column ${column + 1}`;
     const existing = properties.find((prop) => prop.name.toLowerCase() === name.toLowerCase());
     // a formula works its value out, and a column of nothing adds nothing
-    if (existing) return existing.type === 'formula' ? null : existing;
+    if (existing) return COMPUTED_TYPES.has(existing.type) ? null : existing;
     const values = rows.map((row) => row[column] ?? '');
     if (values.every((value) => !value.trim())) return null;
     const made = databaseFromTable(

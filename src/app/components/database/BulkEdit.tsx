@@ -2,7 +2,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { trashRows } from '../../operations';
 import { useState } from 'react';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue } from '../../../core/model';
-import { displayTitle } from '../../../core/model';
+import { COMPUTED_TYPES, displayTitle } from '../../../core/model';
 import { findPagesByTitle } from '../../../core/search';
 import { t } from '../../i18n';
 import { useWorkspace } from '../../workspace';
@@ -172,7 +172,7 @@ function BulkEditPopover({
 }) {
   const state = useWorkspace();
   const editableProps = database.properties.filter(
-    (prop) => prop.type !== 'formula' && prop.type !== 'files',
+    (prop) => !COMPUTED_TYPES.has(prop.type) && prop.type !== 'files',
   );
   const [propId, setPropId] = useState<string>(() => editableProps[0]?.id ?? '');
   const prop = editableProps.find((candidate) => candidate.id === propId) ?? editableProps[0] ?? null;

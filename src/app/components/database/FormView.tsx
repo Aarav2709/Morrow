@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { useState } from 'react';
+import { COMPUTED_TYPES } from '../../../core/model';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
 import { t } from '../../i18n';
 import { toast } from '../../ui';
@@ -11,7 +12,7 @@ import { createRow } from './data';
 export function formFields(database: DatabaseDef, hidden: string[]): PropDef[] {
   // files are added to a row once it is made, a form only has its words
   return database.properties.filter(
-    (prop) => prop.type !== 'formula' && prop.type !== 'files' && !hidden.includes(prop.id),
+    (prop) => !COMPUTED_TYPES.has(prop.type) && prop.type !== 'files' && !hidden.includes(prop.id),
   );
 }
 
