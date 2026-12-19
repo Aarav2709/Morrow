@@ -4,6 +4,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
+import { removeBlocks } from './ColumnGrip';
 
 // whole blocks picked by dragging in the page's margin, from the start of the first to the end of the last
 export interface BlockRange {
@@ -55,8 +56,9 @@ const CONTAINERS = new Set([
   'blockquote',
   'callout',
 ]);
-// a callout or quote is picked whole once the drag takes in all of it
-const BOXES = new Set(['blockquote', 'callout']);
+// a callout, quote or row of columns is picked whole once the drag takes in all of it, so the layout itself
+// can be deleted rather than only what is in its columns
+const BOXES = new Set(['blockquote', 'callout', 'columns']);
 // a list item or toggle is picked whole once the drag takes in its first line, its title
 const LED_BY_FIRST = new Set(['listItem', 'taskItem', 'details']);
 
@@ -76,7 +78,7 @@ function crosses(view: EditorView, pos: number, band: Band): boolean {
 
 // the blocks a box drawn from the margin passes over. while it passes over one block that holds others it
 // reaches inside, so items of a list, lines in a toggle and blocks in a column can be picked on their own
-function blocksIn(view: EditorView, band: Band): BlockRange | null {
+export function blocksIn(view: EditorView, band: Band): BlockRange | null {
   const { doc } = view.state;
   let parent = doc;
   let parentPos = -1;
@@ -196,7 +198,13 @@ export const BlockSelect = Extension.create({
     const remove = ({ editor }: { editor: Editor }) => {
       const range = selectedBlocks(editor.state);
       if (!range) return false;
-      return editor.chain().deleteRange(range).run();
+      return editor
+        .chain()
+        .command(({ tr }) => {
+          removeBlocks(tr, range.from, range.to);
+          return true;
+        })
+        .run();
     };
     return {
       Backspace: remove,

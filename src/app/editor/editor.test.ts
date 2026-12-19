@@ -1156,3 +1156,211 @@ describe('backspace and delete beside a divider', () => {
     expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("B"))');
   });
 });
+
+describe('deleting columns', () => {
+  const column = (...lines: string[]) => ({ type: 'column', content: lines.map(p) });
+  const layout = (...columns: unknown[]) => ({ type: 'columns', content: columns });
+  const press = (target: Editor, key: string) => {
+    const event = new KeyboardEvent('keydown', { key });
+    target.view.someProp('handleKeyDown', (handler) => handler(target.view, event));
+  };
+  // the position of the start or end of the first line holding the text, an empty one for no text
+  const at = (target: Editor, text: string, end = false) => {
+    let found = -1;
+    target.state.doc.descendants((node, pos) => {
+      if (found < 0 && node.isTextblock && node.textContent === text)
+        found = end ? pos + 1 + node.content.size : pos + 1;
+    });
+    return found;
+  };
+  const caret = (target: Editor) => {
+    const { selection } = target.state;
+    expect(selection.empty).toBe(true);
+    return { text: selection.$from.parent.textContent, offset: selection.$from.parentOffset };
+  };
+  const rect = (top: number, bottom: number) =>
+    ({ top, bottom, left: 0, right: 600, width: 600, height: bottom - top, x: 0, y: top }) as DOMRect;
+
+  it('picks the whole layout when the margin drag passes over its row, and backspace removes it', async () => {
+    const { blocksIn, selectedBlocks } = await import('./BlockSelect');
+    const target = make({
+      type: 'doc',
+      content: [p('Above'), layout(column('A'), column('B')), p('Below')],
+    });
+    // happy-dom has no layout: the line above and below sit apart from the row of columns
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const text = this.textContent ?? '';
+      if (text === 'Above') return rect(0, 20);
+      if (text === 'Below') return rect(100, 120);
+      return rect(40, 80);
+    });
+    const range = blocksIn(target.view, { top: 50, bottom: 60, left: 0, right: 600 });
+    spy.mockRestore();
+    const columnsPos = at(target, 'Above', true) + 1;
+    expect(range).toEqual({ from: columnsPos, to: columnsPos + target.state.doc.child(1).nodeSize });
+    selectBlockRange(target.view, range);
+    expect(selectedBlocks(target.state)).toEqual(range);
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("Above"), paragraph("Below"))');
+  });
+
+  it('removes picked columns, the last one left becoming plain blocks again', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'), column('C'))] });
+    const columns = target.state.doc.child(0);
+    // the first two columns picked
+    const from = 1;
+    const to = from + columns.child(0).nodeSize + columns.child(1).nodeSize;
+    selectBlockRange(target.view, { from, to });
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("C"))');
+    // one step, so one undo brings the layout back
+    target.commands.undo();
+    expect(target.state.doc.toString()).toBe(
+      'doc(columns(column(paragraph("A")), column(paragraph("B")), column(paragraph("C"))))',
+    );
+  });
+
+  it('takes a column away with every block in it, keeping the others', () => {
+    const target = make({
+      type: 'doc',
+      content: [layout(column('A', 'A2'), column('B'), column('C'))],
+    });
+    const from = at(target, 'A') - 1;
+    selectBlockRange(target.view, { from, to: at(target, 'A2', true) + 1 });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("B")), column(paragraph("C"))))');
+  });
+
+  it('removes an empty column with backspace, the caret going to the end of the column before', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'), column(''))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("A")), column(paragraph("B"))))');
+    expect(caret(target)).toEqual({ text: 'B', offset: 1 });
+  });
+
+  it('unwraps the layout when backspace empties it down to one column', () => {
+    const target = make({ type: 'doc', content: [p('X'), layout(column('A', 'A2'), column(''))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("X"), paragraph("A"), paragraph("A2"))');
+    expect(caret(target)).toEqual({ text: 'A2', offset: 2 });
+  });
+
+  it('removes an empty first column with backspace, the caret going to the next one', () => {
+    const target = make({ type: 'doc', content: [layout(column(''), column('B'), column('C'))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("B")), column(paragraph("C"))))');
+    expect(caret(target)).toEqual({ text: 'B', offset: 0 });
+  });
+
+  it('removes a whole empty layout from the keyboard', () => {
+    const target = make({ type: 'doc', content: [p('X'), layout(column(''), column(''))] });
+    target.commands.setTextSelection(at(target, ''));
+    // the first column goes and the one left is a plain empty line, which goes like any other
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("X"), paragraph)');
+    expect(caret(target)).toEqual({ text: '', offset: 0 });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("X"))');
+  });
+
+  it('removes an empty column with delete, the caret going to the start of the next one', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column(''), column('C'))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("A")), column(paragraph("C"))))');
+    expect(caret(target)).toEqual({ text: 'C', offset: 0 });
+  });
+
+  it('keeps a column that still has other blocks, and turns an empty heading into a line first', () => {
+    const target = make({
+      type: 'doc',
+      content: [
+        layout(column('A', ''), {
+          type: 'column',
+          content: [{ type: 'heading', attrs: { level: 2 } }],
+        }),
+      ],
+    });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.child(0).childCount).toBe(2);
+    expect(target.state.doc.child(0).child(0).childCount).toBe(1);
+    // the heading
+    const heading = target.state.doc.child(0).child(1).child(0);
+    let headingPos = -1;
+    target.state.doc.descendants((node, pos) => {
+      if (node === heading) headingPos = pos;
+    });
+    target.commands.setTextSelection(headingPos + 1);
+    press(target, 'Backspace');
+    expect(target.state.doc.child(0).child(1).child(0).type.name).toBe('paragraph');
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"))');
+  });
+
+  it('removes the layout when a selection of words takes in all of it', () => {
+    const target = make({
+      type: 'doc',
+      content: [p('Above'), layout(column('A'), column('B')), p('Below')],
+    });
+    target.commands.setTextSelection({ from: at(target, 'A'), to: at(target, 'B', true) });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("Above"), paragraph("Below"))');
+  });
+
+  it('removes the columns a selection of words takes in whole, deleting the words in the others', () => {
+    const target = make({
+      type: 'doc',
+      content: [layout(column('Alpha'), column('Beta'), column('Gamma'))],
+    });
+    target.commands.setTextSelection({ from: at(target, 'Alpha') + 2, to: at(target, 'Gamma') + 2 });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe(
+      'doc(columns(column(paragraph("Al")), column(paragraph("mma"))))',
+    );
+    expect(caret(target)).toEqual({ text: 'Al', offset: 2 });
+  });
+
+  it('leaves the layout alone when a selection of words only touches its columns', () => {
+    const target = make({ type: 'doc', content: [layout(column('Alpha'), column('Beta'))] });
+    target.commands.setTextSelection({ from: at(target, 'Alpha') + 2, to: at(target, 'Beta') + 2 });
+    press(target, 'Backspace');
+    expect(target.state.doc.child(0).type.name).toBe('columns');
+    expect(target.state.doc.child(0).childCount).toBe(2);
+  });
+
+  it('deletes only the words when every word of one column is picked, keeping the column', () => {
+    const target = make({ type: 'doc', content: [layout(column('Hello'), column('B'))] });
+    // a double click on the only word of the column
+    target.commands.setTextSelection({ from: at(target, 'Hello'), to: at(target, 'Hello', true) });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph), column(paragraph("B"))))');
+    const lines = make({ type: 'doc', content: [layout(column('A', 'A2'), column('B'))] });
+    lines.commands.setTextSelection({ from: at(lines, 'A'), to: at(lines, 'A2', true) });
+    press(lines, 'Delete');
+    expect(lines.state.doc.toString()).toBe('doc(columns(column(paragraph), column(paragraph("B"))))');
+  });
+
+  it('removes the column of a block deleted from the block menu when it was the only one', async () => {
+    const { removeBlocks } = await import('./ColumnGrip');
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'), column('C'))] });
+    const pos = at(target, 'B') - 1;
+    const node = target.state.doc.nodeAt(pos)!;
+    target.view.dispatch(removeBlocks(target.state.tr, pos, pos + node.nodeSize));
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("A")), column(paragraph("C"))))');
+  });
+
+  it('no longer writes the column count on the row, which went stale when a column was removed', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'), column(''))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    const row = target.view.dom.querySelector('.columns') as HTMLElement;
+    expect(row.querySelectorAll(':scope > .column')).toHaveLength(2);
+    expect(row.getAttribute('style') ?? '').not.toContain('--columns');
+  });
+});

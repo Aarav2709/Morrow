@@ -19,7 +19,7 @@ import { FileAttachment, FileDrop, Image } from './Media';
 import type { BlockMenuRequest } from './BlockHandle';
 import { CopyFromInside, MarkdownPaste, PasteOnEmptyLine } from './MarkdownPaste';
 import { MultiSelect } from './MultiSelect';
-import { ColumnGrip } from './ColumnGrip';
+import { ColumnGrip, ColumnKeys } from './ColumnGrip';
 import { CustomEmojiText } from './CustomEmojiText';
 import { PageLink } from './PageLink';
 import type { PageLinkOptions } from './PageLink';
@@ -401,6 +401,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     Columns,
     Column,
     ColumnGrip,
+    ColumnKeys,
     Tabs,
     Tab,
     TableOfContents,

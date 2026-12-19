@@ -968,7 +968,10 @@ button.crumb:hover {
 }
 
 .pane[data-size='narrow'] .prose .columns {
-  grid-template-columns: 1fr;
+  flex-direction: column;
+}
+.pane[data-size='narrow'] .prose .column {
+  flex: none;
 }
 
 .pane[data-size='narrow'] .collection,

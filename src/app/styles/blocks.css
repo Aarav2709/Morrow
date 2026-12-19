@@ -1,12 +1,12 @@
 /* columns */
 
 .prose .columns {
-  display: grid;
-  grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr));
+  display: flex;
   gap: 28px;
   margin: 8px 0;
 }
 .prose .column {
+  flex: 1 1 0;
   min-width: 0;
   position: relative;
 }
@@ -25,7 +25,10 @@
 
 @media (max-width: 720px) {
   .prose .columns {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+  .prose .column {
+    flex: none;
   }
 }
 

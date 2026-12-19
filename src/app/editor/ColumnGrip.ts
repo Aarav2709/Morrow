@@ -1,7 +1,9 @@
 import { Extension } from '@tiptap/core';
+import { Slice } from '@tiptap/pm/model';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
+import { ReplaceAroundStep } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { t } from '../i18n';
 
@@ -43,6 +45,158 @@ export function moveColumn(
   dispatch(tr.scrollIntoView());
   return true;
 }
+
+// takes some columns out of the layout at a position. a single column left over is no layout any more, its
+// blocks take the layout's place the way notion has it, and with none left the layout goes as a whole.
+// prosemirror on its own refills a layout or a column with empty ones, so they could never be removed
+function dropColumns(tr: Transaction, at: number, drop: (index: number) => boolean): void {
+  const columns = tr.doc.nodeAt(at);
+  if (columns?.type.name !== 'columns') return;
+  const kept: number[] = [];
+  columns.forEach((_column, _offset, index) => {
+    if (!drop(index)) kept.push(index);
+  });
+  if (kept.length === columns.childCount) return;
+  if (kept.length === 0) {
+    tr.delete(at, at + columns.nodeSize);
+    return;
+  }
+  if (kept.length === 1) {
+    let start = at + 1;
+    for (let index = 0; index < kept[0]!; index++) start += columns.child(index).nodeSize;
+    const end = start + columns.child(kept[0]!).nodeSize;
+    // a step around the column's blocks, so the caret and anything else in them keeps its place
+    tr.step(new ReplaceAroundStep(at, at + columns.nodeSize, start + 1, end - 1, Slice.empty, 0));
+    return;
+  }
+  // the last first, so the places of the ones before stay the same
+  let end = at + columns.nodeSize - 1;
+  for (let index = columns.childCount - 1; index >= 0; index--) {
+    const size = columns.child(index).nodeSize;
+    if (drop(index)) tr.delete(end - size, end);
+    end -= size;
+  }
+}
+
+// deletes whole blocks, picked in the margin or from the block menu. columns taken in whole, or all the
+// blocks of a column, take their columns away too rather than leaving them behind empty
+export function removeBlocks(tr: Transaction, from: number, to: number): Transaction {
+  const $from = tr.doc.resolve(from);
+  const $to = tr.doc.resolve(to);
+  if ($from.depth > 0 && $from.sameParent($to)) {
+    const parent = $from.parent;
+    if (parent.type.name === 'columns') {
+      const first = $from.index();
+      const last = $to.index();
+      dropColumns(tr, $from.before(), (index) => index >= first && index < last);
+      return tr;
+    }
+    if (
+      parent.type.name === 'column' &&
+      $from.node(-1).type.name === 'columns' &&
+      from === $from.start() &&
+      to === $from.end()
+    ) {
+      const column = $from.index(-1);
+      dropColumns(tr, $from.before(-1), (index) => index === column);
+      return tr;
+    }
+  }
+  return tr.delete(from, to);
+}
+
+// backspace or delete in the empty line that is all a column holds takes the column away, the caret going
+// to the end of the column before or the start of the one after. columns keep the caret inside them, so
+// prosemirror's own keys did nothing there. an empty heading or code block turns into a line first
+function removeEmptyColumn(state: EditorState, dispatch: (tr: Transaction) => void, back: boolean): boolean {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.depth < 3 || $from.parent.type.name !== 'paragraph' || $from.parent.content.size)
+    return false;
+  const column = $from.node(-1);
+  const columns = $from.node(-2);
+  if (column.type.name !== 'column' || column.childCount !== 1 || columns.type.name !== 'columns')
+    return false;
+  const index = $from.index(-2);
+  const before = back ? index > 0 : index === columns.childCount - 1;
+  const target = before ? $from.before(-1) - 1 : $from.after(-1) + 1;
+  const tr = state.tr;
+  dropColumns(tr, $from.before(-2), (other) => other === index);
+  const bias = before ? -1 : 1;
+  tr.setSelection(Selection.near(tr.doc.resolve(tr.mapping.map(target, bias)), bias));
+  dispatch(tr.scrollIntoView());
+  return true;
+}
+
+// a selection of words that takes in whole columns takes those columns away, and a layout taken in whole
+// goes as a whole, where prosemirror only emptied them and left the layout on the page
+function deleteSelectedColumns(state: EditorState, dispatch: (tr: Transaction) => void): boolean {
+  const { selection, doc } = state;
+  if (selection.empty || !(selection instanceof TextSelection)) return false;
+  const { from, to } = selection;
+  const layouts: Array<{ at: number; node: PMNode; drop: Set<number> }> = [];
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name !== 'columns') return !node.isTextblock;
+    const drop = new Set<number>();
+    node.forEach((column, offset, index) => {
+      const start = pos + 1 + offset;
+      const end = start + column.nodeSize;
+      // where the words of the column start and end, a column of pictures alone is taken in by its edges
+      const first = Selection.findFrom(doc.resolve(start + 1), 1, true);
+      const last = Selection.findFrom(doc.resolve(end - 1), -1, true);
+      const low = first && first.from < end ? first.from : start;
+      const high = last && last.to > start ? last.to : end;
+      // words picked inside one column, all of them too, are only words, the column stays
+      const inside = from > start && to < end;
+      if (!inside && from <= low && to >= high) drop.add(index);
+    });
+    if (drop.size) layouts.push({ at: pos, node, drop });
+    return false;
+  });
+  if (!layouts.length) return false;
+  const tr = state.tr;
+  if (layouts.every((layout) => layout.drop.size === layout.node.childCount)) {
+    // the selection reaches out to the edges of the layouts it starts or ends in
+    let start = from;
+    let end = to;
+    for (const { at, node } of layouts) {
+      if (start > at && start < at + node.nodeSize) start = at;
+      if (end > at && end < at + node.nodeSize) end = at + node.nodeSize;
+    }
+    tr.delete(start, end);
+  } else {
+    // some of the columns of one layout: the words picked in the others are deleted as usual
+    if (layouts.length !== 1) return false;
+    const { at, node, drop } = layouts[0]!;
+    if (from < at || to > at + node.nodeSize) return false;
+    let end = at + node.nodeSize - 1;
+    for (let index = node.childCount - 1; index >= 0; index--) {
+      const size = node.child(index).nodeSize;
+      const start = end - size;
+      const low = Math.max(from, start + 1);
+      const high = Math.min(to, end - 1);
+      if (!drop.has(index) && low < high) tr.delete(low, high);
+      end = start;
+    }
+    dropColumns(tr, at, (index) => drop.has(index));
+  }
+  tr.setSelection(Selection.near(tr.doc.resolve(tr.mapping.map(from, -1)), -1));
+  dispatch(tr.scrollIntoView());
+  return true;
+}
+
+// backspace and delete take columns away once nothing is left in them
+export const ColumnKeys = Extension.create({
+  name: 'columnKeys',
+  // ahead of tiptap's own keys, which cannot get out of a column
+  priority: 1000,
+  addKeyboardShortcuts() {
+    const key = (back: boolean) => () => {
+      const { state, view } = this.editor;
+      return deleteSelectedColumns(state, view.dispatch) || removeEmptyColumn(state, view.dispatch, back);
+    };
+    return { Backspace: key(true), 'Shift-Backspace': key(true), Delete: key(false) };
+  },
+});
 
 const GRIP = `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="5" r="1.2"/><circle cx="7" cy="5" r="1.2"/><circle cx="11" cy="5" r="1.2"/><circle cx="3" cy="9" r="1.2"/><circle cx="7" cy="9" r="1.2"/><circle cx="11" cy="9" r="1.2"/></g></svg>`;
 

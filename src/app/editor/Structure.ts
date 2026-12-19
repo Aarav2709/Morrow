@@ -36,16 +36,10 @@ export const Columns = Node.create({
     return [{ tag: 'div[data-columns]' }];
   },
 
-  renderHTML({ node, HTMLAttributes }) {
-    return [
-      'div',
-      mergeAttributes(HTMLAttributes, {
-        'data-columns': '',
-        class: 'columns',
-        style: `--columns: ${node.childCount}`,
-      }),
-      0,
-    ];
+  // the columns share the row through css alone. a count written on the row went stale, prosemirror keeps
+  // the row's element when a column is taken away
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-columns': '', class: 'columns' }), 0];
   },
 
   addCommands() {
