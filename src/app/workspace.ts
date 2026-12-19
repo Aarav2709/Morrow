@@ -4,6 +4,7 @@ import { automationValues } from '../core/automations';
 import { backRelationUpdates, renamedRelationUpdates } from '../core/backRelations';
 import { dateKey } from '../core/daily';
 import { duplicateRow, formulaResult, rowsOf, setRelatedLookup } from '../core/database';
+import { renamedTemplateLinks } from '../core/templates';
 import { displayTitle } from '../core/model';
 import type { PageId, PageMeta, WorkspaceState } from '../core/model';
 import type { Result } from '../core/result';
@@ -117,12 +118,26 @@ function followRename(id: PageId): void {
   clearTimeout(pending.timer);
   renames.delete(id);
   if (!session) return;
-  const updates = renamedRelationUpdates(getState(), [{ id, from: pending.from }]);
-  if (!updates.length) return;
+  const renamed = [{ id, from: pending.from }];
+  const updates = renamedRelationUpdates(getState(), renamed);
+  // templates name their database by its path, so they keep finding it under its new name
+  const links = renamedTemplateLinks(getState(), renamed);
+  if (!updates.length && !links.length) return;
   const now = Date.now();
-  getSession().executeAll(
-    updates.map(({ id: rowId, values }) => ({ type: 'page.setProperties', id: rowId, values, now })),
-  );
+  getSession().executeAll([
+    ...updates.map(({ id: rowId, values }): Command => ({
+      type: 'page.setProperties',
+      id: rowId,
+      values,
+      now,
+    })),
+    ...links.map(({ id: templateId, extra }): Command => ({
+      type: 'page.setFields',
+      id: templateId,
+      extra,
+      now,
+    })),
+  ]);
 }
 
 function followPendingRenames(): void {

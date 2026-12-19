@@ -2,12 +2,12 @@ import { DateField } from './MonthPicker';
 import { Braces, Check, Columns3, ExternalLink, Palette, Pencil, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { stringify } from 'yaml';
-import { displayTitle } from '../../core/model';
+import { COMPUTED_TYPES, displayTitle } from '../../core/model';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropType } from '../../core/model';
 import { inferFrontmatterType } from '../../core/properties';
 import { findKey, MANAGED_KEYS } from '../../core/vault/frontmatter';
 import { RECURRENCE_KEYS } from '../../core/recurring';
-import { findTemplatesPage } from '../../core/templates';
+import { findTemplatesPage, TEMPLATE_FOR, TEMPLATE_KEYS } from '../../core/templates';
 import { tagColor } from '../../core/tags';
 import { useTagColors } from '../tagColors';
 import { TagColorMenu } from './TagColorMenu';
@@ -34,12 +34,15 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export function PageProperties({
   page,
   database,
+  template = null,
   editable,
   adding,
   onAdded,
 }: {
   page: PageMeta;
   database: { id: PageId; database: DatabaseDef } | null;
+  // set on a template for a database's rows: the values it gives a new row, kept by the properties' names
+  template?: { name: string; database: DatabaseDef } | null;
   editable: boolean;
   // set when the page header asked to add the first property
   adding: boolean;
@@ -51,15 +54,53 @@ export function PageProperties({
   const [settings, setSettings] = useState<{ prop: PropDef; anchor: HTMLElement } | null>(null);
   const [extraMenu, setExtraMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   const chosenTypes = usePropertyTypes();
+  // the values a template gives a new row are shown as its database's properties, unique ids are given to
+  // each row as it is made. a property named like one of the template's own settings, such as repeat, can not
+  // be given a value here, it would set the template repeating instead
+  const templateProps =
+    template?.database.properties.filter(
+      (prop) =>
+        !COMPUTED_TYPES.has(prop.type) &&
+        prop.type !== 'uniqueId' &&
+        !TEMPLATE_KEYS.includes(prop.name.toLowerCase()),
+    ) ?? [];
+  const templateNames = new Set([
+    ...templateProps.map((prop) => prop.name.toLowerCase()),
+    ...(template ? [TEMPLATE_FOR.toLowerCase()] : []),
+  ]);
   // a template's repeat settings have their own bar under its title
   const extraKeys = Object.keys(page.extra).filter(
-    (key) => !(isTemplate(page) && RECURRENCE_KEYS.includes(key.toLowerCase())),
+    (key) =>
+      !(isTemplate(page) && RECURRENCE_KEYS.includes(key.toLowerCase())) &&
+      !templateNames.has(key.toLowerCase()),
   );
   const props = database?.database.properties ?? [];
   const showNaming = editable && (naming || adding);
-  if (props.length === 0 && extraKeys.length === 0 && !showNaming && !(database && editable)) return null;
+  if (
+    props.length === 0 &&
+    extraKeys.length === 0 &&
+    templateProps.length === 0 &&
+    !showNaming &&
+    !(database && editable)
+  )
+    return null;
 
   const setExtra = (extra: Record<string, unknown>) => saveExtra(page.id, extra);
+
+  // an empty value leaves the property out, so the row keeps what it would have had without the template
+  const setTemplateValue = (prop: PropDef, value: unknown) => {
+    const key = findKey(page.extra, prop.name) ?? prop.name;
+    const { [key]: _old, ...rest } = page.extra;
+    const number = prop.type === 'number' && typeof value === 'string' && value.trim() ? Number(value) : NaN;
+    const next = Number.isFinite(number) ? number : value;
+    const empty =
+      next === undefined ||
+      next === null ||
+      next === '' ||
+      next === false ||
+      (Array.isArray(next) && !next.length);
+    setExtra(empty ? rest : { ...page.extra, [key]: next });
+  };
 
   const addKey = (name: string): boolean => {
     const clean = name.trim();
@@ -82,6 +123,38 @@ export function PageProperties({
 
   return (
     <section className="row-props" aria-label={t('properties.properties')}>
+      {template && templateProps.length > 0 && (
+        <p className="row-props-note muted small">
+          {t('properties.templateValues', { name: template.name })}
+        </p>
+      )}
+      {templateProps.map((prop) => {
+        const key = findKey(page.extra, prop.name);
+        return (
+          <div key={prop.id} className="row-prop">
+            <span className="row-prop-name" title={prop.name}>
+              <PropIcon type={prop.type} />
+              <span>{prop.name}</span>
+            </span>
+            <span className="row-prop-value">
+              <ExtraValue
+                propKey={prop.name}
+                type={templateValueType(prop)}
+                label={t('properties.valueOf', { key: prop.name, title: displayTitle(page) })}
+                value={templateValue(prop, key === undefined ? undefined : page.extra[key])}
+                editable={editable}
+                autoFocus={false}
+                choices={
+                  prop.type === 'select' || prop.type === 'multiSelect'
+                    ? prop.options.map((option) => option.name)
+                    : undefined
+                }
+                onChange={(value) => setTemplateValue(prop, value)}
+              />
+            </span>
+          </div>
+        );
+      })}
       {database &&
         props.map((prop) => (
           <div key={prop.id} className="row-prop">
@@ -260,6 +333,42 @@ const isTemplate = (page: PageMeta) =>
 
 // the kinds of value a property outside a database can hold. its type is the shape of its value
 type ExtraType = 'text' | 'number' | 'select' | 'multiSelect' | 'date' | 'checkbox' | 'url';
+
+function templateValueType(prop: PropDef): ExtraType {
+  switch (prop.type) {
+    case 'select':
+    case 'multiSelect':
+    case 'date':
+    case 'checkbox':
+    case 'number':
+    case 'url':
+      return prop.type;
+    default:
+      return 'text';
+  }
+}
+
+const LISTS: ReadonlySet<PropType> = new Set<PropType>(['multiSelect', 'relation', 'files']);
+
+// a template's value for a property in the shape the property's editor expects, as the template may have
+// been written by hand
+function templateValue(prop: PropDef, raw: unknown): unknown {
+  if (prop.type === 'checkbox')
+    return raw === true || (typeof raw === 'string' && /^(true|yes|x)$/i.test(raw.trim()));
+  if (raw instanceof Date) return raw.toISOString().slice(0, 10);
+  if (LISTS.has(prop.type))
+    return Array.isArray(raw)
+      ? raw.map(String)
+      : raw === null || raw === undefined || raw === ''
+        ? []
+        : String(raw)
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean);
+  if (prop.type === 'number' && typeof raw === 'number') return raw;
+  if (raw === null || raw === undefined) return '';
+  return Array.isArray(raw) ? (prop.type === 'select' ? String(raw[0] ?? '') : raw.join(', ')) : String(raw);
+}
 const EXTRA_TYPES: ExtraType[] = ['text', 'number', 'select', 'multiSelect', 'date', 'checkbox', 'url'];
 const WEB = /^https?:\/\/\S+$/i;
 
@@ -352,6 +461,7 @@ function ExtraValue({
   value,
   editable,
   autoFocus,
+  choices,
   onChange,
 }: {
   propKey: string;
@@ -360,6 +470,8 @@ function ExtraValue({
   value: unknown;
   editable: boolean;
   autoFocus: boolean;
+  // the options to choose from, when they are a database property's rather than the values seen in the vault
+  choices?: string[];
   onChange: (value: unknown) => void;
 }) {
   const [editingLinks, setEditingLinks] = useState(false);
@@ -388,6 +500,7 @@ function ExtraValue({
         {picker && (
           <ExtraOptionPicker
             propKey={propKey}
+            choices={choices}
             multi={type === 'multiSelect'}
             selected={chosen}
             anchor={picker}
@@ -477,7 +590,7 @@ function ExtraValue({
         }}
       />
     );
-  if (typeof value === 'string' && DAY.test(value))
+  if (typeof value === 'string' && (DAY.test(value) || (type === 'date' && !value)))
     return (
       <DateField label={label} value={value} disabled={!editable} onChange={(next) => onChange(next ?? '')} />
     );
@@ -532,6 +645,7 @@ function ExtraValue({
 // the choices for a select outside a database are the values this key already has across the vault
 function ExtraOptionPicker({
   propKey,
+  choices,
   multi,
   selected,
   anchor,
@@ -539,6 +653,7 @@ function ExtraOptionPicker({
   onChange,
 }: {
   propKey: string;
+  choices?: string[];
   multi: boolean;
   selected: string[];
   anchor: HTMLElement;
@@ -547,6 +662,7 @@ function ExtraOptionPicker({
 }) {
   const [query, setQuery] = useState('');
   const options = useMemo(() => {
+    if (choices) return [...new Set([...choices, ...selected])];
     const found = new Set<string>(selected);
     for (const page of Object.values(getState().pages)) {
       const value = page.extra[propKey];
@@ -554,7 +670,7 @@ function ExtraOptionPicker({
         if (typeof item === 'string' && item.trim() && !/^\[\[/.test(item)) found.add(item.trim());
     }
     return [...found].sort((a, b) => a.localeCompare(b));
-  }, [propKey, selected]);
+  }, [propKey, selected, choices]);
   const wanted = query.trim();
   const shown = options.filter((option) => option.toLowerCase().includes(wanted.toLowerCase()));
   const exact = options.some((option) => option.toLowerCase() === wanted.toLowerCase());

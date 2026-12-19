@@ -1417,6 +1417,11 @@ td:hover .prop-empty,
   font-family: var(--font-ui);
   font-size: var(--text-ui);
 }
+/* on a template for a database, above the values it gives new rows */
+.row-props-note {
+  margin: 0 0 4px;
+  padding: 0 8px;
+}
 .row-prop {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
@@ -3036,6 +3041,9 @@ td:hover .prop-empty,
 }
 .repeat-bar .select-button {
   min-width: 150px;
+}
+.repeat-bar input[type='time'] {
+  width: auto;
 }
 .repeat-picker {
   width: 300px;

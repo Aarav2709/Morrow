@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileText,
   Filter,
   GalleryVerticalEnd,
   GanttChart,
@@ -18,6 +19,7 @@ import {
   LayoutList,
   LayoutTemplate,
   Maximize2,
+  Pencil,
   Plus,
   Settings2,
   Table2,
@@ -72,11 +74,12 @@ import { newId, pickFiles, saveFile } from '../../platform/files';
 import { eventsToIcs, parseIcs } from '../../../core/ics';
 import { toast } from '../../ui';
 import { openPage } from '../../router';
-import { createRowFromTemplate, trashRows } from '../../operations';
-import { databaseTemplates } from '../../../core/templates';
+import { createRowFromTemplate, newDatabaseTemplate, trashRows } from '../../operations';
+import { databaseTemplates, defaultTemplate } from '../../../core/templates';
 import { getState, run, useWorkspace } from '../../workspace';
 import { usePreferences } from '../../platform/preferences';
 import { Menu } from '../Menu';
+import type { MenuEntry } from '../Menu';
 import { Popover } from '../Popover';
 import { Switch } from '../primitives';
 import { Emoji } from '../Emoji';
@@ -365,9 +368,7 @@ export function DatabaseView({
       )}
       {view.type !== 'table' && view.type !== 'dashboard' && view.type !== 'form' && editable && (
         <span className="db-new-rows">
-          <button type="button" className="db-new-row" onClick={() => newRowAndOpen(page.id, {})}>
-            <Plus size={14} /> {t('database.new')}
-          </button>
+          <NewRowButton dbId={page.id} onClick={() => newRowAndOpen(page.id, {})} />
           <FromTemplate dbId={page.id} />
         </span>
       )}
@@ -450,38 +451,93 @@ async function importIcs(dbId: PageId, propId: string): Promise<void> {
   toast(t('database.importedIcs', { count: events.length }));
 }
 
-// a new row from one of the database's templates, offered beside New when it has some. a row becomes one
-// with Save as template in its page's menu
+// the database's templates beside New: a row from one of them, a new template, the one new rows start from
+// and each to edit, where it can also be made to repeat. a row becomes one with Save as template in its
+// page's menu too
 function FromTemplate({ dbId }: { dbId: PageId }) {
   const state = useWorkspace();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const templates = databaseTemplates(state, dbId);
-  if (!templates.length) return null;
+  const chosen = defaultTemplate(state, dbId)?.id ?? null;
+  const setDefault = (id: PageId | null) =>
+    updateDatabase(dbId, ({ defaultTemplate: _old, ...rest }) =>
+      id ? { ...rest, defaultTemplate: id } : rest,
+    );
+  const entries: MenuEntry[] = templates.length
+    ? [
+        { heading: t('database.fromTemplate') },
+        ...templates.map((template): MenuEntry => ({
+          label: displayTitle(template),
+          icon: FileText,
+          onSelect: () => {
+            const id = createRowFromTemplate(dbId, template.id);
+            if (id) openPage(id);
+          },
+        })),
+        { separator: true },
+        {
+          label: t('database.defaultTemplate'),
+          icon: LayoutTemplate,
+          submenu: [
+            { label: t('database.emptyRow'), checked: chosen === null, onSelect: () => setDefault(null) },
+            ...templates.map((template): MenuEntry => ({
+              label: displayTitle(template),
+              checked: template.id === chosen,
+              onSelect: () => setDefault(template.id),
+            })),
+          ],
+        },
+        {
+          label: t('database.editTemplate'),
+          icon: Pencil,
+          submenu: templates.map((template): MenuEntry => ({
+            label: displayTitle(template),
+            onSelect: () => openPage(template.id),
+          })),
+        },
+        { label: t('database.newTemplate'), icon: Plus, onSelect: () => newDatabaseTemplate(dbId) },
+      ]
+    : [{ label: t('database.newTemplate'), icon: Plus, onSelect: () => newDatabaseTemplate(dbId) }];
   return (
     <>
-      <button type="button" className="db-new-row" onClick={(event) => setMenu(event.currentTarget)}>
-        <LayoutTemplate size={14} /> {t('database.fromTemplate')}
+      <button
+        type="button"
+        className="db-new-row"
+        aria-haspopup="menu"
+        onClick={(event) => setMenu(event.currentTarget)}
+      >
+        <LayoutTemplate size={14} /> {t('database.templates')}
       </button>
       {menu && (
-        <Menu
-          anchor={menu}
-          label={t('database.fromTemplate')}
-          onClose={() => setMenu(null)}
-          entries={templates.map((template) => ({
-            label: displayTitle(template),
-            onSelect: () => {
-              const id = createRowFromTemplate(dbId, template.id);
-              if (id) openPage(id);
-            },
-          }))}
-        />
+        <Menu anchor={menu} label={t('database.templates')} onClose={() => setMenu(null)} entries={entries} />
       )}
     </>
   );
 }
 
+// New, which says so when new rows start from a template
+function NewRowButton({ dbId, onClick }: { dbId: PageId; onClick: () => void }) {
+  const template = defaultTemplate(useWorkspace(), dbId);
+  return (
+    <button
+      type="button"
+      className="db-new-row"
+      title={template ? t('database.newFromDefault', { name: displayTitle(template) }) : undefined}
+      onClick={onClick}
+    >
+      <Plus size={14} /> {t('database.new')}
+    </button>
+  );
+}
+
+// a new row starts from the database's default template when it has one
+function newRow(dbId: PageId, values: Record<string, PropValue> = {}): PageId | null {
+  const template = defaultTemplate(getState(), dbId);
+  return template ? createRowFromTemplate(dbId, template.id, values) : createRow(dbId, values);
+}
+
 function newRowAndOpen(dbId: PageId, values: Record<string, PropValue>): void {
-  const id = createRow(dbId, values);
+  const id = newRow(dbId, values);
   if (id) openPage(id);
 }
 
@@ -1907,16 +1963,13 @@ function TableView({
       </table>
       {editable && (
         <span className="db-new-rows">
-          <button
-            type="button"
-            className="db-new-row"
+          <NewRowButton
+            dbId={dbId}
             onClick={() => {
-              const id = createRow(dbId);
+              const id = newRow(dbId);
               if (id) setFocusNew(id);
             }}
-          >
-            <Plus size={14} /> {t('database.new')}
-          </button>
+          />
           <FromTemplate dbId={dbId} />
         </span>
       )}

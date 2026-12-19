@@ -258,6 +258,8 @@ export interface DatabaseDef {
   uniqueNames?: boolean;
   // what the rows' names are called in its header, Name when missing
   titleName?: string;
+  // the template a new row starts from, one of the templates for this database
+  defaultTemplate?: PageId;
 }
 
 // option ids for selects, yyyy mm dd for dates

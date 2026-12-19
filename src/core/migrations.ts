@@ -329,6 +329,7 @@ export function normalizeDatabase(raw: unknown): DatabaseDef | null {
     ...(typeof raw.titleName === 'string' && raw.titleName.trim()
       ? { titleName: raw.titleName.trim().slice(0, 200) }
       : {}),
+    ...(validId(raw.defaultTemplate) ? { defaultTemplate: raw.defaultTemplate } : {}),
   };
 }
 
