@@ -1,9 +1,22 @@
 import { commitEditors } from './editor/commits';
 import { COPY_LEGACY_KEY } from './legacy';
 import { desktop } from './platform/desktop';
+import { startPreferences } from './platform/preferences';
+import { startWithVault } from './platform/vaultStorage';
+import { placeLeftIn } from './tabs';
 import { t } from './i18n';
 import { toast } from './ui';
 import { getSession } from './workspace';
+
+// the window starts over in a vault just picked, with that vault's own settings and tabs, where its open tab
+// was left. the address of a page in the vault it leaves means nothing there
+export async function restartIn(dir: string): Promise<void> {
+  const opening = (await desktop?.vault?.state().catch(() => null))?.current ?? dir;
+  startPreferences(opening);
+  startWithVault(opening);
+  history.replaceState(null, '', placeLeftIn(opening) ?? '#/');
+  window.location.reload();
+}
 
 // opens another folder: pending edits are saved, then the window starts over with the new vault
 export async function switchVault(dir: string, options: { copyLegacy?: boolean } = {}): Promise<boolean> {
@@ -21,7 +34,7 @@ export async function switchVault(dir: string, options: { copyLegacy?: boolean }
     return false;
   }
   if (options.copyLegacy) sessionStorage.setItem(COPY_LEGACY_KEY, '1');
-  window.location.reload();
+  await restartIn(dir);
   return true;
 }
 

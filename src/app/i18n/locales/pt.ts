@@ -308,7 +308,7 @@ export const pt: TranslationSchema = {
     vault: {
       knownTitle: 'Seus cofres',
       knownHelp:
-        'Os cofres que o Morrow conhece neste computador, na ordem do menu de cofres. Esquecer um só o tira desta lista, a pasta e os arquivos ficam onde estão.',
+        'Os cofres que o Morrow conhece neste computador, na ordem do menu de cofres. Cada um tem suas próprias abas, tema, idioma e configurações. Esquecer um só o tira desta lista, a pasta e os arquivos ficam onde estão.',
       open: 'Aberto',
       missing: 'Pasta não encontrada',
       forget: 'Esquecer',

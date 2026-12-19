@@ -38,6 +38,7 @@ import {
   useCalendars,
 } from '../calendars';
 import { pickFiles, saveFile } from '../platform/files';
+import { setVaultItem, vaultItem } from '../platform/vaultStorage';
 import { toast } from '../ui';
 import { Popover } from './Popover';
 import { ReminderOffsets } from './ReminderOffsets';
@@ -136,7 +137,7 @@ const LAYOUT_KEY = 'morrow.tasksLayout';
 
 function readLayout(): TaskLayout {
   try {
-    const value = localStorage.getItem(LAYOUT_KEY);
+    const value = vaultItem(LAYOUT_KEY);
     return value === 'month' || value === 'week' ? value : 'list';
   } catch {
     return 'list';
@@ -160,7 +161,7 @@ export function TasksView({ focus = null }: { focus?: CalendarFocus | null }) {
   const setLayout = (next: TaskLayout) => {
     setLayoutState(next);
     try {
-      localStorage.setItem(LAYOUT_KEY, next);
+      setVaultItem(LAYOUT_KEY, next);
     } catch {
       // the layout is only remembered for convenience
     }

@@ -303,7 +303,7 @@ export const en = {
     vault: {
       knownTitle: 'Your vaults',
       knownHelp:
-        'The vaults Morrow knows on this computer, in the order the vault menu lists them. Forgetting one only takes it off this list, its folder and files stay where they are.',
+        'The vaults Morrow knows on this computer, in the order the vault menu lists them. Each has its own tabs, theme, language and settings. Forgetting one only takes it off this list, its folder and files stay where they are.',
       open: 'Open',
       missing: 'Folder not found',
       forget: 'Forget',

@@ -5,6 +5,7 @@ import { desktop } from './platform/desktop';
 import type { SyncStatus } from './platform/desktop';
 import { t, tp } from './i18n';
 import { toast } from './ui';
+import { restartIn } from './vaults';
 import { getSession } from './workspace';
 
 const AUTO_SYNC_MS = 90_000;
@@ -206,6 +207,6 @@ export async function copyVaultFrom(peerId: string, dir: string): Promise<{ ok: 
   sessionStorage.setItem('morrow.syncAfterOpen', peerId);
   const selected = await vault.select(dir);
   if (!selected.ok) return { ok: false, error: selected.error ?? t('toasts.folderNotOpened') };
-  window.location.reload();
+  await restartIn(dir);
   return { ok: true };
 }

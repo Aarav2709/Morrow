@@ -31,7 +31,7 @@ import { COPY_LEGACY_KEY, copyLegacyInto, legacyPageCount } from './app/legacy';
 import { desktop } from './app/platform/desktop';
 import { newId } from './app/platform/files';
 import { desktopVaultBridge } from './app/platform/vault';
-import { resolvedTheme, getPreferences } from './app/platform/preferences';
+import { resolvedTheme, getPreferences, openPreferences } from './app/platform/preferences';
 import { toast } from './app/ui';
 import { setSession } from './app/workspace';
 import { startPlugins } from './app/plugins';
@@ -60,6 +60,9 @@ async function openWorkspace(): Promise<BootState> {
   if (!desktop?.vault) return { kind: 'desktopOnly' };
   const vault = await desktop.vault.open();
   if (!vault.ok || !vault.root) return { kind: 'choose', legacy: await legacyPageCount().catch(() => 0) };
+  // each vault has settings and tabs of its own on this computer
+  const known = await desktop.vault.state().catch(() => null);
+  openPreferences(vault.root, known?.recent.map((item) => item.path) ?? []);
   const repository = new VaultRepository(desktopVaultBridge(desktop.vault, vault.root), newId);
   const opened = await WorkspaceSession.open(repository);
   if (!opened.ok) return { kind: 'error', message: opened.error };

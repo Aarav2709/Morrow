@@ -5,6 +5,13 @@ import { COLORS } from '../../core/model';
 import type { ColorName } from '../../core/model';
 import { ATTACHMENT_LAYOUTS } from '../../core/vault/paths';
 import type { AttachmentLayout } from '../../core/vault/paths';
+import {
+  followOpenVault,
+  OPEN_VAULT_KEY,
+  openVaultStorage,
+  splitSharedStorage,
+  vaultKey,
+} from './vaultStorage';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type WritingFont = 'serif' | 'sans' | 'mono';
@@ -206,7 +213,20 @@ export interface Preferences {
   lastColor: { kind: 'text' | 'bg'; color: ColorName } | null;
 }
 
+// kept for each vault on its own, see vaultStorage. the ones under the plain name are from before that, and
+// what a vault without its own starts from
 const KEY = 'morrow.preferences';
+// what is about morrow on this computer rather than a vault, the same whichever one is open
+const SHARED = ['onboarded', 'checkUpdates', 'mcpEnabled'] as const;
+// what is about a vault's own pages, left behind when another vault starts from its settings
+const OF_PAGES = [
+  'expanded',
+  'canvasSizes',
+  'pageWidths',
+  'hiddenOutlines',
+  'shownOutlines',
+  'reminders',
+] as const;
 
 function defaultLocale(): SupportedLocale {
   if (typeof navigator !== 'undefined') {
@@ -371,11 +391,21 @@ export function tidySidebarOrder(order: SidebarItem[]): SidebarItem[] {
     .map(({ item }) => item);
 }
 
+// the open vault's settings as they were saved, with the shared ones as any vault last left them
+function saved(): Partial<Preferences> | null {
+  const shared = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Preferences> | null;
+  const own = JSON.parse(localStorage.getItem(vaultKey(KEY)) ?? 'null') as Partial<Preferences> | null;
+  if (!own || !shared) return own ?? shared;
+  return {
+    ...own,
+    ...Object.fromEntries(SHARED.flatMap((key) => (key in shared ? [[key, shared[key]]] : []))),
+  };
+}
+
 function read(): Preferences {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<Preferences>;
+    const parsed = saved();
+    if (!parsed) return defaults;
     return {
       locale: ['en', 'es', 'pt', 'ru'].includes(parsed.locale as SupportedLocale)
         ? (parsed.locale as SupportedLocale)
@@ -562,12 +592,50 @@ export function setPreferences(patch: Partial<Preferences>): void {
   }
   if ('spellcheck' in patch) applySpellcheck(current.spellcheck);
   try {
-    localStorage.setItem(KEY, JSON.stringify(current));
+    localStorage.setItem(vaultKey(KEY), JSON.stringify(current));
+    if (SHARED.some((key) => key in patch)) {
+      const shared = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Preferences> | null;
+      const now = Object.fromEntries(SHARED.map((key) => [key, current[key]]));
+      localStorage.setItem(KEY, JSON.stringify({ ...shared, ...now }));
+    }
   } catch {
     // storage can be unavailable, the preference still applies for this session
   }
   for (const listener of listeners) listener();
 }
+
+function reread(): void {
+  current = read();
+  for (const listener of listeners) listener();
+}
+
+// the settings of the vault that opened. the window starts with those of the one open last, which is
+// nearly always the same one
+export function openPreferences(vault: string, known: string[]): void {
+  splitSharedStorage(known, vault, KEY, 'morrow.tabs');
+  openVaultStorage(vault);
+  reread();
+}
+
+// a vault opened for the first time starts from the settings in use, and keeps its own from then on
+export function startPreferences(vault: string): void {
+  try {
+    if (localStorage.getItem(vaultKey(KEY, vault)) !== null) return;
+    const start: Partial<Preferences> = { ...current };
+    for (const key of OF_PAGES) delete start[key];
+    localStorage.setItem(vaultKey(KEY, vault), JSON.stringify(start));
+  } catch {
+    // it starts from the usual settings
+  }
+}
+
+// a window that stays open behind the main one, the quick capture box, takes on what changes there
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (event) => {
+    if (event.key !== null && event.key !== OPEN_VAULT_KEY && !event.key.startsWith(KEY)) return;
+    followOpenVault();
+    reread();
+  });
 
 // called whenever a preference changes, outside react
 export function subscribePreferences(listener: () => void): () => void {

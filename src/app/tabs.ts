@@ -1,6 +1,7 @@
 // tabs remember a place each, like a browser: the open tab follows wherever you go.
 // a tab can be split in two, each side with its own back and forward history
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { vaultKey } from './platform/vaultStorage';
 
 export type PaneId = 'main' | 'side';
 
@@ -27,6 +28,7 @@ interface TabState {
   closed: string[];
 }
 
+// kept for each vault on its own, a tab shows a page of the vault it was opened in
 const KEY = 'morrow.tabs';
 const MAX_TABS = 20;
 const MAX_HISTORY = 50;
@@ -47,7 +49,7 @@ function readPane(raw: unknown): PaneHistory | null {
 function load(): TabState {
   const here = window.location.hash || '#/';
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<TabState> | null;
+    const raw = JSON.parse(localStorage.getItem(vaultKey(KEY)) ?? 'null') as Partial<TabState> | null;
     const tabs = Array.isArray(raw?.tabs)
       ? raw.tabs
           .filter((tab): tab is Tab => typeof tab?.id === 'string' && typeof tab.hash === 'string')
@@ -83,13 +85,24 @@ function load(): TabState {
   };
 }
 
+// where another vault's open tab was left, for the window to start there when that vault opens
+export function placeLeftIn(vault: string): string | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(vaultKey(KEY, vault)) ?? 'null') as Partial<TabState> | null;
+    const tabs = Array.isArray(raw?.tabs) ? raw.tabs : [];
+    return readPane(tabs.find((tab) => tab?.id === raw?.active) ?? tabs[0])?.hash ?? null;
+  } catch {
+    return null;
+  }
+}
+
 let state: TabState | null = null;
 const current = (): TabState => (state ??= load());
 
 function set(next: TabState): void {
   state = next;
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.setItem(vaultKey(KEY), JSON.stringify(next));
   } catch {
     // not remembering tabs is harmless
   }

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { closeDialog, toast } from '../ui';
 import { addCustomEmoji, CUSTOM_PREFIX, emojiName, removeCustomEmoji, useCustomEmoji } from '../customEmoji';
 import { pickFiles } from '../platform/files';
+import { setVaultItem, vaultItem } from '../platform/vaultStorage';
 import { Emoji, emojiSrc } from './Emoji';
 import { FLAT_ICON_GROUPS, FLAT_ICONS, FlatIcon, flatIconValue, parseFlatIcon } from './flatIcons';
 import type { FlatIconGroup } from './flatIcons';
@@ -55,7 +56,7 @@ export function loadEmoji(): Promise<EmojiEntry[]> {
 
 export function readRecent(): string[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown;
+    const raw = JSON.parse(vaultItem(RECENT_KEY) ?? '[]') as unknown;
     return Array.isArray(raw)
       ? raw.filter((item): item is string => typeof item === 'string').slice(0, 24)
       : [];
@@ -77,7 +78,7 @@ interface Props {
 
 export function rememberEmoji(icon: string): void {
   try {
-    localStorage.setItem(
+    setVaultItem(
       RECENT_KEY,
       JSON.stringify([icon, ...readRecent().filter((item) => item !== icon)].slice(0, 24)),
     );

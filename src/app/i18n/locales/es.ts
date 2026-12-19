@@ -308,7 +308,7 @@ export const es: TranslationSchema = {
     vault: {
       knownTitle: 'Tus bóvedas',
       knownHelp:
-        'Las bóvedas que Morrow conoce en este ordenador, en el orden del menú de bóvedas. Olvidar una solo la quita de esta lista, su carpeta y sus archivos se quedan donde están.',
+        'Las bóvedas que Morrow conoce en este ordenador, en el orden del menú de bóvedas. Cada una tiene sus propias pestañas, tema, idioma y ajustes. Olvidar una solo la quita de esta lista, su carpeta y sus archivos se quedan donde están.',
       open: 'Abierta',
       missing: 'Carpeta no encontrada',
       forget: 'Olvidar',

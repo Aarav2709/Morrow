@@ -15,6 +15,7 @@ import type { GraphLink, GraphNode, GraphOptions } from '../../core/graph';
 import { displayTitle } from '../../core/model';
 import type { PageId } from '../../core/model';
 import { foldText } from '../../core/search';
+import { setVaultItem, vaultItem } from '../platform/vaultStorage';
 import { navigate, openPage } from '../router';
 import { useWorkspace } from '../workspace';
 import { TopBar } from './TopBar';
@@ -30,7 +31,7 @@ const VIEW_DEFAULTS: GraphOptions = { ...DEFAULT_GRAPH_OPTIONS, hierarchy: true,
 
 function readOptions(): GraphOptions {
   try {
-    const raw = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as Partial<GraphOptions>;
+    const raw = JSON.parse(vaultItem(OPTIONS_KEY) ?? '{}') as Partial<GraphOptions>;
     return {
       ...VIEW_DEFAULTS,
       tags: raw.tags === true,
@@ -73,7 +74,7 @@ export function GraphView({ focus }: { focus: PageId | null }) {
     const next = { ...options, ...patch };
     setOptions(next);
     try {
-      localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
+      setVaultItem(OPTIONS_KEY, JSON.stringify(next));
     } catch {
       // only a convenience
     }
