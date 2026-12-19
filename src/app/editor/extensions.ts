@@ -27,7 +27,7 @@ import { SlashCommand } from './SlashCommand';
 import { Spelling } from './Spelling';
 import { TextDirection } from './TextDirection';
 import { Bookmark, LinkMention, WebEmbed } from './WebBlocks';
-import { IndentedLines, KeepTab, lineContent, LineEdges } from './turnInto';
+import { DividerKeys, IndentedLines, KeepTab, lineContent, LineEdges } from './turnInto';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -354,6 +354,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     TaskList,
     TaskItem.configure({ nested: true }),
     IndentedLines,
+    DividerKeys,
     LineEdges,
     KeepTab,
     // columns are dragged wider or narrower at their edges, the widths are kept in the file

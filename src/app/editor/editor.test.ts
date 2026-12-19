@@ -1025,3 +1025,134 @@ describe('dropping a dragged block', () => {
     expect(items(target)).toEqual([['a'], ['b', 'X'], ['c']]);
   });
 });
+
+describe('backspace and delete beside a divider', () => {
+  const hr = { type: 'horizontalRule' };
+  const quote = (...lines: unknown[]) => ({ type: 'blockquote', content: lines });
+  const bullets = (...texts: string[]) => ({
+    type: 'bulletList',
+    content: texts.map((text) => ({ type: 'listItem', content: [p(text)] })),
+  });
+  const tasks = (...texts: string[]) => ({
+    type: 'taskList',
+    content: texts.map((text) => ({ type: 'taskItem', attrs: { checked: false }, content: [p(text)] })),
+  });
+  const press = (target: Editor, key: string) => {
+    const event = new KeyboardEvent('keydown', { key });
+    target.view.someProp('handleKeyDown', (handler) => handler(target.view, event));
+  };
+  // the position of the start or end of the first line holding the text, an empty one for no text
+  const at = (target: Editor, text: string, end = false) => {
+    let found = -1;
+    target.state.doc.descendants((node, pos) => {
+      if (found < 0 && node.isTextblock && node.textContent === text)
+        found = end ? pos + 1 + node.content.size : pos + 1;
+    });
+    return found;
+  };
+  const caret = (target: Editor) => {
+    const { selection } = target.state;
+    expect(selection.empty).toBe(true);
+    expect(selection.constructor.name).toBe('TextSelection');
+    return { text: selection.$from.parent.textContent, offset: selection.$from.parentOffset };
+  };
+
+  it('takes the divider away with backspace on an empty line under it, keeping the caret there', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, p('')] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph)');
+    expect(caret(target)).toEqual({ text: '', offset: 0 });
+  });
+
+  it('takes the divider away with backspace at the start of a line under it', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, p('B')] });
+    target.commands.setTextSelection(at(target, 'B'));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("B"))');
+    expect(caret(target)).toEqual({ text: 'B', offset: 0 });
+  });
+
+  it('takes the divider away with backspace when nothing is above it', () => {
+    const target = make({ type: 'doc', content: [hr, p('')] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph)');
+    expect(caret(target)).toEqual({ text: '', offset: 0 });
+  });
+
+  it('takes the divider away with delete on an empty line above it', () => {
+    const target = make({ type: 'doc', content: [p(''), hr, p('B')] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(paragraph, paragraph("B"))');
+    expect(caret(target)).toEqual({ text: '', offset: 0 });
+  });
+
+  it('takes the divider away with delete at the end of a line above it', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, p('B')] });
+    target.commands.setTextSelection(at(target, 'A', true));
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("B"))');
+    expect(caret(target)).toEqual({ text: 'A', offset: 1 });
+  });
+
+  it('takes the divider away with delete at the end of a list or task above it', () => {
+    for (const block of [bullets('One', 'Two'), tasks('One', 'Two')]) {
+      const target = make({ type: 'doc', content: [block, hr, p('B')] });
+      target.commands.setTextSelection(at(target, 'Two', true));
+      press(target, 'Delete');
+      expect(target.state.doc.childCount).toBe(2);
+      expect(target.state.doc.child(0).eq(target.schema.nodeFromJSON(block))).toBe(true);
+      expect(target.state.doc.child(1).textContent).toBe('B');
+      expect(caret(target)).toEqual({ text: 'Two', offset: 3 });
+      target.destroy();
+    }
+  });
+
+  it('takes the divider away with delete at the end of a quote, rather than moving it inside', () => {
+    const target = make({ type: 'doc', content: [quote(p('One')), hr, p('B')] });
+    target.commands.setTextSelection(at(target, 'One', true));
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(blockquote(paragraph("One")), paragraph("B"))');
+    expect(caret(target)).toEqual({ text: 'One', offset: 3 });
+  });
+
+  it('takes a divider inside a quote away with either key', () => {
+    const backspace = make({ type: 'doc', content: [quote(p('One'), hr, p(''))] });
+    backspace.commands.setTextSelection(at(backspace, ''));
+    press(backspace, 'Backspace');
+    expect(backspace.state.doc.toString()).toBe('doc(blockquote(paragraph("One"), paragraph))');
+    backspace.destroy();
+    const del = make({ type: 'doc', content: [quote(p(''), hr, p('Two'))] });
+    del.commands.setTextSelection(at(del, ''));
+    press(del, 'Delete');
+    expect(del.state.doc.toString()).toBe('doc(blockquote(paragraph, paragraph("Two")))');
+  });
+
+  it('still clears the bullet first on backspace at the start of a list under a divider', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, bullets('One')] });
+    target.commands.setTextSelection(at(target, 'One'));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), horizontalRule, paragraph("One"))');
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("One"))');
+    expect(caret(target)).toEqual({ text: 'One', offset: 0 });
+  });
+
+  it('gives the dashes back on backspace right after typing a divider', () => {
+    const target = make({ type: 'doc', content: [p('')] });
+    target.commands.setTextSelection(1);
+    type(target, '---');
+    expect(target.state.doc.firstChild?.type.name).toBe('horizontalRule');
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("---"))');
+  });
+
+  it('leaves a picked divider to be deleted as before', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, p('B')] });
+    target.commands.setNodeSelection(at(target, 'A', true) + 1);
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("B"))');
+  });
+});
