@@ -170,6 +170,10 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
     ...(raw.type === 'relation' && validId(raw.relation) && validId(raw.backProp)
       ? { backProp: raw.backProp as string }
       : {}),
+    ...(raw.type === 'relation' && raw.limit === 1 ? { limit: 1 as const } : {}),
+    ...(raw.type === 'relation' && Array.isArray(raw.showProps) && raw.showProps.some(validId)
+      ? { showProps: [...new Set(raw.showProps.filter(validId))].slice(0, 20) }
+      : {}),
     ...(raw.type === 'formula' && raw.notify === true ? { notify: true } : {}),
     ...(raw.type === 'formula' && typeof raw.notifyWhen === 'string' && raw.notifyWhen.trim()
       ? { notifyWhen: raw.notifyWhen.slice(0, 100) }

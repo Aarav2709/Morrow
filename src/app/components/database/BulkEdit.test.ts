@@ -121,6 +121,14 @@ describe('resolveBulkValue', () => {
       resolveBulkValue(['Alpha', 'Beta'], prop, { kind: 'list', items: ['alpha'], mode: 'remove' }),
     ).toEqual(['Beta']);
   });
+
+  it('keeps one page in a relation that holds one', () => {
+    const prop = { ...makeProp({ id: 'rel', name: 'Owner', type: 'relation' }), limit: 1 as const };
+    expect(resolveBulkValue(['Ann'], prop, { kind: 'list', items: ['Bo'], mode: 'add' })).toEqual(['Bo']);
+    expect(resolveBulkValue(null, prop, { kind: 'list', items: ['Ann', 'Bo'], mode: 'replace' })).toEqual([
+      'Bo',
+    ]);
+  });
 });
 
 describe('DatabaseView bulk selection and editing', () => {

@@ -872,6 +872,24 @@ html.is-printing body {
   color: var(--text-faint);
   cursor: default;
 }
+/* properties of a linked row shown after its name, set in the relation's settings */
+.relation-chip-prop {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-left: 5px;
+  border-left: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
+}
+.relation-chip-prop .chip {
+  line-height: 1.3;
+}
+.relation-show-list {
+  max-height: 180px;
+  margin-top: 0;
+}
 .relation-list {
   list-style: none;
   margin: 6px 0 0;

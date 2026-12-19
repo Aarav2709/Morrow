@@ -1,6 +1,6 @@
 import { rowsOf } from './database';
 import { displayTitle } from './model';
-import type { PageId, PageMeta, PropDef, PropValue, WorkspaceState } from './model';
+import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue, WorkspaceState } from './model';
 
 // a two-way relation: a relation property to another database's rows with a property there that points back,
 // each kept with the other's id in backProp. a row linked on one side shows up on the other by itself
@@ -27,16 +27,21 @@ function twoWayProps(
 }
 
 // what the other side of a row's two-way relations has to change to after the row's links changed: rows newly
-// linked get the row's name added, rows unlinked have it taken off
+// linked get the row's name added, rows unlinked have it taken off. a side that holds one page at most swaps the
+// old page for the new one, and the page it let go of stops pointing at it, so the two sides stay the same
 export function backRelationUpdates(
   prior: WorkspaceState,
   next: WorkspaceState,
   rowIds: Iterable<PageId>,
 ): Array<{ id: PageId; values: Record<string, PropValue> }> {
   const changes = new Map<PageId, Record<string, PropValue>>();
+  const valueIn = (page: PageMeta, propId: string) =>
+    titlesOf(changes.get(page.id)?.[propId] ?? page.properties[propId]);
+  const put = (page: PageMeta, propId: string, value: string[]) =>
+    changes.set(page.id, { ...changes.get(page.id), [propId]: value.length ? value : null });
   for (const id of rowIds) {
     const row = next.pages[id];
-    if (!row || row.trashedAt !== null) continue;
+    if (!row || row.trashedAt !== null || !row.parentId) continue;
     const name = displayTitle(row);
     for (const { prop, target, back } of twoWayProps(next, row)) {
       const before = titlesOf(prior.pages[id]?.properties[prop.id]);
@@ -50,18 +55,93 @@ export function backRelationUpdates(
         const adds = added.some((wanted) => same(wanted, title));
         const takes = removed.some((wanted) => same(wanted, title));
         if (!adds && !takes) continue;
-        const pending = changes.get(other.id) ?? {};
-        const current = titlesOf(pending[back.id] ?? other.properties[back.id]);
+        const current = valueIn(other, back.id);
         const has = current.some((item) => same(item, name));
-        const updated = adds
-          ? has
-            ? current
-            : [...current, name]
-          : current.filter((item) => !same(item, name));
-        if (updated.length === current.length && adds === has) continue;
-        changes.set(other.id, { ...pending, [back.id]: updated.length ? updated : null });
+        if (!adds) {
+          if (has)
+            put(
+              other,
+              back.id,
+              current.filter((item) => !same(item, name)),
+            );
+          continue;
+        }
+        if (back.limit === 1) {
+          if (has && current.length === 1) continue;
+          put(other, back.id, [name]);
+          const displaced = current.filter((item) => !same(item, name));
+          for (const left of rowsOf(next, row.parentId)) {
+            if (left.id === id || !displaced.some((item) => same(item, displayTitle(left)))) continue;
+            const links = valueIn(left, prop.id);
+            if (links.some((item) => same(item, title)))
+              put(
+                left,
+                prop.id,
+                links.filter((item) => !same(item, title)),
+              );
+          }
+          continue;
+        }
+        if (!has) put(other, back.id, [...current, name]);
       }
     }
+  }
+  return [...changes].map(([id, values]) => ({ id, values }));
+}
+
+// a relation that holds one page at most keeps the newest one when it is given more
+export function limitRelation(prop: PropDef, value: PropValue): PropValue {
+  if (prop.type !== 'relation' || prop.limit !== 1) return value;
+  const titles = titlesOf(value);
+  return titles.length > 1 ? [titles[titles.length - 1]!] : value;
+}
+
+// the relation made on the other side when a relation becomes two-way: in another database it is named for
+// this one, in the same database for the property it answers, either way under a name not yet taken there
+export function backPropDef(
+  target: DatabaseDef,
+  sourceId: PageId,
+  prop: PropDef,
+  base: string,
+  id: string,
+): PropDef {
+  const taken = new Set(target.properties.map((item) => item.name.toLowerCase()));
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+  return { id, name, type: 'relation', options: [], relation: sourceId, backProp: prop.id };
+}
+
+// a renamed page keeps its links: relations that named it by its old title name it by its new one. a title
+// another page still has is left alone, the links may well mean that page
+export function renamedRelationUpdates(
+  state: WorkspaceState,
+  renames: Iterable<{ id: PageId; from: string }>,
+): Array<{ id: PageId; values: Record<string, PropValue> }> {
+  const changes = new Map<PageId, Record<string, PropValue>>();
+  const live = Object.values(state.pages).filter((page) => page.trashedAt === null);
+  const databases = live.filter((page) => page.kind === 'database' && page.database);
+  for (const { id, from } of renames) {
+    const page = state.pages[id];
+    const old = from.trim();
+    if (!page || page.trashedAt !== null || !old) continue;
+    const name = displayTitle(page);
+    if (name === old) continue;
+    for (const database of databases)
+      for (const prop of database.database!.properties) {
+        if (prop.type !== 'relation') continue;
+        if (prop.relation && prop.relation !== page.parentId) continue;
+        const candidates = prop.relation ? rowsOf(state, prop.relation) : live;
+        if (candidates.some((other) => other.id !== id && same(displayTitle(other), old))) continue;
+        for (const row of rowsOf(state, database.id)) {
+          const current = titlesOf(changes.get(row.id)?.[prop.id] ?? row.properties[prop.id]);
+          if (!current.some((item) => same(item, old))) continue;
+          const renamed = current.map((item) => (same(item, old) ? name : item));
+          const unique = renamed.filter(
+            (item, index) => renamed.findIndex((other) => same(other, item)) === index,
+          );
+          changes.set(row.id, { ...changes.get(row.id), [prop.id]: unique });
+        }
+      }
   }
   return [...changes].map(([id, values]) => ({ id, values }));
 }

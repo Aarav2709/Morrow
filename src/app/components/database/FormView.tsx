@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { useState } from 'react';
+import { limitRelation } from '../../../core/backRelations';
 import { COMPUTED_TYPES } from '../../../core/model';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
 import { t } from '../../i18n';
@@ -33,7 +34,7 @@ export function formValues(fields: PropDef[], answers: Record<string, PropValue>
         .split(',')
         .map((name) => name.trim())
         .filter(Boolean);
-      if (names.length) values[prop.id] = names;
+      if (names.length) values[prop.id] = limitRelation(prop, names);
       continue;
     }
     values[prop.id] = value;

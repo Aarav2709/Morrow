@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Command } from '../core/commands';
 import { automationValues } from '../core/automations';
-import { backRelationUpdates } from '../core/backRelations';
+import { backRelationUpdates, renamedRelationUpdates } from '../core/backRelations';
 import { dateKey } from '../core/daily';
 import { duplicateRow, formulaResult, rowsOf, setRelatedLookup } from '../core/database';
 import { displayTitle } from '../core/model';
@@ -16,6 +16,9 @@ let session: WorkspaceSession | null = null;
 
 export function setSession(next: WorkspaceSession): void {
   session = next;
+  // a rename still waiting in the workspace open before belongs to it, not to this one
+  for (const pending of renames.values()) clearTimeout(pending.timer);
+  renames.clear();
   // a formula's rollup() finds a relation's rows in the workspace open now
   setRelatedLookup((titles, databaseId) => {
     const state = next.getState();
@@ -48,6 +51,9 @@ export function run(command: Command): Result<WorkspaceState> {
 }
 
 export function runAll(commands: Command[]): Result<WorkspaceState> {
+  // anything other than more typing in a title means the typing is done, a rename still waiting is followed
+  // first so the links this change makes or breaks name the page as it is called now
+  if (commands.some((command) => command.type !== 'page.rename')) followPendingRenames();
   const before = propertySnapshots(commands);
   const prior = getState();
   const result =
@@ -57,6 +63,7 @@ export function runAll(commands: Command[]): Result<WorkspaceState> {
     if (before) recordProperties(before);
     runAutomations(prior, result.value, commands);
     syncBackRelations(prior, commands);
+    followRenames(prior, commands);
     checkNames(commands);
   }
   return result;
@@ -88,6 +95,38 @@ function checkNames(commands: Command[]): void {
       }, 1200),
     );
   }
+}
+
+// relations name pages by title, so a renamed page is renamed in the relations that link to it. a title is
+// renamed on every key typed, so this waits until the typing stops, from the title it had before it started
+const renames = new Map<PageId, { from: string; timer: ReturnType<typeof setTimeout> }>();
+function followRenames(prior: WorkspaceState, commands: Command[]): void {
+  for (const command of commands) {
+    if (command.type !== 'page.rename') continue;
+    const id = command.id;
+    const pending = renames.get(id);
+    clearTimeout(pending?.timer);
+    const from = pending?.from ?? prior.pages[id]?.title ?? '';
+    renames.set(id, { from, timer: setTimeout(() => followRename(id), 1200) });
+  }
+}
+
+function followRename(id: PageId): void {
+  const pending = renames.get(id);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  renames.delete(id);
+  if (!session) return;
+  const updates = renamedRelationUpdates(getState(), [{ id, from: pending.from }]);
+  if (!updates.length) return;
+  const now = Date.now();
+  getSession().executeAll(
+    updates.map(({ id: rowId, values }) => ({ type: 'page.setProperties', id: rowId, values, now })),
+  );
+}
+
+function followPendingRenames(): void {
+  for (const id of [...renames.keys()]) followRename(id);
 }
 
 // a row linked or unlinked through a two-way relation is linked or unlinked on the other side too. these

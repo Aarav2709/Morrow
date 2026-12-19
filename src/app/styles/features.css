@@ -759,6 +759,15 @@ textarea.text-input.small {
   flex: 1;
   min-width: 0;
 }
+/* a new relation's choices sit under its name and type */
+.db-new-prop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.db-new-prop .field-inline {
+  margin-top: 0;
+}
 .db-prop-list {
   list-style: none;
   margin: 0;

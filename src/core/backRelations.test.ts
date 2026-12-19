@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { backRelationUpdates, fillBackRelation } from './backRelations';
+import {
+  backPropDef,
+  backRelationUpdates,
+  fillBackRelation,
+  limitRelation,
+  renamedRelationUpdates,
+} from './backRelations';
 import { newPageMeta } from './model';
-import type { PageMeta, PropValue, WorkspaceState } from './model';
+import type { PageMeta, PropDef, PropValue, WorkspaceState } from './model';
 
 const projects = newPageMeta({
   id: 'projects',
@@ -83,5 +89,88 @@ describe('two-way relations', () => {
       { id: 'acme', values: { projects: ['Film', 'Ad'] } },
       { id: 'globex', values: { projects: ['Ad'] } },
     ]);
+  });
+
+  it('swaps the old page for the new one on a side that holds one page, and unlinks the page let go of', () => {
+    const oneClient = {
+      ...clients,
+      database: {
+        ...clients.database!,
+        properties: [{ ...clients.database!.properties[0]!, limit: 1 as const }],
+      },
+    };
+    const pages = (...rows: PageMeta[]): WorkspaceState => ({
+      pages: Object.fromEntries([projects, oneClient, ...rows].map((page) => [page.id, page])),
+      docs: {},
+    });
+    const acme = row('acme', 'clients', 'Acme', { projects: ['Film'] });
+    const film = row('film', 'projects', 'Film', { clients: ['Acme'] });
+    const before = pages(film, acme, row('ad', 'projects', 'Ad'));
+    const after = pages(film, acme, row('ad', 'projects', 'Ad', { clients: ['Acme'] }));
+    expect(backRelationUpdates(before, after, ['ad'])).toEqual(
+      expect.arrayContaining([
+        { id: 'acme', values: { projects: ['Ad'] } },
+        { id: 'film', values: { clients: null } },
+      ]),
+    );
+  });
+
+  it('keeps a self relation with a separate property on the way back in step, like next and previous', () => {
+    const next: PropDef = {
+      id: 'next',
+      name: 'Next',
+      type: 'relation',
+      options: [],
+      relation: 'tasks',
+      backProp: 'prev',
+    };
+    const prev = backPropDef({ properties: [next], views: [] }, 'tasks', next, 'Next', 'prev');
+    expect(prev).toEqual({
+      id: 'prev',
+      name: 'Next 2',
+      type: 'relation',
+      options: [],
+      relation: 'tasks',
+      backProp: 'next',
+    });
+    const tasks = newPageMeta({
+      id: 'tasks',
+      parentId: null,
+      title: 'Tasks',
+      kind: 'database',
+      database: { properties: [next, { ...prev, name: 'Previous' }], views: [] },
+    });
+    const pages = (...rows: PageMeta[]): WorkspaceState => ({
+      pages: Object.fromEntries([tasks, ...rows].map((page) => [page.id, page])),
+      docs: {},
+    });
+    const plan = row('plan', 'tasks', 'Plan');
+    const before = pages(row('draft', 'tasks', 'Draft'), plan);
+    const after = pages(row('draft', 'tasks', 'Draft', { next: ['Plan'] }), plan);
+    expect(backRelationUpdates(before, after, ['draft'])).toEqual([
+      { id: 'plan', values: { prev: ['Draft'] } },
+    ]);
+    expect(fillBackRelation(after, 'tasks', next, 'tasks', 'prev')).toEqual([
+      { id: 'plan', values: { prev: ['Draft'] } },
+    ]);
+  });
+
+  it('keeps the newest page when a relation that holds one is given more', () => {
+    const prop: PropDef = { id: 'r', name: 'Owner', type: 'relation', options: [], limit: 1 };
+    expect(limitRelation(prop, ['Ann', 'Bo'])).toEqual(['Bo']);
+    expect(limitRelation(prop, ['Ann'])).toEqual(['Ann']);
+    expect(limitRelation({ ...prop, limit: undefined }, ['Ann', 'Bo'])).toEqual(['Ann', 'Bo']);
+  });
+
+  it('follows a renamed row in the relations that name it, unless another page has the old name', () => {
+    const film = row('film', 'projects', 'Movie', { clients: ['Acme'] });
+    const acme = row('acme', 'clients', 'Acme', { projects: ['film', 'Ad'] });
+    const current = state(film, acme, row('ad', 'projects', 'Ad'));
+    expect(renamedRelationUpdates(current, [{ id: 'film', from: 'Film' }])).toEqual([
+      { id: 'acme', values: { projects: ['Movie', 'Ad'] } },
+    ]);
+    const twin = row('film2', 'projects', 'Film');
+    expect(renamedRelationUpdates(state(film, acme, twin), [{ id: 'film', from: 'Film' }])).toEqual([]);
+    expect(renamedRelationUpdates(current, [{ id: 'film', from: 'Movie' }])).toEqual([]);
   });
 });

@@ -100,6 +100,10 @@ export interface PropDef {
   relation?: string;
   // the relation property in that database that points back here, making the two of them one two-way relation
   backProp?: string;
+  // a relation that holds one page at most, a new one taking the place of the old. no limit when not set
+  limit?: 1;
+  // properties of the related rows shown in the cell after each one's name, by id
+  showProps?: string[];
   // a formula notifies when a row's value comes to say notifyWhen, or is true when that is empty
   notify?: boolean;
   notifyWhen?: string;

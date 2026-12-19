@@ -472,6 +472,41 @@ describe('relation and formula properties', () => {
     expect(readProperty(prop, '[[A|alias]], [[B]]', () => 'x').value).toEqual(['A', 'B']);
   });
 
+  it('keeps the page limit of a relation and the properties it shows through a save and a load', async () => {
+    const { composeFrontmatter, managedFrontmatter, readPageText, renderPageText } =
+      await import('./vault/pageFile');
+    const database = {
+      properties: [
+        {
+          id: 'rel',
+          name: 'Owner',
+          type: 'relation' as const,
+          options: [],
+          relation: 'people',
+          backProp: 'owns',
+          limit: 1 as const,
+          showProps: ['role', 'team'],
+        },
+        { id: 'free', name: 'Links', type: 'relation' as const, options: [] },
+      ],
+      views: [],
+    };
+    const page = newPageMeta({ id: 'db', parentId: null, title: 'Tasks', kind: 'database', database });
+    const text = renderPageText(
+      composeFrontmatter(managedFrontmatter(page, 'Tasks', null), {}, null),
+      null,
+      '',
+    );
+    expect(text).toContain('limit: 1');
+    expect(readPageText(text).database).toEqual(database);
+    const odd = text.replace('limit: 1', 'limit: 3').replace('- role', '- "bad id!"');
+    expect(readPageText(odd).database!.properties[0]).toEqual({
+      ...database.properties[0],
+      limit: undefined,
+      showProps: ['team'],
+    });
+  });
+
   it('writes a files property as links to the files and shows their names', async () => {
     const { readProperty, writeProperty } = await import('./vault/pageFile');
     const { formatValue } = await import('./database');

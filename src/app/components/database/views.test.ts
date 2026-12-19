@@ -37,5 +37,7 @@ describe('a form', () => {
     const fields = formFields(database, []);
     expect(fields.map((prop) => prop.id)).toEqual(['n', 'r', 't']);
     expect(formValues(fields, { n: '3', r: 'Ana, Bo', t: '' })).toEqual({ n: 3, r: ['Ana', 'Bo'] });
+    const one = fields.map((prop) => (prop.id === 'r' ? { ...prop, limit: 1 as const } : prop));
+    expect(formValues(one, { r: 'Ana, Bo' })).toEqual({ r: ['Bo'] });
   });
 });

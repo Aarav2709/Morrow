@@ -3,7 +3,7 @@ import { rowsOf } from '../../../core/database';
 import { Check, ExternalLink, FileText, Image as ImageIcon, Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
-import { fileName, formatValue, formulaResult } from '../../../core/database';
+import { fileName, formatValue, formulaResult, valueOf } from '../../../core/database';
 import { displayTitle } from '../../../core/model';
 import { findPagesByTitle, resolveLinkTarget } from '../../../core/search';
 import { openPage } from '../../router';
@@ -29,6 +29,10 @@ import { Menu } from '../Menu';
 import { Popover } from '../Popover';
 import { PROP_ICONS } from './propIcons';
 import { ensureOption, setValue, updateDatabase } from './data';
+import { RelationLimit, SelfTwoWay } from './RelationOptions';
+import { makeTwoWay, relationTargets } from './relations';
+import { Select } from '../Select';
+import { Switch } from '../primitives';
 import { propLabel } from '../../i18n/labels';
 
 export function Chip({ option }: { option: Pick<SelectOption, 'name' | 'color'> }) {
@@ -85,7 +89,7 @@ export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropVal
     case 'date':
       return <span className="prop-text">{formatDay(String(value))}</span>;
     case 'relation':
-      return <RelationChips targets={Array.isArray(value) ? value : [String(value)]} />;
+      return <RelationChips targets={Array.isArray(value) ? value : [String(value)]} prop={prop} />;
     case 'files':
       return <FileChips paths={Array.isArray(value) ? value : [String(value)]} />;
     default:
@@ -236,17 +240,34 @@ function FilesInput({
   );
 }
 
-// related pages as small links, a name that no longer matches a page is shown faded
-export function RelationChips({ targets }: { targets: string[] }) {
+// the page when it is one of the rows, nothing when it lives somewhere else
+const rowIn = (rows: PageMeta[], id: PageId | null) =>
+  id && rows.some((row) => row.id === id) ? id : undefined;
+
+// related pages as small links, a name that no longer matches a page is shown faded. a relation to one
+// database finds each among its rows, so a page elsewhere with the same name is never the one shown, and
+// shows the properties of each row it was set to
+export function RelationChips({ targets, prop }: { targets: string[]; prop?: PropDef }) {
   const state = useWorkspace();
+  const target = prop?.relation ? state.pages[prop.relation] : undefined;
+  const rows = target?.database ? rowsOf(state, target.id) : null;
+  const shown = (prop?.showProps ?? []).flatMap((id) => {
+    const item = target?.database?.properties.find((candidate) => candidate.id === id);
+    return item ? [item] : [];
+  });
   return (
     <>
-      {targets.map((target) => {
-        const id = resolveLinkTarget(state, target);
+      {targets.map((wanted) => {
+        const key = wanted.trim().toLowerCase();
+        // a link written by hand as a file name or a path still finds its row, as long as it is one of them
+        const id = rows
+          ? (rows.find((row) => displayTitle(row).toLowerCase() === key)?.id ??
+            rowIn(rows, resolveLinkTarget(state, wanted)))
+          : resolveLinkTarget(state, wanted);
         const page = id ? state.pages[id] : undefined;
         return (
           <span
-            key={target}
+            key={wanted}
             role="link"
             tabIndex={0}
             className={`relation-chip${page ? '' : ' is-missing'}`}
@@ -254,7 +275,7 @@ export function RelationChips({ targets }: { targets: string[] }) {
             title={
               page
                 ? t('database.openTitle', { title: displayTitle(page) })
-                : t('database.doesNotExist', { target })
+                : t('database.doesNotExist', { target: wanted })
             }
             onClick={(event) => {
               if (!page) return;
@@ -264,7 +285,23 @@ export function RelationChips({ targets }: { targets: string[] }) {
             onKeyDown={(event) => event.key === 'Enter' && page && openPage(page.id)}
           >
             {page && <PageIcon page={page} />}
-            {page ? displayTitle(page) : target}
+            {page ? displayTitle(page) : wanted}
+            {page &&
+              target?.database &&
+              shown.map((item) => {
+                const value = valueOf(page, item.id, target.database ?? undefined);
+                // a relation shown inside a relation stays words, so rows that link to each other never loop,
+                // and files stay words too, a link inside the link to the row would be one too many
+                return value === null || value === '' || value === false ? null : (
+                  <span key={item.id} className="relation-chip-prop" title={item.name}>
+                    {item.type === 'relation' || item.type === 'files' ? (
+                      formatValue(item, value)
+                    ) : (
+                      <PropertyDisplay prop={item} value={value} />
+                    )}
+                  </span>
+                );
+              })}
           </span>
         );
       })}
@@ -313,7 +350,7 @@ export function PropertyInput({
             onClick={(event) => setPicker(event.currentTarget)}
           >
             {targets.length === 0 && editable && <span className="prop-empty">{t('database.empty')}</span>}
-            <RelationChips targets={targets} />
+            <RelationChips targets={targets} prop={prop} />
           </button>
           {picker && (
             <RelationPicker
@@ -751,6 +788,13 @@ export function NewProperty({
   const [name, setName] = useState('');
   const [type, setType] = useState<PropType>('text');
   const [typeMenu, setTypeMenu] = useState<HTMLElement | null>(null);
+  // a relation is set up as it is made: what it links to, whether it shows there too and how many it holds
+  const [relation, setRelation] = useState('');
+  const [twoWay, setTwoWay] = useState(false);
+  const [separate, setSeparate] = useState(false);
+  const [limit, setLimit] = useState<1 | undefined>(undefined);
+  const state = useWorkspace();
+  const relationTarget = relation ? state.pages[relation] : undefined;
   const TypeIcon = PROP_ICONS[type];
   const add = () => {
     const clean = name.trim();
@@ -762,53 +806,95 @@ export function NewProperty({
       toast(t('toasts.propNameDuplicate', { name: clean }), { tone: 'error' });
       return;
     }
-    updateDatabase(dbId, (current) => ({
-      ...current,
-      properties: [...current.properties, { id: newId(), name: clean, type, options: [] }],
-    }));
+    const id = newId();
+    const linked = type === 'relation' && relationTarget?.database ? relation : '';
+    const prop: PropDef = {
+      id,
+      name: clean,
+      type,
+      options: [],
+      ...(linked ? { relation: linked } : {}),
+      ...(type === 'relation' && limit ? { limit } : {}),
+    };
+    if (!updateDatabase(dbId, (current) => ({ ...current, properties: [...current.properties, prop] })))
+      return;
+    if (linked && twoWay) makeTwoWay(dbId, id, linked === dbId && separate);
     setName('');
+    setRelation('');
+    setTwoWay(false);
+    setSeparate(false);
+    setLimit(undefined);
     onDone?.();
   };
   return (
     <form
-      className="db-rule"
+      className="db-new-prop"
       onSubmit={(event) => {
         event.preventDefault();
         add();
       }}
     >
-      <input
-        className="text-input small"
-        placeholder={t('database.newProperty')}
-        aria-label={t('page.newPropertyNameAria')}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <button
-        type="button"
-        className="button small db-type-button"
-        aria-label={t('database.type')}
-        aria-haspopup="menu"
-        onClick={(event) => setTypeMenu(typeMenu ? null : event.currentTarget)}
-      >
-        <TypeIcon size={14} /> {propLabel(type)}
-      </button>
-      {typeMenu && (
-        <Menu
-          anchor={typeMenu}
-          label={t('database.type')}
-          onClose={() => setTypeMenu(null)}
-          entries={PROP_TYPES.map((item) => ({
-            label: propLabel(item),
-            icon: PROP_ICONS[item],
-            checked: item === type,
-            onSelect: () => setType(item),
-          }))}
+      <div className="db-rule">
+        <input
+          className="text-input small"
+          placeholder={t('database.newProperty')}
+          aria-label={t('page.newPropertyNameAria')}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
         />
+        <button
+          type="button"
+          className="button small db-type-button"
+          aria-label={t('database.type')}
+          aria-haspopup="menu"
+          onClick={(event) => setTypeMenu(typeMenu ? null : event.currentTarget)}
+        >
+          <TypeIcon size={14} /> {propLabel(type)}
+        </button>
+        {typeMenu && (
+          <Menu
+            anchor={typeMenu}
+            label={t('database.type')}
+            onClose={() => setTypeMenu(null)}
+            entries={PROP_TYPES.map((item) => ({
+              label: propLabel(item),
+              icon: PROP_ICONS[item],
+              checked: item === type,
+              onSelect: () => setType(item),
+            }))}
+          />
+        )}
+        <button type="submit" className="button small" disabled={!name.trim()}>
+          {t('common.add')}
+        </button>
+      </div>
+      {type === 'relation' && (
+        <>
+          <label className="field">
+            <span>{t('database.relationTo')}</span>
+            <Select<string>
+              label={t('database.relationTo')}
+              value={relationTarget?.database ? relation : ''}
+              options={relationTargets(state, dbId)}
+              onChange={setRelation}
+            />
+          </label>
+          {relationTarget?.database && (
+            <label className="field-inline">
+              <span>{t('database.twoWay', { database: displayTitle(relationTarget) })}</span>
+              <Switch
+                label={t('database.twoWay', { database: displayTitle(relationTarget) })}
+                checked={twoWay}
+                onChange={setTwoWay}
+              />
+            </label>
+          )}
+          {relationTarget?.database && twoWay && relation === dbId && (
+            <SelfTwoWay separate={separate} onChange={setSeparate} />
+          )}
+          <RelationLimit limit={limit} onChange={setLimit} />
+        </>
       )}
-      <button type="submit" className="button small" disabled={!name.trim()}>
-        {t('common.add')}
-      </button>
     </form>
   );
 }
@@ -853,7 +939,7 @@ function FormulaCell({ dbId, prop, row }: { dbId: PageId; prop: PropDef; row: Pa
   return <span className="prop-text formula-value">{formatValue(prop, result.value)}</span>;
 }
 
-// pick pages to relate a row to, searching every page by title
+// pick pages to relate a row to, among a database's rows or searching every page by title
 function RelationPicker({
   row,
   prop,
@@ -881,7 +967,14 @@ function RelationPicker({
       : findPagesByTitle(state, query, 12)
   ).filter((page) => page.id !== row.id);
   const toggle = (title: string) => {
-    const next = chosen.has(title.toLowerCase())
+    const on = chosen.has(title.toLowerCase());
+    // a relation that holds one page swaps the old one for the one picked, and is done
+    if (prop.limit === 1 && !on) {
+      setValue(row.id, prop.id, [title]);
+      onClose();
+      return;
+    }
+    const next = on
       ? targets.filter((target) => target.toLowerCase() !== title.toLowerCase())
       : [...targets, title];
     setValue(row.id, prop.id, next.length ? next : null);

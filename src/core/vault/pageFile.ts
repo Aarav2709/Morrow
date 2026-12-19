@@ -303,6 +303,8 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(prop.type === 'text' && prop.wrap ? { wrap: true } : {}),
       ...(prop.type === 'relation' && prop.relation ? { relation: prop.relation } : {}),
       ...(prop.type === 'relation' && prop.relation && prop.backProp ? { backProp: prop.backProp } : {}),
+      ...(prop.type === 'relation' && prop.limit === 1 ? { limit: 1 } : {}),
+      ...(prop.type === 'relation' && prop.showProps?.length ? { showProps: [...prop.showProps] } : {}),
       ...(prop.type === 'formula' && prop.notify ? { notify: true } : {}),
       ...(prop.type === 'formula' && prop.notify && prop.notifyWhen ? { notifyWhen: prop.notifyWhen } : {}),
     })),

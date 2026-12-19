@@ -3,6 +3,8 @@ import { trashRows } from '../../operations';
 import { useState } from 'react';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue } from '../../../core/model';
 import { COMPUTED_TYPES, displayTitle } from '../../../core/model';
+import { limitRelation } from '../../../core/backRelations';
+import { rowsOf } from '../../../core/database';
 import { findPagesByTitle } from '../../../core/search';
 import { t } from '../../i18n';
 import { useWorkspace } from '../../workspace';
@@ -32,7 +34,8 @@ export function resolveBulkValue(current: PropValue, prop: PropDef, action: Bulk
     const mode = action.kind === 'list' ? action.mode : 'replace';
     const keyOf = (item: string) => (prop.type === 'relation' ? item.toLowerCase() : item);
 
-    if (mode === 'replace') return chosen.length ? chosen : null;
+    // a relation that holds one page keeps the newest given
+    if (mode === 'replace') return chosen.length ? limitRelation(prop, chosen) : null;
     if (mode === 'add') {
       const seen = new Set(existing.map(keyOf));
       const merged = [...existing];
@@ -43,7 +46,7 @@ export function resolveBulkValue(current: PropValue, prop: PropDef, action: Bulk
           merged.push(item);
         }
       }
-      return merged.length ? merged : null;
+      return merged.length ? limitRelation(prop, merged) : null;
     }
     const removeKeys = new Set(chosen.map(keyOf));
     const remaining = existing.filter((item) => !removeKeys.has(keyOf(item)));
@@ -332,11 +335,23 @@ function BulkEditPopover({
   const renderRelationEditor = () => {
     const soleSelectedId = selectedRows.length === 1 ? selectedRows[0]!.id : null;
     const chosen = new Set(items.map((item) => item.toLowerCase()));
-    const found = findPagesByTitle(state, query, 12).filter((page) => page.id !== soleSelectedId);
+    // a relation to one database offers its rows, a relation to any page searches them all
+    const wanted = query.trim().toLowerCase();
+    const found = (
+      prop.relation
+        ? rowsOf(state, prop.relation)
+            .filter((page) => !wanted || displayTitle(page).toLowerCase().includes(wanted))
+            .slice(0, 50)
+        : findPagesByTitle(state, query, 12)
+    ).filter((page) => page.id !== soleSelectedId);
     const toggle = (title: string) => {
       const lower = title.toLowerCase();
       setItems((current) =>
-        chosen.has(lower) ? current.filter((item) => item.toLowerCase() !== lower) : [...current, title],
+        chosen.has(lower)
+          ? current.filter((item) => item.toLowerCase() !== lower)
+          : prop.limit === 1
+            ? [title]
+            : [...current, title],
       );
     };
     return (
