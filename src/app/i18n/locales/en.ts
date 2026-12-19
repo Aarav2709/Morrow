@@ -1746,6 +1746,10 @@ export const en = {
     opened: 'Opened',
     refused: 'The model declined to help with this.',
     cutShort: 'The reply was cut short because it got too long.',
+    contextFull:
+      'Context window limit reached. The conversation no longer fits the model. Start a new chat, or give the model a longer context length in its settings.',
+    contextLikely:
+      'Context window limit most likely reached: the model returned an error ({status}) without saying why. Start a new chat, or give the model a longer context length in its settings.',
     stopped: 'Stopped.',
     tooManySteps: 'Stopped after many steps. Send a message to carry on.',
     couldNotConnect: 'Could not connect.',

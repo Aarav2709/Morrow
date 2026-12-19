@@ -145,7 +145,14 @@ export type AssistantTurnResult =
       // what was searched for on the web during the turn, by the provider itself
       searches?: string[];
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      // context: the conversation no longer fits the model, contextLikely: a model on this computer failed
+      // without a reason, which is what it does when the conversation outgrows its context window
+      code?: 'context' | 'contextLikely' | null;
+      status?: number | null;
+    };
 
 // the optional assistant, its key never leaves the main process
 export interface DesktopAssistantApi {

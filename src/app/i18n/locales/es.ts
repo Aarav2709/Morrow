@@ -1761,6 +1761,10 @@ export const es: TranslationSchema = {
     opened: 'Abrió',
     refused: 'El modelo se negó a ayudar con esto.',
     cutShort: 'La respuesta se cortó porque era demasiado larga.',
+    contextFull:
+      'Se alcanzó el límite de la ventana de contexto. La conversación ya no cabe en el modelo. Empieza una conversación nueva o dale al modelo una longitud de contexto mayor en sus ajustes.',
+    contextLikely:
+      'Lo más probable es que se haya alcanzado el límite de la ventana de contexto: el modelo devolvió un error ({status}) sin decir por qué. Empieza una conversación nueva o dale al modelo una longitud de contexto mayor en sus ajustes.',
     stopped: 'Detenido.',
     tooManySteps: 'Se detuvo tras muchos pasos. Envía un mensaje para continuar.',
     couldNotConnect: 'No se pudo conectar.',
