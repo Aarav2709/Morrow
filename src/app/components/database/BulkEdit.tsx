@@ -2,6 +2,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { trashRows } from '../../operations';
 import { useState } from 'react';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue } from '../../../core/model';
+import { validContact } from '../../../core/contact';
 import { COMPUTED_TYPES, displayTitle } from '../../../core/model';
 import { limitRelation } from '../../../core/backRelations';
 import { rowsOf } from '../../../core/database';
@@ -68,6 +69,8 @@ export function resolveBulkValue(current: PropValue, prop: PropDef, action: Bulk
     }
     case 'date':
     case 'url':
+    case 'email':
+    case 'phone':
       return action.text.trim() || null;
     case 'text':
       return action.text || null;
@@ -218,6 +221,10 @@ function BulkEditPopover({
       case 'date':
       case 'url':
         return text.trim().length > 0;
+      case 'email':
+      case 'phone':
+        // the same address or number goes on every row, so a typo is caught before it is
+        return text.trim().length > 0 && validContact(prop.type, text.trim());
       default:
         return text.length > 0;
     }
@@ -438,7 +445,16 @@ function BulkEditPopover({
                     ? 'url'
                     : 'text'
             }
+            inputMode={prop.type === 'email' ? 'email' : prop.type === 'phone' ? 'tel' : undefined}
             aria-label={t('database.value')}
+            aria-invalid={(text.trim() !== '' && !validContact(prop.type, text.trim())) || undefined}
+            title={
+              text.trim() && !validContact(prop.type, text.trim())
+                ? prop.type === 'email'
+                  ? t('database.invalidEmail')
+                  : t('database.invalidPhone')
+                : undefined
+            }
             placeholder={t('database.value')}
             value={text}
             onChange={(event) => setText(event.target.value)}

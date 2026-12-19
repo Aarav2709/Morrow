@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { limitRelation } from '../../../core/backRelations';
+import { validContact } from '../../../core/contact';
 import { COMPUTED_TYPES } from '../../../core/model';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
 import { t } from '../../i18n';
@@ -37,9 +38,23 @@ export function formValues(fields: PropDef[], answers: Record<string, PropValue>
       if (names.length) values[prop.id] = limitRelation(prop, names);
       continue;
     }
+    if ((prop.type === 'email' || prop.type === 'phone') && typeof value === 'string') {
+      if (value.trim()) values[prop.id] = value.trim();
+      continue;
+    }
     values[prop.id] = value;
   }
   return values;
+}
+
+// the first answer a row can't take as it is, such as an email address with a typo, null when all are fine
+export function invalidAnswer(fields: PropDef[], answers: Record<string, PropValue>): PropDef | null {
+  return (
+    fields.find((prop) => {
+      const value = answers[prop.id];
+      return !validContact(prop.type, typeof value === 'string' ? value.trim() : (value ?? null));
+    }) ?? null
+  );
 }
 
 // a new row asked for one question at a time, the way a form is filled in: its name and each property the
@@ -62,6 +77,13 @@ export function FormView({
   const send = () => {
     if (!title.trim()) {
       toast(t('database.formNeedsName'), { tone: 'error' });
+      return;
+    }
+    const wrong = invalidAnswer(fields, answers);
+    if (wrong) {
+      toast(wrong.type === 'email' ? t('database.invalidEmail') : t('database.invalidPhone'), {
+        tone: 'error',
+      });
       return;
     }
     if (createRow(dbId, formValues(fields, answers), title.trim())) {
@@ -171,6 +193,32 @@ function FormInput({
             );
           })}
         </div>
+      );
+    }
+    case 'email':
+    case 'phone': {
+      const text = typeof value === 'string' ? value : '';
+      // marked once something is typed, the form is not sent until it is an address or a number
+      const invalid = !validContact(prop.type, text.trim());
+      return (
+        <input
+          className={`text-input${invalid ? ' is-invalid' : ''}`}
+          type="text"
+          inputMode={prop.type === 'email' ? 'email' : 'tel'}
+          spellCheck={false}
+          aria-label={prop.name}
+          aria-invalid={invalid || undefined}
+          title={
+            invalid
+              ? prop.type === 'email'
+                ? t('database.invalidEmail')
+                : t('database.invalidPhone')
+              : undefined
+          }
+          value={text}
+          disabled={!editable}
+          onChange={(event) => onChange(event.target.value)}
+        />
       );
     }
     default:

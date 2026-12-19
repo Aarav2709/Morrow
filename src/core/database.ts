@@ -1,4 +1,5 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
+import { contactType } from './contact';
 import { AUTO_COLORS, COMPUTED_TYPES, displayTitle } from './model';
 export { TOTALS } from './model';
 import type {
@@ -630,6 +631,8 @@ export function inferType(values: string[]): PropType {
   )
     return 'date';
   if (filled.every((value) => /^https?:\/\/\S+$/i.test(value))) return 'url';
+  const contact = contactType(filled);
+  if (contact) return contact;
   const distinct = new Set(filled.map((value) => value.toLowerCase()));
   if (filled.some((value) => value.includes(', ')) && distinct.size < Math.max(4, filled.length)) {
     const parts = new Set(

@@ -47,6 +47,8 @@ export const PROP_TYPES: readonly PropType[] = [
   'date',
   'checkbox',
   'url',
+  'email',
+  'phone',
   'files',
   'relation',
   'formula',

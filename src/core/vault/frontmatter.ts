@@ -207,6 +207,9 @@ export function updateFrontmatter(
 }
 
 function same(a: unknown, b: unknown): boolean {
+  // a phone number or any other text written without quotes reads as a number, it is the same value and
+  // keeps the way it was written
+  if (typeof a === 'number' && typeof b === 'string') return String(a) === b;
   return JSON.stringify(a) === JSON.stringify(b);
 }
 

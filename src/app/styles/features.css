@@ -1088,6 +1088,28 @@ td:hover .prop-empty,
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
+.prop-contact {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.prop-contact:hover,
+.prop-contact:focus-visible {
+  color: var(--text);
+  text-decoration-color: var(--text-muted);
+}
+/* an email or a phone number that would reach no one is kept as written, and marked */
+.prop-input.is-invalid,
+.prop-text.is-invalid {
+  text-decoration: underline wavy var(--danger);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.text-input.is-invalid,
+.text-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
 .prop-progress {
   display: inline-flex;
   align-items: center;

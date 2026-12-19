@@ -297,9 +297,12 @@ fn set_background_settings<R: Runtime>(app: AppHandle<R>, settings: BackgroundSe
     Ok(())
 }
 
-fn is_web_url(url: &str) -> bool {
+// addresses handed to the system: web pages to the browser, mailto: to the mail app and tel: to the call app
+fn is_external_url(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
-    lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")
+    ["http://", "https://", "mailto:", "tel:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
 }
 
 // blocking work, files above all, runs off the threads that answer the interface
@@ -402,7 +405,7 @@ fn set_zoom<R: Runtime>(window: WebviewWindow<R>, factor: f64) {
 
 #[tauri::command]
 fn open_external<R: Runtime>(app: AppHandle<R>, url: String) {
-    if is_web_url(&url) {
+    if is_external_url(&url) {
         let _ = app.opener().open_url(url, None::<&str>);
     }
 }
@@ -1663,7 +1666,7 @@ fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             if !internal && framed(url.as_str()) {
                 return true;
             }
-            if !internal && is_web_url(url.as_str()) {
+            if !internal && is_external_url(url.as_str()) {
                 let _ = handle.opener().open_url(url.as_str(), None::<&str>);
             }
             internal
@@ -1905,6 +1908,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hands_only_web_mail_and_call_addresses_to_the_system() {
+        assert!(is_external_url("https://example.com"));
+        assert!(is_external_url("MAILTO:ada@example.com"));
+        assert!(is_external_url("tel:+442079460000"));
+        assert!(!is_external_url("file:///etc/passwd"));
+        assert!(!is_external_url("javascript:alert(1)"));
+        assert!(!is_external_url("C:/Windows/system32/calc.exe"));
+    }
 
     #[test]
     fn reads_file_bytes_android_sends_as_json() {

@@ -561,7 +561,7 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 export function openExternal(url: string): void {
-  if (!/^(https?:|mailto:)/i.test(url)) return;
+  if (!/^(https?:|mailto:|tel:)/i.test(url)) return;
   if (desktop) void desktop.openExternal(url);
   else window.open(url, '_blank', 'noopener,noreferrer');
 }

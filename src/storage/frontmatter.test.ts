@@ -116,6 +116,37 @@ describe('frontmatter from other apps', () => {
     await session.close();
   });
 
+  it('reads email and phone columns as written and saves them back unchanged', async () => {
+    const vault = new MemoryVault({
+      'People.md':
+        '---\nkind: database\ndatabase:\n  properties:\n    - id: mail\n      name: Email\n      type: email\n    - id: tel\n      name: Phone\n      type: phone\n  views: []\n---\n',
+      'People/Ada.md': "---\nEmail: ada@example.com\nPhone: '+44 20 7946 0000'\n---\n",
+      'People/Bo.md': '---\nEmail: bo at home\nPhone: 5550100\n---\n',
+    });
+    const session = await open(vault);
+    const people = session.getState().pages[idOf(session, 'People')]!.database!;
+    expect(people.properties.map((prop) => prop.type)).toEqual(['email', 'phone']);
+    const ada = idOf(session, 'Ada');
+    const bo = idOf(session, 'Bo');
+    expect(session.getState().pages[ada]!.properties).toEqual({
+      mail: 'ada@example.com',
+      tel: '+44 20 7946 0000',
+    });
+    // a typo and a number written without quotes are kept as they are
+    expect(session.getState().pages[bo]!.properties).toEqual({ mail: 'bo at home', tel: '5550100' });
+    await runAll(session, [
+      { type: 'page.rename', id: bo, title: 'Bo Li', now: 3 },
+      { type: 'page.setProperties', id: ada, values: { tel: '+1 555 123 4567' }, now: 3 },
+    ]);
+    expect(vault.text('People/Bo Li.md')).toBe('---\nEmail: bo at home\nPhone: 5550100\n---\n');
+    expect(vault.text('People/Ada.md')).toBe("---\nEmail: ada@example.com\nPhone: '+1 555 123 4567'\n---\n");
+    // the database page keeps both types
+    await runAll(session, [{ type: 'page.rename', id: idOf(session, 'People'), title: 'Contacts', now: 4 }]);
+    expect(vault.text('Contacts.md')).toContain('type: email');
+    expect(vault.text('Contacts.md')).toContain('type: phone');
+    await session.close();
+  });
+
   it('keeps a value the column can not hold instead of dropping it', async () => {
     const vault = new MemoryVault({
       'Tasks.md':

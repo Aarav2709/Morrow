@@ -30,6 +30,8 @@ export function formulaAs(prop: PropDef, value: FormulaValue): PropValue | undef
       return value === true || value === 'true';
     case 'text':
     case 'url':
+    case 'email':
+    case 'phone':
       return String(value);
     default:
       return undefined;

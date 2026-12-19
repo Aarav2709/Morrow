@@ -1,10 +1,12 @@
 import { ArrowRight, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { TODAY } from '../../../core/automations';
+import { validContact } from '../../../core/contact';
 import type { Automation } from '../../../core/automations';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
 import { t } from '../../i18n';
 import { newId } from '../../platform/files';
+import { toast } from '../../ui';
 import { updateDatabase } from './data';
 
 // the values a property can be watched for or set to, in words
@@ -41,6 +43,7 @@ function readValue(prop: PropDef | undefined, text: string): PropValue {
   if (!prop) return null;
   if (prop.type === 'checkbox') return text === 'true';
   if (prop.type === 'number') return Number(text);
+  if (prop.type === 'email' || prop.type === 'phone') return text.trim();
   return text;
 }
 
@@ -60,7 +63,7 @@ export function AutomationsPanel({ dbId, database }: { dbId: PageId; database: D
     ['select', 'multiSelect', 'checkbox'].includes(prop.type),
   );
   const settable = database.properties.filter((prop) =>
-    ['select', 'multiSelect', 'checkbox', 'date', 'text', 'number'].includes(prop.type),
+    ['select', 'multiSelect', 'checkbox', 'date', 'text', 'number', 'email', 'phone'].includes(prop.type),
   );
   const [whenProp, setWhenProp] = useState(watchable[0]?.id ?? '');
   const [whenValue, setWhenValue] = useState('');
@@ -86,6 +89,12 @@ export function AutomationsPanel({ dbId, database }: { dbId: PageId; database: D
           ? wantedThen.slice(1).trim()
           : '';
     if (wantedThen === FORMULA && !formula) return;
+    if (!formula && !validContact(thenDef.type, wantedThen.trim())) {
+      toast(thenDef.type === 'email' ? t('database.invalidEmail') : t('database.invalidPhone'), {
+        tone: 'error',
+      });
+      return;
+    }
     save([
       ...automations,
       {

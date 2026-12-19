@@ -1,8 +1,9 @@
 import { DateField } from '../MonthPicker';
 import { rowsOf } from '../../../core/database';
-import { Check, ExternalLink, FileText, Image as ImageIcon, Plus, X } from 'lucide-react';
+import { Check, ExternalLink, FileText, Image as ImageIcon, Mail, Phone, Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
+import { contactHref, validContact } from '../../../core/contact';
 import { fileName, formatValue, formulaResult, valueOf } from '../../../core/database';
 import { displayTitle } from '../../../core/model';
 import { findPagesByTitle, resolveLinkTarget } from '../../../core/search';
@@ -92,9 +93,52 @@ export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropVal
       return <RelationChips targets={Array.isArray(value) ? value : [String(value)]} prop={prop} />;
     case 'files':
       return <FileChips paths={Array.isArray(value) ? value : [String(value)]} />;
+    case 'email':
+    case 'phone':
+      return <ContactLink type={prop.type} value={String(value)} />;
     default:
       return <span className="prop-text">{formatValue(prop, value)}</span>;
   }
+}
+
+// what the mail or call button and link say for an address or a number
+function contactLabel(type: 'email' | 'phone', text: string): string {
+  return type === 'email'
+    ? t('database.emailTo', { address: text.trim() })
+    : t('database.callNumber', { number: text.trim() });
+}
+
+function invalidContact(type: PropType): string {
+  return type === 'email' ? t('database.invalidEmail') : t('database.invalidPhone');
+}
+
+// an email or a phone number on a card that opens the system's mail or call app, one that would reach no one
+// is shown as written and marked
+export function ContactLink({ type, value }: { type: 'email' | 'phone'; value: string }) {
+  const href = contactHref(type, value);
+  if (!href)
+    return (
+      <span className="prop-text is-invalid" title={invalidContact(type)}>
+        {value}
+      </span>
+    );
+  const open = (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
+    openExternal(href);
+  };
+  return (
+    <span
+      role="link"
+      tabIndex={0}
+      className="prop-text prop-contact"
+      title={contactLabel(type, value)}
+      aria-label={contactLabel(type, value)}
+      onClick={open}
+      onKeyDown={(event) => event.key === 'Enter' && open(event)}
+    >
+      {value}
+    </span>
+  );
 }
 
 const PICTURE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
@@ -439,6 +483,42 @@ export function PropertyInput({
           )}
         </span>
       );
+    case 'email':
+    case 'phone': {
+      const text = typeof value === 'string' ? value : '';
+      const href = contactHref(prop.type, text);
+      const invalid = !validContact(prop.type, text);
+      const Icon = prop.type === 'email' ? Mail : Phone;
+      return (
+        <span className="prop-url" title={invalid ? invalidContact(prop.type) : undefined}>
+          <DraftInput
+            type="text"
+            inputMode={prop.type === 'email' ? 'email' : 'tel'}
+            invalid={invalid}
+            label={label}
+            value={text}
+            editable={editable}
+            onCommit={(next) => {
+              const clean = next.trim();
+              setValue(row.id, prop.id, clean || null);
+              // kept as typed so nothing is lost, but said at once so a typo is caught
+              if (!validContact(prop.type, clean)) toast(invalidContact(prop.type), { tone: 'error' });
+            }}
+          />
+          {href && (
+            <button
+              type="button"
+              className="icon-button tiny"
+              aria-label={contactLabel(prop.type, text)}
+              title={contactLabel(prop.type, text)}
+              onClick={() => openExternal(href)}
+            >
+              <Icon size={13} />
+            </button>
+          )}
+        </span>
+      );
+    }
     case 'select':
     case 'multiSelect': {
       const ids = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
@@ -544,6 +624,8 @@ export function DraftInput({
   onDone,
   wrap = false,
   multiline = false,
+  inputMode,
+  invalid,
 }: {
   type: 'text' | 'number' | 'url';
   label: string;
@@ -557,6 +639,10 @@ export function DraftInput({
   onDone?: () => void;
   wrap?: boolean;
   multiline?: boolean;
+  // the keyboard a phone shows, the field itself stays plain text so what is typed is kept exactly
+  inputMode?: 'email' | 'tel';
+  // a saved value that is not what the field asks for, kept but marked
+  invalid?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -632,8 +718,11 @@ export function DraftInput({
   }, [wrap]);
   const field = {
     autoFocus,
-    className: className ?? 'prop-input',
+    inputMode,
+    spellCheck: inputMode ? false : undefined,
+    className: `${className ?? 'prop-input'}${invalid ? ' is-invalid' : ''}`,
     'aria-label': label,
+    'aria-invalid': invalid || undefined,
     placeholder: placeholder ?? (editable ? t('database.empty') : ''),
     value: shown,
     readOnly: !editable,

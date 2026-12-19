@@ -1,5 +1,6 @@
 // turns pages into a small static website: plain html files, one stylesheet, no scripts and nothing loaded from elsewhere
 import { canvasFromDoc } from './canvas';
+import { contactHref } from './contact';
 import { formatValue, rowsOf, valueOf } from './database';
 import { docToPlainText, inlineText } from './doc';
 import { linksInDoc } from './links';
@@ -34,7 +35,7 @@ export interface Site {
 const escape = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const SAFE_HREF = /^(https?:|mailto:)/i;
+const SAFE_HREF = /^(https?:|mailto:|tel:)/i;
 
 export function buildSite(state: WorkspaceState, options: SiteOptions): Site {
   const root = options.rootId ? state.pages[options.rootId] : undefined;
@@ -563,7 +564,13 @@ export function databaseHtml(state: WorkspaceState, page: PageMeta, context: Ren
       const target = context.href(row.id);
       const title = escape(displayTitle(row));
       const cells = database.properties
-        .map((prop) => `<td>${escape(formatValue(prop, valueOf(row, prop.id, database)))}</td>`)
+        .map((prop) => {
+          const value = valueOf(row, prop.id, database);
+          const text = escape(formatValue(prop, value));
+          // an email or a phone number opens the reader's mail or call app
+          const href = contactHref(prop.type, value);
+          return `<td>${href ? `<a href="${escape(href)}">${text}</a>` : text}</td>`;
+        })
         .join('');
       return `<tr><td>${target ? `<a href="${target}">${title}</a>` : title}</td>${cells}</tr>`;
     })
