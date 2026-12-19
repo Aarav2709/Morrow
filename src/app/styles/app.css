@@ -1944,6 +1944,15 @@ html.is-printing .window-controls {
   display: none;
 }
 
+/* a full screen window has no buttons of its own, f11 or the palette brings it back */
+[data-desktop][data-fullscreen] {
+  --window-controls-width: 0px;
+}
+
+[data-fullscreen] .window-controls {
+  display: none;
+}
+
 @media print {
   .window-controls {
     display: none;
@@ -1955,8 +1964,10 @@ html.is-printing .window-controls {
   padding-right: calc(8px + var(--window-controls-width, 0px));
 }
 
-[data-desktop='darwin'] .sidebar-header,
-[data-desktop='darwin'] .sidebar-collapsed .tab-bar {
+/* room for the mac's own buttons at the start of the row. full screen shows them over the page only when the
+   pointer reaches the top, so it keeps no room */
+[data-desktop='darwin']:not([data-fullscreen]) .sidebar-header,
+[data-desktop='darwin']:not([data-fullscreen]) .sidebar-collapsed .tab-bar {
   padding-left: 84px;
 }
 
@@ -1965,7 +1976,7 @@ html.is-printing .window-controls {
   padding-right: calc(12px + var(--window-controls-width, 0px));
 }
 
-[data-desktop='darwin'] .app.focus-mode .pane[data-pane='main'] .topbar {
+[data-desktop='darwin']:not([data-fullscreen]) .app.focus-mode .pane[data-pane='main'] .topbar {
   padding-left: 84px;
 }
 
@@ -1975,7 +1986,10 @@ html.is-printing .window-controls {
     padding-right: calc(12px + var(--window-controls-width, 0px));
   }
 
-  [data-desktop='darwin'] .main:has(> .tab-bar.is-single) .pane[data-pane='main'] .topbar {
+  [data-desktop='darwin']:not([data-fullscreen])
+    .main:has(> .tab-bar.is-single)
+    .pane[data-pane='main']
+    .topbar {
     padding-left: 84px;
   }
 }

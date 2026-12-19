@@ -363,6 +363,8 @@ export interface DesktopBridge {
   setTheme(theme: 'light' | 'dark', color?: string): void;
   // the native window buttons of the electron versions, which took the colours under them
   paintTitleBar?(color: string, symbolColor: string): void;
+  // the window filling the whole screen without its bars, or back as it was
+  toggleFullscreen?(): Promise<void>;
   openExternal(url: string): Promise<void>;
   showDataFolder(): Promise<void>;
   writeAutoBackup(json: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;

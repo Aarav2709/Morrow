@@ -822,6 +822,7 @@ export const es: TranslationSchema = {
       view_sidebar: 'Mostrar u ocultar barra lateral',
       view_reading: 'Modo lectura',
       view_focus: 'Modo concentración',
+      view_fullscreen: 'Pantalla completa',
       view_theme: 'Cambiar tema claro u oscuro',
       view_settings: 'Ajustes',
       view_shortcuts: 'Atajos de teclado',

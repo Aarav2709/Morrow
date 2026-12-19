@@ -207,6 +207,11 @@ export function tauriBridge(): DesktopBridge | null {
     frameAllowed: (url) => invoke<boolean>('frame_allowed', { url }),
     ...(['win32', 'darwin', 'linux'].includes(info.platform)
       ? {
+          // the web view has no full screen of its own for f11, the window itself goes full screen
+          async toggleFullscreen() {
+            const current = getCurrentWindow();
+            await current.setFullscreen(!(await current.isFullscreen()));
+          },
           backgroundSettings: () => invoke<BackgroundSettings>('background_settings'),
           setBackgroundSettings: (settings: BackgroundSettings) =>
             invoke<void>('set_background_settings', { settings }),
@@ -329,6 +334,8 @@ function setupWindow(platform: string, run: (id: string) => Promise<unknown>): v
     if (mobile) return;
     if (event.button !== 0 || !(event.target instanceof Element)) return;
     if (!event.target.closest(DRAG_AREAS) || event.target.closest(NOT_DRAGGABLE)) return;
+    // a full screen window stays where it is, dragging would pull it off the screen
+    if (document.documentElement.hasAttribute('data-fullscreen')) return;
     event.preventDefault();
     if (event.detail === 2) void current.toggleMaximize();
     else void current.startDragging();
@@ -361,8 +368,19 @@ function setupWindow(platform: string, run: (id: string) => Promise<unknown>): v
     }
     return open(url, ...rest);
   };
-  // a mac has its own buttons, and a phone has no window of its own to move or close
-  if (platform === 'darwin' || mobile) return;
+  // a phone has no window of its own to move, close or put in full screen
+  if (mobile) return;
+  // full screen has no window to move or close, so the buttons step aside, and on a mac the room kept for its
+  // own buttons goes too. going in or out resizes the window, and it may open full screen the way it was left
+  const markFullscreen = () =>
+    void current
+      .isFullscreen()
+      .then((fullscreen) => document.documentElement.toggleAttribute('data-fullscreen', fullscreen))
+      .catch(() => undefined);
+  markFullscreen();
+  window.addEventListener('resize', markFullscreen);
+  // a mac has its own buttons
+  if (platform === 'darwin') return;
   const add = () => {
     if (document.querySelector('.window-controls')) return;
     const controls = document.createElement('div');

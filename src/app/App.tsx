@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from './i18n';
-import { allActions, matchesShortcut, runAction } from './actions';
+import { ACTION_SHORTCUTS, allActions, matchesShortcut, runAction } from './actions';
 import { CommandPalette } from './components/CommandPalette';
 import { Dialogs } from './components/Dialogs';
 import { ReviewView } from './components/ReviewView';
@@ -93,6 +93,13 @@ function useGlobalShortcuts() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       const ui = getUi();
+      // full screen is the window's own, so it goes in and out over a dialog too
+      const fullscreen = ACTION_SHORTCUTS.fullscreen;
+      if (fullscreen && matchesShortcut(event, fullscreen)) {
+        event.preventDefault();
+        runAction('view.fullscreen');
+        return;
+      }
       if (ui.dialog) return;
       if (event.key === 'Escape' && ui.focusMode && !ui.palette) {
         setUi({ focusMode: false });

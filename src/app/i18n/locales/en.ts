@@ -813,6 +813,7 @@ export const en = {
       view_sidebar: 'Show or hide sidebar',
       view_reading: 'Reading mode',
       view_focus: 'Focus mode',
+      view_fullscreen: 'Full screen',
       view_theme: 'Switch light or dark theme',
       view_settings: 'Settings',
       view_shortcuts: 'Keyboard shortcuts',

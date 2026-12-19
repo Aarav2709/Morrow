@@ -822,6 +822,7 @@ export const ru: TranslationSchema = {
       view_sidebar: 'Показать или скрыть боковую панель',
       view_reading: 'Режим чтения',
       view_focus: 'Режим фокуса',
+      view_fullscreen: 'Полноэкранный режим',
       view_theme: 'Переключить светлую или тёмную тему',
       view_settings: 'Настройки',
       view_shortcuts: 'Сочетания клавиш',
