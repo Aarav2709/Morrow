@@ -7,6 +7,7 @@ import {
   formatValue,
   formatNumber,
   formulaResult,
+  numericProp,
   optionsFromValues,
   progressMax,
   rowsOf,
@@ -53,6 +54,7 @@ import { Switch } from '../primitives';
 import { defaultStatusOptions, updateDatabase, updateProp, updateView } from './data';
 import { makeTwoWay, relationTargets, stopTwoWay, unlinkBack } from './relations';
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
+import { RollupFields } from './RollupOptions';
 import { DraftInput, FormulaCheck } from './PropertyValue';
 import { dateLocale, t } from '../../i18n';
 import { tr } from '../../i18n/rich';
@@ -166,7 +168,15 @@ export function PropertySettings({
           onChange={changeType}
         />
       </div>
-      {(prop.type === 'number' || prop.type === 'formula') && (
+      {prop.type === 'rollup' && (
+        <RollupFields
+          database={database}
+          rollup={prop.rollup}
+          self={prop.id}
+          onChange={(rollup) => updateProp(dbId, prop.id, (current) => ({ ...current, rollup }))}
+        />
+      )}
+      {numericProp(prop) && (
         <div className="field">
           <span>{t('database.showAs')}</span>
           <div className="segmented" role="radiogroup" aria-label={t('database.showAs')}>

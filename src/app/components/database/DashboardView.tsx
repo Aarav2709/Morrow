@@ -1,6 +1,6 @@
 import { Check, Columns2, Pencil, Plus, Square, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { formatTotal, groupRows, rowsByMonth, widgetNumber } from '../../../core/database';
+import { formatTotal, groupRows, numericProp, rowsByMonth, widgetNumber } from '../../../core/database';
 import { hasOptions, isRowTime, WIDGET_KINDS } from '../../../core/model';
 import type {
   DatabaseDef,
@@ -22,8 +22,7 @@ const CHART_KINDS: readonly WidgetKind[] = ['bar', 'hbar', 'donut'];
 // the properties a tile of each kind can use: numbers to add up, a choice to count by, a date to follow
 function propsFor(kind: WidgetKind, database: DatabaseDef) {
   if (kind === 'count') return [];
-  if (NUMBER_KINDS.includes(kind))
-    return database.properties.filter((prop) => prop.type === 'number' || prop.type === 'formula');
+  if (NUMBER_KINDS.includes(kind)) return database.properties.filter(numericProp);
   if (kind === 'line')
     return database.properties.filter((prop) => prop.type === 'date' || isRowTime(prop.type));
   return database.properties.filter((prop) => hasOptions(prop.type) || prop.type === 'checkbox');

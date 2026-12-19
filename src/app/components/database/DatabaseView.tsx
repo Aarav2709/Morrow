@@ -33,6 +33,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dateKey } from '../../../core/daily';
 import {
+  numericProp,
   arrangeGroups,
   groupKey,
   groupRows,
@@ -1944,7 +1945,14 @@ function TableView({
                       view={view}
                       rows={totalRows}
                       propId={id}
-                      type={column === TITLE_PROP ? 'title' : column.type}
+                      type={
+                        column === TITLE_PROP
+                          ? 'title'
+                          : // a rollup that works out a number is added up as one
+                            column.type === 'rollup' && numericProp(column)
+                            ? 'number'
+                            : column.type
+                      }
                       editable={editable}
                     />
                   </td>
@@ -2071,7 +2079,7 @@ function Card({
       <span className="db-card-props">
         {props.map((prop) => (
           <TintedValue key={prop.id} color={tint?.cells[prop.id]}>
-            <PropertyDisplay prop={prop} value={valueOf(row, prop.id, database)} />
+            <PropertyDisplay prop={prop} value={valueOf(row, prop.id, database)} database={database} />
           </TintedValue>
         ))}
       </span>
@@ -2391,7 +2399,11 @@ function ListView({
               <span className="db-card-props">
                 {props.map((prop) => (
                   <TintedValue key={prop.id} color={tint?.cells[prop.id]}>
-                    <PropertyDisplay prop={prop} value={valueOf(row, prop.id, database)} />
+                    <PropertyDisplay
+                      prop={prop}
+                      value={valueOf(row, prop.id, database)}
+                      database={database}
+                    />
                   </TintedValue>
                 ))}
               </span>

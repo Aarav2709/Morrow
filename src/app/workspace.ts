@@ -3,7 +3,7 @@ import type { Command } from '../core/commands';
 import { automationEffects } from '../core/automations';
 import { backRelationUpdates, renamedRelationUpdates } from '../core/backRelations';
 import { dateKey } from '../core/daily';
-import { duplicateRow, rowsOf, setRelatedLookup } from '../core/database';
+import { duplicateRow, relatedPages, setRelatedLookup } from '../core/database';
 import { renamedTemplateLinks } from '../core/templates';
 import { displayTitle } from '../core/model';
 import type { PageId, PageMeta, PropValue, WorkspaceState } from '../core/model';
@@ -21,21 +21,8 @@ export function setSession(next: WorkspaceSession): void {
   // a rename still waiting in the workspace open before belongs to it, not to this one
   for (const pending of renames.values()) clearTimeout(pending.timer);
   renames.clear();
-  // a formula's rollup() finds a relation's rows in the workspace open now
-  setRelatedLookup((titles, databaseId) => {
-    const state = next.getState();
-    const wanted = new Set(titles.map((title) => title.trim().toLowerCase()).filter(Boolean));
-    if (wanted.size === 0) return [];
-    const candidates = databaseId
-      ? rowsOf(state, databaseId)
-      : Object.values(state.pages).filter((page) => page.trashedAt === null);
-    return candidates
-      .filter((page) => wanted.has(displayTitle(page).toLowerCase()))
-      .map((page) => {
-        const parent = page.parentId ? state.pages[page.parentId] : undefined;
-        return { page, database: parent?.kind === 'database' ? (parent.database ?? null) : null };
-      });
-  });
+  // rollups find a relation's rows in the workspace open now
+  setRelatedLookup((titles, databaseId) => relatedPages(next.getState(), titles, databaseId));
 }
 
 export function getSession(): WorkspaceSession {

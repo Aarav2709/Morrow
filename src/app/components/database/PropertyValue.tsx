@@ -10,6 +10,10 @@ import {
   formatValue,
   formulaResult,
   progressMax,
+  rollupRelation,
+  rollupResult,
+  rollupShape,
+  TITLE_PROP,
   valueOf,
 } from '../../../core/database';
 import { displayTitle } from '../../../core/model';
@@ -20,7 +24,7 @@ import { PageIcon } from '../Sidebar';
 import { PROP_TYPES } from '../../../core/model';
 import { reservedPropertyName } from '../../../core/vault/pageFile';
 import { newId } from '../../platform/files';
-import { dateLocale, t } from '../../i18n';
+import { dateLocale, t, tp } from '../../i18n';
 import { toast } from '../../ui';
 import type {
   DatabaseDef,
@@ -29,6 +33,7 @@ import type {
   PropDef,
   PropType,
   PropValue,
+  RollupDef,
   SelectOption,
 } from '../../../core/model';
 import { openExternal } from '../../platform/desktop';
@@ -39,6 +44,7 @@ import { FileChips, FilesInput } from './FilesProperty';
 import { PlaceInput, PlaceLink } from './PlaceInput';
 import { defaultStatusOptions, ensureOption, setValue, updateDatabase } from './data';
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
+import { RollupFields } from './RollupOptions';
 import { makeTwoWay, relationTargets } from './relations';
 import { Select } from '../Select';
 import { Switch } from '../primitives';
@@ -124,7 +130,16 @@ export function NumberView({ prop, value }: { prop: NumberProp; value: number })
 }
 
 // a value shown on a card or in a list, never editable
-export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropValue }) {
+export function PropertyDisplay({
+  prop,
+  value,
+  database,
+}: {
+  prop: PropDef;
+  value: PropValue;
+  // the database the property is one of, so a rollup finds the pages its relation links to among their rows
+  database?: DatabaseDef;
+}) {
   if (value === null || value === undefined || value === '' || value === false) return null;
   if ((prop.type === 'number' || prop.type === 'formula') && typeof value === 'number')
     return <NumberView prop={prop} value={value} />;
@@ -172,6 +187,14 @@ export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropVal
       return <ContactLink type={prop.type} value={String(value)} />;
     case 'place':
       return <PlaceLink value={value} />;
+    case 'rollup':
+      return (
+        <RollupValue
+          prop={prop}
+          value={value}
+          relation={(database && rollupRelation(prop, database)) ?? undefined}
+        />
+      );
     default:
       return <span className="prop-text">{formatValue(prop, value)}</span>;
   }
@@ -268,10 +291,10 @@ export function RelationChips({ targets, prop }: { targets: string[]; prop?: Pro
               shown.map((item) => {
                 const value = valueOf(page, item.id, target.database ?? undefined);
                 // a relation shown inside a relation stays words, so rows that link to each other never loop,
-                // and files stay words too, a link inside the link to the row would be one too many
+                // and files and rollups stay words too, a link inside the link to the row would be one too many
                 return value === null || value === '' || value === false ? null : (
                   <span key={item.id} className="relation-chip-prop" title={item.name}>
-                    {item.type === 'relation' || item.type === 'files' ? (
+                    {item.type === 'relation' || item.type === 'files' || item.type === 'rollup' ? (
                       formatValue(item, value)
                     ) : (
                       <PropertyDisplay prop={item} value={value} />
@@ -334,6 +357,8 @@ export function PropertyInput({
       return <RowTime time={row.createdAt} cell />;
     case 'editedTime':
       return <RowTime time={row.updatedAt} cell />;
+    case 'rollup':
+      return <RollupCell dbId={dbId} prop={prop} row={row} />;
     case 'relation': {
       const targets = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
       return (
@@ -907,6 +932,8 @@ export function NewProperty({
   const [twoWay, setTwoWay] = useState(false);
   const [separate, setSeparate] = useState(false);
   const [limit, setLimit] = useState<1 | undefined>(undefined);
+  // a rollup can be pointed at a relation and a property of its pages as it is made, too
+  const [rollup, setRollup] = useState<RollupDef | undefined>(undefined);
   const state = useWorkspace();
   const relationTarget = relation ? state.pages[relation] : undefined;
   const TypeIcon = PROP_ICONS[type];
@@ -930,6 +957,7 @@ export function NewProperty({
       options: type === 'status' ? defaultStatusOptions() : [],
       ...(linked ? { relation: linked } : {}),
       ...(type === 'relation' && limit ? { limit } : {}),
+      ...(type === 'rollup' && rollup ? { rollup } : {}),
     };
     if (!updateDatabase(dbId, (current) => ({ ...current, properties: [...current.properties, prop] })))
       return;
@@ -939,6 +967,7 @@ export function NewProperty({
     setTwoWay(false);
     setSeparate(false);
     setLimit(undefined);
+    setRollup(undefined);
     onDone?.();
   };
   return (
@@ -1010,6 +1039,7 @@ export function NewProperty({
           <RelationLimit limit={limit} onChange={setLimit} />
         </>
       )}
+      {type === 'rollup' && <RollupFields database={database} rollup={rollup} onChange={setRollup} />}
     </form>
   );
 }
@@ -1056,6 +1086,61 @@ function FormulaCell({ dbId, prop, row }: { dbId: PageId; prop: PropDef; row: Pa
       <span className="prop-text formula-value">{numberText(prop, result.value)}</span>
     );
   return <span className="prop-text formula-value">{formatValue(prop, result.value)}</span>;
+}
+
+// a rollup's value for a row, worked out from the pages its relation links to. nothing until it has a relation
+function RollupCell({ dbId, prop, row }: { dbId: PageId; prop: PropDef; row: PageMeta }) {
+  const state = useWorkspace();
+  const database = state.pages[dbId]?.database;
+  const relation = database ? rollupRelation(prop, database) : null;
+  if (!database || !relation) return null;
+  const result = rollupResult(row, prop, database);
+  if (result.error)
+    return (
+      <span className="formula-error" title={result.error}>
+        {t('database.error')}
+      </span>
+    );
+  return <RollupValue prop={prop} value={result.value} relation={relation} />;
+}
+
+// what a rollup works out, as it is: the names of the linked pages as links to them, other values as words,
+// counts and sums as numbers or a bar, shares as percentages, days as dates and a date range as days
+function RollupValue({ prop, value, relation }: { prop: PropDef; value: PropValue; relation?: PropDef }) {
+  const state = useWorkspace();
+  if (value === null || value === '' || (Array.isArray(value) && value.length === 0)) return null;
+  const shape = prop.rollup ? rollupShape(prop.rollup.calc) : 'list';
+  if (Array.isArray(value)) {
+    if (prop.rollup?.property === TITLE_PROP) {
+      // the names are found among the relation's rows, without the properties its own cell shows of them
+      return <RelationChips targets={value} prop={relation ? { ...relation, showProps: [] } : undefined} />;
+    }
+    // each linked page's checkbox is said in the chosen language, not as the english yes or no of plain text
+    const target = relation?.relation ? state.pages[relation.relation]?.database : undefined;
+    const rolled = target?.properties.find((item) => item.id === prop.rollup?.property);
+    const word = (item: string) =>
+      rolled?.type === 'checkbox'
+        ? t(item === 'Yes' ? 'database.checked' : 'database.unchecked')
+        : formatDay(item);
+    return <span className="prop-text">{value.map(word).join(', ')}</span>;
+  }
+  if (typeof value !== 'number')
+    return (
+      <span className="prop-text">
+        {shape === 'date' ? formatDay(String(value).slice(0, 10)) : String(value)}
+      </span>
+    );
+  if (prop.display === 'bar' || prop.display === 'ring') return <NumberView prop={prop} value={value} />;
+  const number = value.toLocaleString(dateLocale(), { maximumFractionDigits: 2 });
+  return (
+    <span className="prop-text">
+      {shape === 'percent'
+        ? `${number}%`
+        : shape === 'days'
+          ? tp('database.rollupDays', value, { count: number })
+          : number}
+    </span>
+  );
 }
 
 // pick pages to relate a row to, among a database's rows or searching every page by title

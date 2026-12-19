@@ -331,6 +331,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(prop.type === 'relation' && prop.relation && prop.backProp ? { backProp: prop.backProp } : {}),
       ...(prop.type === 'relation' && prop.limit === 1 ? { limit: 1 } : {}),
       ...(prop.type === 'relation' && prop.showProps?.length ? { showProps: [...prop.showProps] } : {}),
+      ...(prop.type === 'rollup' && prop.rollup ? { rollup: { ...prop.rollup } } : {}),
       ...(prop.type === 'formula' && prop.notify ? { notify: true } : {}),
       ...(prop.type === 'formula' && prop.notify && prop.notifyWhen ? { notifyWhen: prop.notifyWhen } : {}),
       ...(prop.type === 'uniqueId' && prop.prefix ? { prefix: prop.prefix } : {}),

@@ -10,6 +10,7 @@ import {
   MAX_TITLE_LENGTH,
   PAGE_KINDS,
   PROP_TYPES,
+  ROLLUP_CALCS,
   SCHEMA_VERSION,
   STATUS_GROUPS,
   TOTALS,
@@ -34,6 +35,8 @@ import type {
   PropValue,
   StatusGroup,
   Total,
+  RollupCalc,
+  RollupDef,
   ViewDef,
   ViewType,
   Widget,
@@ -195,6 +198,7 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
     ...(raw.type === 'relation' && Array.isArray(raw.showProps) && raw.showProps.some(validId)
       ? { showProps: [...new Set(raw.showProps.filter(validId))].slice(0, 20) }
       : {}),
+    ...(raw.type === 'rollup' ? normalizeRollup(raw.rollup) : {}),
     ...(raw.type === 'formula' && raw.notify === true ? { notify: true } : {}),
     ...(raw.type === 'formula' && typeof raw.notifyWhen === 'string' && raw.notifyWhen.trim()
       ? { notifyWhen: raw.notifyWhen.slice(0, 100) }
@@ -219,6 +223,19 @@ const propRef = (value: unknown) => (typeof value === 'string' && value.length <
 // how many colour rules a view keeps, and how many conditions each one tests
 export const MAX_COLOR_RULES = 50;
 export const MAX_COLOR_CONDITIONS = 20;
+
+// a rollup needs the relation it rolls up, the property of the linked pages falls back to their names and the
+// calculation to showing the values as they are
+function normalizeRollup(raw: unknown): { rollup?: RollupDef } {
+  if (!isRecord(raw) || !validId(raw.relation)) return {};
+  return {
+    rollup: {
+      relation: raw.relation,
+      property: validId(raw.property) ? raw.property : 'title',
+      calc: ROLLUP_CALCS.includes(raw.calc as RollupCalc) ? (raw.calc as RollupCalc) : 'showOriginal',
+    },
+  };
+}
 
 function normalizeView(raw: Record<string, unknown>): ViewDef | null {
   if (!validId(raw.id) || !VIEW_TYPES.includes(raw.type as ViewType)) return null;

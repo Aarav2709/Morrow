@@ -53,6 +53,7 @@ export const PROP_TYPES: readonly PropType[] = [
   'place',
   'files',
   'relation',
+  'rollup',
   'formula',
   'uniqueId',
   'createdTime',
@@ -73,6 +74,41 @@ export function isAutomatic(type: PropType): boolean {
 // the times every row has without being given them, when it was made and when it last changed
 export function isRowTime(type: PropType | undefined): boolean {
   return type === 'createdTime' || type === 'editedTime';
+}
+// what a rollup works out from the values of a property of the pages a relation links to, as in notion: the
+// values themselves, how many there are, and for numbers and dates a sum, a middle or the span of them
+export const ROLLUP_CALCS = [
+  'showOriginal',
+  'showUnique',
+  'countAll',
+  'countValues',
+  'countUnique',
+  'countEmpty',
+  'countNotEmpty',
+  'percentEmpty',
+  'percentNotEmpty',
+  'checked',
+  'unchecked',
+  'percentChecked',
+  'percentUnchecked',
+  'sum',
+  'average',
+  'median',
+  'min',
+  'max',
+  'range',
+  'earliest',
+  'latest',
+  'dateRange',
+] as const;
+export type RollupCalc = (typeof ROLLUP_CALCS)[number];
+
+export interface RollupDef {
+  // the relation property of this database whose pages are rolled up, by id
+  relation: string;
+  // a property of the linked pages' database by id, or title for their names
+  property: string;
+  calc: RollupCalc;
 }
 export const COLORS = [
   'gray',
@@ -150,6 +186,8 @@ export interface PropDef {
   limit?: 1;
   // properties of the related rows shown in the cell after each one's name, by id
   showProps?: string[];
+  // what a rollup property works out, not set until a relation is picked for it
+  rollup?: RollupDef;
   // a formula notifies when a row's value comes to say notifyWhen, or is true when that is empty
   notify?: boolean;
   notifyWhen?: string;

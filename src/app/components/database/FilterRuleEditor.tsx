@@ -25,6 +25,8 @@ export function FilterRuleEditor({
   const type = propType(database, rule.prop) ?? 'text';
   const prop = database.properties.find((candidate) => candidate.id === rule.prop);
   const ops = filterOpsFor(type === 'title' ? 'text' : type);
+  // a rollup's value is typed as what it works out, a number or a day
+  const valueType = prop?.type === 'rollup' && type !== 'title' ? type : prop?.type;
   return (
     <div className="db-rule">
       <select
@@ -85,9 +87,9 @@ export function FilterRuleEditor({
             className="text-input small"
             aria-label={t('database.value')}
             type={
-              prop?.type === 'number'
+              valueType === 'number'
                 ? 'number'
-                : prop?.type === 'date' || isRowTime(prop?.type)
+                : valueType === 'date' || isRowTime(valueType)
                   ? 'date'
                   : 'text'
             }
@@ -95,7 +97,7 @@ export function FilterRuleEditor({
             onChange={(event) =>
               onChange({
                 value:
-                  prop?.type === 'number' && event.target.value
+                  valueType === 'number' && event.target.value
                     ? Number(event.target.value)
                     : event.target.value,
               })

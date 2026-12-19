@@ -1,7 +1,7 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
 import { contactType } from './contact';
 import { looksLikePlaces, placeText } from './place';
-import { AUTO_COLORS, displayTitle, hasOptions, isRowTime, TOTALS } from './model';
+import { AUTO_COLORS, displayTitle, hasOptions, isRowTime, ROLLUP_CALCS, TOTALS } from './model';
 export { TOTALS } from './model';
 import type {
   ColorName,
@@ -16,6 +16,7 @@ import type {
   PropDef,
   PropType,
   PropValue,
+  RollupCalc,
   SelectOption,
   SortRule,
   ViewDef,
@@ -26,6 +27,7 @@ import type {
 import { computeFormula } from './formula';
 import type { FormulaValue } from './formula';
 import { dateKey } from './daily';
+import { resolveLinkTarget } from './search';
 import { childrenOf } from './tree';
 import { formatUniqueId, parseUniqueId } from './uniqueId';
 import { orderedOptions, statusGroupFromValue, statusGroupOf, statusOptions } from './status';
@@ -342,6 +344,7 @@ export function valueOf(page: PageMeta, propId: string, database?: DatabaseDef):
   // kept for every page rather than in the row's file, so they always have a value and change by themselves
   if (prop?.type === 'createdTime') return page.createdAt;
   if (prop?.type === 'editedTime') return page.updatedAt;
+  if (prop?.type === 'rollup') return rollupResult(page, prop, database!).value;
   return page.properties[propId] ?? null;
 }
 
@@ -359,43 +362,273 @@ export function setRelatedLookup(lookup: RelatedLookup | null): void {
   relatedLookup = lookup;
 }
 
-// one number from the rows a relation points at: how many, or the sum, average, smallest or largest of a
-// property of theirs, or how many or what share of a checkbox is ticked
-export function rollupOf(values: FormulaValue[], how: string): FormulaValue {
-  const kind = how.trim().toLowerCase();
-  const numbers = values.filter((value): value is number => typeof value === 'number');
-  switch (kind) {
-    case 'count':
-      return values.length;
-    case 'countvalues':
-    case 'filled':
-      return values.filter((value) => value !== null && value !== '' && value !== false).length;
-    // a status in its complete stage counts as ticked, see formulaResult
+// the pages a relation's names stand for, one for each name as its cell shows it: among a database's rows when
+// it links to one, a name written by hand as a file name or a path still finding its page. rollups look up
+// every row's links on each sort and filter, so the names are indexed once for each state
+const titleIndexes = new WeakMap<WorkspaceState['pages'], Map<string, Map<string, PageMeta>>>();
+export function relatedPages(
+  state: WorkspaceState,
+  titles: string[],
+  databaseId: string | undefined,
+): ReturnType<RelatedLookup> {
+  let indexes = titleIndexes.get(state.pages);
+  if (!indexes) {
+    indexes = new Map();
+    titleIndexes.set(state.pages, indexes);
+  }
+  const scope = databaseId ?? '';
+  let index = indexes.get(scope);
+  if (!index) {
+    index = new Map();
+    const candidates = databaseId
+      ? rowsOf(state, databaseId)
+      : Object.values(state.pages).filter((page) => page.trashedAt === null);
+    for (const page of candidates) {
+      const key = displayTitle(page).toLowerCase();
+      if (!index.has(key)) index.set(key, page);
+    }
+    indexes.set(scope, index);
+  }
+  const found: ReturnType<RelatedLookup> = [];
+  const seen = new Set<string>();
+  for (const title of titles) {
+    const key = title.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    let page = index.get(key);
+    if (!page) {
+      const linked = state.pages[resolveLinkTarget(state, title) ?? ''];
+      if (linked && linked.trashedAt === null && (!databaseId || linked.parentId === databaseId))
+        page = linked;
+    }
+    if (!page) continue;
+    const parent = page.parentId ? state.pages[page.parentId] : undefined;
+    found.push({ page, database: parent?.kind === 'database' ? (parent.database ?? null) : null });
+  }
+  return found;
+}
+
+// what a rollup calculation gives: the values as a list, a number, a share out of 100, a day, or days between
+export type RollupShape = 'list' | 'number' | 'percent' | 'date' | 'days';
+export function rollupShape(calc: RollupCalc): RollupShape {
+  if (calc === 'showOriginal' || calc === 'showUnique') return 'list';
+  if (calc.startsWith('percent')) return 'percent';
+  if (calc === 'earliest' || calc === 'latest') return 'date';
+  if (calc === 'dateRange') return 'days';
+  return 'number';
+}
+
+// whether a property gives numbers to add up, average or show as a bar: a number, a formula, or a rollup that
+// counts or works out a number
+export function numericProp(prop: PropDef): boolean {
+  if (prop.type === 'number' || prop.type === 'formula') return true;
+  if (prop.type !== 'rollup' || !prop.rollup) return false;
+  const shape = rollupShape(prop.rollup.calc);
+  return shape !== 'list' && shape !== 'date';
+}
+
+const COUNT_CALCS: readonly RollupCalc[] = [
+  'countAll',
+  'countValues',
+  'countUnique',
+  'countEmpty',
+  'countNotEmpty',
+  'percentEmpty',
+  'percentNotEmpty',
+];
+const NUMBER_CALCS: readonly RollupCalc[] = ['sum', 'average', 'median', 'min', 'max', 'range'];
+const DATE_CALCS: readonly RollupCalc[] = ['earliest', 'latest', 'dateRange'];
+
+// the calculations that make sense for a property of the linked pages: a checkbox is counted ticked or not,
+// numbers are added up and dates spanned. a formula or a rollup may give either, so it is offered both
+export function rollupCalcsFor(type: PropType | 'title' | null): RollupCalc[] {
+  if (type === 'checkbox')
+    return ['showOriginal', 'countAll', 'checked', 'unchecked', 'percentChecked', 'percentUnchecked'];
+  return [
+    'showOriginal',
+    'showUnique',
+    ...COUNT_CALCS,
+    ...(type === 'number' || type === 'formula' || type === 'rollup' ? NUMBER_CALCS : []),
+    ...(type === 'date' || type === 'formula' || type === 'rollup' ? DATE_CALCS : []),
+  ];
+}
+
+const share = (part: number, whole: number) => (whole ? Math.round((part / whole) * 10_000) / 100 : 0);
+const itemText = (value: string | number | boolean) =>
+  typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
+
+// one value from each linked page, a list where a page has several, such as the options of a multi-select.
+// counts of all, empty and not empty go by page, values and unique values by each value in the lists
+export function rollupCalc(items: PropValue[], calc: RollupCalc): PropValue {
+  const values = items.flatMap((item) => (Array.isArray(item) ? item : [item]));
+  const filled = values.filter((value): value is string | number | true => !isEmpty(value));
+  const numbers = items.filter((item): item is number => typeof item === 'number' && Number.isFinite(item));
+  const days = filled
+    .filter((value): value is string => typeof value === 'string' && DAY.test(value))
+    .sort((a, b) => a.localeCompare(b));
+  const empty = items.filter(isEmpty).length;
+  const checked = items.filter((item) => item === true).length;
+  switch (calc) {
+    case 'showOriginal': {
+      // a checkbox shows each page's, ticked or not
+      const shown = values.filter((value) => typeof value === 'boolean' || !isEmpty(value));
+      return shown.length ? shown.map((value) => itemText(value as string | number | boolean)) : null;
+    }
+    case 'showUnique': {
+      const unique = [...new Set(filled.map(itemText))];
+      return unique.length ? unique : null;
+    }
+    case 'countAll':
+      return items.length;
+    case 'countValues':
+      return filled.length;
+    case 'countUnique':
+      return new Set(filled.map(itemText)).size;
+    case 'countEmpty':
+      return empty;
+    case 'countNotEmpty':
+      return items.length - empty;
+    case 'percentEmpty':
+      return share(empty, items.length);
+    case 'percentNotEmpty':
+      return share(items.length - empty, items.length);
     case 'checked':
-    case 'complete':
-      return values.filter((value) => value === true).length;
-    case 'percentchecked':
-    case 'percentcomplete':
-      return values.length
-        ? Math.round((values.filter((value) => value === true).length / values.length) * 100)
-        : 0;
+      return checked;
+    case 'unchecked':
+      return items.length - checked;
+    case 'percentChecked':
+      return share(checked, items.length);
+    case 'percentUnchecked':
+      return share(items.length - checked, items.length);
     case 'sum':
       return numbers.reduce((total, value) => total + value, 0);
     case 'average':
       return numbers.length ? numbers.reduce((total, value) => total + value, 0) / numbers.length : null;
+    case 'median': {
+      if (!numbers.length) return null;
+      const sorted = [...numbers].sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+    }
     case 'min':
       return numbers.length ? Math.min(...numbers) : null;
     case 'max':
       return numbers.length ? Math.max(...numbers) : null;
-    case 'list':
-      return values
-        .filter((value) => value !== null && value !== '')
-        .map(String)
-        .join(', ');
-    default:
-      throw new Error(
-        `rollup() can count, sum, average, min, max, checked, percentChecked, complete, percentComplete or list, not ${how}`,
-      );
+    case 'range':
+      return numbers.length ? Math.max(...numbers) - Math.min(...numbers) : null;
+    case 'earliest':
+      return days[0] ?? null;
+    case 'latest':
+      return days[days.length - 1] ?? null;
+    case 'dateRange':
+      return days.length ? dayNumber(days[days.length - 1]!)! - dayNumber(days[0]!)! : null;
+  }
+}
+
+// the names rollup() takes in a formula: every calculation of a rollup property, any case, and the older
+// count, filled, complete, percentComplete and list
+const ROLLUP_NAMES = new Map<string, RollupCalc>([
+  ...ROLLUP_CALCS.map((calc) => [calc.toLowerCase(), calc] as const),
+  ['count', 'countAll'],
+  ['filled', 'countNotEmpty'],
+  // a status in its complete stage counts as ticked, see formulaResult
+  ['complete', 'checked'],
+  ['percentcomplete', 'percentChecked'],
+]);
+
+// what rollup() in a formula gives for the values of the rows a relation points at
+export function rollupOf(values: PropValue[], how: string): PropValue {
+  const kind = how.trim().toLowerCase();
+  if (kind === 'list') {
+    const shown = rollupCalc(values, 'showOriginal');
+    return Array.isArray(shown) ? shown.join(', ') : '';
+  }
+  const calc = ROLLUP_NAMES.get(kind);
+  if (!calc)
+    throw new Error(
+      `rollup() can work out ${[...ROLLUP_CALCS, 'complete', 'percentComplete', 'list'].join(', ')}, not ${how}`,
+    );
+  return rollupCalc(values, calc);
+}
+
+// the value a rollup takes from one linked page: its name, or a property of it. a list where it holds several,
+// names rather than ids for options, and a formula or rollup of it worked out one step deeper
+function rolledValue(page: PageMeta, propId: string, database: DatabaseDef | null, depth: number): PropValue {
+  if (propId === TITLE_PROP) return displayTitle(page);
+  const target = database?.properties.find((candidate) => candidate.id === propId);
+  if (!target || !database) return null;
+  const value = page.properties[target.id] ?? null;
+  switch (target.type) {
+    case 'formula': {
+      const result = formulaResult(page, target, database, depth + 1);
+      if (result.error) throw new Error(result.error);
+      return result.value;
+    }
+    case 'rollup': {
+      const result = rollupResult(page, target, database, depth + 1);
+      if (result.error) throw new Error(result.error);
+      return result.value;
+    }
+    case 'checkbox':
+      return value === true;
+    case 'number':
+      return typeof value === 'number' ? value : null;
+    // a unique id without a prefix is a plain number, so it can be added up
+    case 'uniqueId':
+      if (!target.prefix && typeof value === 'number') return value;
+      return formatValue(target, value) || null;
+    case 'multiSelect':
+      return (Array.isArray(value) ? value : [])
+        .map((id) => target.options.find((option) => option.id === id)?.name ?? '')
+        .filter(Boolean);
+    case 'relation':
+      return (Array.isArray(value) ? value : value ? [value] : []).map(String);
+    case 'files':
+      return (Array.isArray(value) ? value : value ? [String(value)] : []).map(fileName);
+    default: {
+      const text = formatValue(target, valueOf(page, target.id, database));
+      return text === '' ? null : text;
+    }
+  }
+}
+
+// the pages a relation property of a row links to, each with the database it is a row of
+function linkedPages(page: PageMeta, relation: PropDef): ReturnType<RelatedLookup> {
+  const raw = page.properties[relation.id];
+  const titles = (Array.isArray(raw) ? raw : raw ? [String(raw)] : []).map(String);
+  return relatedLookup && titles.length ? relatedLookup(titles, relation.relation) : [];
+}
+
+// the relation a rollup property rolls up, when it is still one of the database's relations
+export function rollupRelation(prop: PropDef, database: DatabaseDef): PropDef | null {
+  const id = prop.rollup?.relation;
+  return (
+    database.properties.find((candidate) => candidate.id === id && candidate.type === 'relation') ?? null
+  );
+}
+
+const ROLLUP_LOOP = 'Rollups and formulas refer to each other in a loop';
+const FORMULA_LOOP = 'Formulas refer to each other in a loop';
+
+// a rollup property's value for one row, worked out from the pages its relation links to. nothing until it
+// has a relation, and a message instead when rollups and formulas go round in a loop
+export function rollupResult(
+  page: PageMeta,
+  prop: PropDef,
+  database: DatabaseDef,
+  depth = 0,
+): { value: PropValue; error: string | null } {
+  if (depth > 8) return { value: null, error: ROLLUP_LOOP };
+  const relation = rollupRelation(prop, database);
+  if (!prop.rollup || !relation) return { value: null, error: null };
+  const { property, calc } = prop.rollup;
+  try {
+    const items = linkedPages(page, relation).map(({ page: other, database: otherDatabase }) =>
+      rolledValue(other, property, otherDatabase, depth),
+    );
+    return { value: rollupCalc(items, calc), error: null };
+  } catch (error) {
+    return { value: null, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -421,34 +654,25 @@ export function formulaResult(
   database: DatabaseDef,
   depth = 0,
 ): { value: FormulaValue; error: string | null } {
-  if (depth > 8) return { value: null, error: 'Formulas refer to each other in a loop' };
-  const rollup = (relationName: string, targetName: string, how: string): FormulaValue => {
+  if (depth > 8) return { value: null, error: FORMULA_LOOP };
+  const rollup = (relationName: string, targetName: string, how: string): PropValue => {
     const relation = database.properties.find(
       (candidate) =>
         candidate.type === 'relation' && candidate.name.toLowerCase() === relationName.trim().toLowerCase(),
     );
     if (!relation) throw new Error(`There is no relation called ${relationName}`);
-    const raw = page.properties[relation.id];
-    const titles = (Array.isArray(raw) ? raw : raw ? [String(raw)] : []).map(String);
-    const related = relatedLookup ? relatedLookup(titles, relation.relation) : [];
     const wanted = targetName.trim().toLowerCase();
     // counting what is done of a status asks whether each row is in its complete stage, whatever it is called
     const stages = ['checked', 'percentchecked', 'complete', 'percentcomplete'].includes(
       how.trim().toLowerCase(),
     );
-    const values = related.map(({ page: other, database: otherDatabase }): FormulaValue => {
+    const values = linkedPages(page, relation).map(({ page: other, database: otherDatabase }) => {
       if (!wanted || ['title', 'name'].includes(wanted)) return displayTitle(other);
       const target = otherDatabase?.properties.find((candidate) => candidate.name.toLowerCase() === wanted);
       if (!target) return null;
       if (target.type === 'status' && stages)
         return statusGroupOf(target, other.properties[target.id]) === 'done';
-      if (target.type === 'formula') return formulaResult(other, target, otherDatabase!, depth + 1).value;
-      const value = valueOf(other, target.id, otherDatabase ?? undefined);
-      if (target.type === 'checkbox') return value === true;
-      if (target.type === 'number' || typeof value === 'boolean') return value as FormulaValue;
-      if (target.type === 'uniqueId' && !target.prefix && typeof value === 'number') return value;
-      const text = formatValue(target, value);
-      return text === '' ? null : text;
+      return rolledValue(other, target.id, otherDatabase, depth);
     });
     return rollupOf(values, how);
   };
@@ -463,7 +687,18 @@ export function formulaResult(
         if (wanted === 'updated' || wanted === 'edited') return page.updatedAt;
         return null;
       }
-      if (other.type === 'formula') return formulaResult(page, other, database, depth + 1).value;
+      // a loop stops the whole formula at once, or a rollup in it would work out every linked row's rows again
+      // at each step round the loop
+      if (other.type === 'formula') {
+        const result = formulaResult(page, other, database, depth + 1);
+        if (result.error === FORMULA_LOOP || result.error === ROLLUP_LOOP) throw new Error(result.error);
+        return result.value;
+      }
+      if (other.type === 'rollup') {
+        const result = rollupResult(page, other, database, depth + 1);
+        if (result.error) throw new Error(result.error);
+        return result.value;
+      }
       // a created or edited time reads as yyyy-mm-dd hh:mm below, which the date functions take
       const value = valueOf(page, other.id, database);
       if (other.type === 'checkbox') return value === true;
@@ -487,7 +722,13 @@ export function formulaResult(
 export function propType(database: DatabaseDef, propId: string): PropType | 'title' | null {
   if (propId === TITLE_PROP) return 'title';
   if (propId === CREATED_PROP || propId === UPDATED_PROP) return 'number';
-  return database.properties.find((prop) => prop.id === propId)?.type ?? null;
+  const prop = database.properties.find((candidate) => candidate.id === propId);
+  // a rollup is filtered as what it works out, a number, a day or a list of words
+  if (prop?.type === 'rollup' && prop.rollup) {
+    const shape = rollupShape(prop.rollup.calc);
+    return shape === 'date' ? 'date' : shape === 'list' ? 'text' : 'number';
+  }
+  return prop?.type ?? null;
 }
 
 // the name a file in a files property shows, the last part of its path in the vault
@@ -611,6 +852,15 @@ export function formatValue(prop: PropDef | undefined, value: PropValue, locale?
     case 'place':
       // the address alone, the point it may carry is for the map
       return placeText(value);
+    case 'rollup': {
+      if (Array.isArray(value)) return value.join(', ');
+      if (typeof value !== 'number') return String(value);
+      const number = Math.round(value * 1e6) / 1e6;
+      const shape = prop.rollup ? rollupShape(prop.rollup.calc) : 'number';
+      if (shape === 'percent') return `${number}%`;
+      if (shape === 'days') return number === 1 ? '1 day' : `${number} days`;
+      return String(number);
+    }
     case 'formula':
       return typeof value === 'number'
         ? formatNumber(value, prop, locale)
@@ -952,6 +1202,7 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
     // a unique id's numbers are given out by the database itself, see core/uniqueId, and every row has its
     // own created and edited times
     case 'formula':
+    case 'rollup':
     case 'files':
     case 'uniqueId':
     case 'createdTime':
