@@ -1,5 +1,6 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
 import { contactType } from './contact';
+import { looksLikePlaces, placeText } from './place';
 import { AUTO_COLORS, COMPUTED_TYPES, displayTitle, hasOptions, TOTALS } from './model';
 export { TOTALS } from './model';
 import type {
@@ -553,6 +554,9 @@ export function formatValue(prop: PropDef | undefined, value: PropValue, locale?
       return (Array.isArray(value) ? value : [value]).join(', ');
     case 'files':
       return (Array.isArray(value) ? value : [String(value)]).map(fileName).join(', ');
+    case 'place':
+      // the address alone, the point it may carry is for the map
+      return placeText(value);
     case 'formula':
       return typeof value === 'number'
         ? formatNumber(value, prop, locale)
@@ -838,6 +842,7 @@ export function inferType(values: string[]): PropType {
   if (filled.every((value) => /^https?:\/\/\S+$/i.test(value))) return 'url';
   const contact = contactType(filled);
   if (contact) return contact;
+  if (looksLikePlaces(filled)) return 'place';
   const distinct = new Set(filled.map((value) => value.toLowerCase()));
   if (filled.some((value) => value.includes(', ')) && distinct.size < Math.max(4, filled.length)) {
     const parts = new Set(

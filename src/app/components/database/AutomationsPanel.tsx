@@ -2,6 +2,7 @@ import { ArrowRight, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { TODAY } from '../../../core/automations';
 import { validContact } from '../../../core/contact';
+import { placeText, placeValue } from '../../../core/place';
 import type { Automation } from '../../../core/automations';
 import { hasOptions, STATUS_GROUPS } from '../../../core/model';
 import type { DatabaseDef, PageId, PropDef, PropValue, StatusGroup } from '../../../core/model';
@@ -55,6 +56,7 @@ function readValue(prop: PropDef | undefined, text: string): PropValue {
   if (prop.type === 'checkbox') return text === 'true';
   if (prop.type === 'number') return Number(text);
   if (prop.type === 'email' || prop.type === 'phone') return text.trim();
+  if (prop.type === 'place') return placeValue(text, null);
   return text;
 }
 
@@ -66,6 +68,7 @@ function describe(prop: PropDef | undefined, value: PropValue, formula?: string)
   const stage = prop.type === 'status' ? statusGroupFromValue(value) : null;
   if (stage) return stageChoice(stage);
   if (hasOptions(prop.type)) return prop.options.find((option) => option.id === value)?.name ?? '?';
+  if (prop.type === 'place') return placeText(value);
   return String(value ?? '');
 }
 
@@ -74,7 +77,8 @@ export function AutomationsPanel({ dbId, database }: { dbId: PageId; database: D
   const watchable = database.properties.filter((prop) => hasOptions(prop.type) || prop.type === 'checkbox');
   const settable = database.properties.filter(
     (prop) =>
-      hasOptions(prop.type) || ['checkbox', 'date', 'text', 'number', 'email', 'phone'].includes(prop.type),
+      hasOptions(prop.type) ||
+      ['checkbox', 'date', 'text', 'number', 'email', 'phone', 'place'].includes(prop.type),
   );
   const [whenProp, setWhenProp] = useState(watchable[0]?.id ?? '');
   const [whenValue, setWhenValue] = useState('');

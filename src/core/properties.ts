@@ -1,5 +1,6 @@
 // pages keep their frontmatter when they join or leave a database: values become columns and back again
 import { contactType } from './contact';
+import { looksLikePlaces } from './place';
 import { newView } from './database';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropType, PropValue } from './model';
 import { childrenOf } from './tree';
@@ -39,6 +40,7 @@ export function inferFrontmatterType(values: unknown[]): PropType | null {
   if (texts.every((text) => /^https?:\/\/\S+$/i.test(text))) return 'url';
   const contact = contactType(texts);
   if (contact) return contact;
+  if (looksLikePlaces(texts)) return 'place';
   // a few short values that repeat across pages look like a status or a category
   const distinct = new Set(texts.map((text) => text.toLowerCase()));
   if (

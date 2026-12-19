@@ -644,6 +644,111 @@ async fn fetch_image(url: String) -> Res<Response> {
     Ok(Response::new(body))
 }
 
+// one answer of openstreetmap's search for an address
+#[derive(serde::Serialize, Debug, PartialEq)]
+struct PlaceMatch {
+    label: String,
+    lat: f64,
+    lng: f64,
+}
+
+// openstreetmap's search for an address, five answers at most, in the language morrow is shown in
+fn place_search_url(query: &str, language: &str) -> Option<String> {
+    let query = query.trim();
+    if query.is_empty() || query.chars().count() > 300 {
+        return None;
+    }
+    let mut url = url::Url::parse("https://nominatim.openstreetmap.org/search").ok()?;
+    {
+        let mut pairs = url.query_pairs_mut();
+        pairs
+            .append_pair("format", "jsonv2")
+            .append_pair("limit", "5")
+            .append_pair("q", query);
+        if !language.is_empty()
+            && language.len() <= 16
+            && language
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
+            pairs.append_pair("accept-language", language);
+        }
+    }
+    Some(url.into())
+}
+
+// the answers of that search, any without a usable point left out
+fn place_matches(json: &Value) -> Vec<PlaceMatch> {
+    let coordinate = |value: Option<&Value>, limit: f64| {
+        let number = match value? {
+            Value::String(text) => text.trim().parse::<f64>().ok()?,
+            Value::Number(number) => number.as_f64()?,
+            _ => return None,
+        };
+        (number.is_finite() && number.abs() <= limit).then_some(number)
+    };
+    json.as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let label = item.get("display_name")?.as_str()?.trim();
+                    if label.is_empty() {
+                        return None;
+                    }
+                    Some(PlaceMatch {
+                        label: label.to_string(),
+                        lat: coordinate(item.get("lat"), 90.0)?,
+                        lng: coordinate(item.get("lon"), 180.0)?,
+                    })
+                })
+                .take(5)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+// an address looked up on openstreetmap, only ever when someone clicks to search for it. nothing but what they
+// typed and the language goes, and searches wait a second between them the way openstreetmap asks
+#[tauri::command]
+async fn look_up_place(query: String, language: String) -> Res<Vec<PlaceMatch>> {
+    static LAST: std::sync::OnceLock<tokio::sync::Mutex<Option<std::time::Instant>>> =
+        std::sync::OnceLock::new();
+    let url =
+        place_search_url(&query, &language).ok_or_else(|| "Nothing to look up.".to_string())?;
+    {
+        let mut last = LAST
+            .get_or_init(|| tokio::sync::Mutex::new(None))
+            .lock()
+            .await;
+        if let Some(previous) = *last {
+            let wait = std::time::Duration::from_secs(1).saturating_sub(previous.elapsed());
+            tokio::time::sleep(wait).await;
+        }
+        *last = Some(std::time::Instant::now());
+    }
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("Morrow/", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get(&url)
+        .header("accept", "application/json")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("OpenStreetMap answered {}.", response.status()));
+    }
+    let bytes = response.bytes().await.map_err(|error| error.to_string())?;
+    if bytes.len() > 1024 * 1024 {
+        return Err("Too large.".into());
+    }
+    let json: Value = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+    Ok(place_matches(&json))
+}
+
 #[tauri::command]
 fn show_data_folder<R: Runtime>(app: AppHandle<R>) {
     let _ = app
@@ -1819,6 +1924,7 @@ pub fn run() {
             fetch_calendar,
             fetch_image,
             fetch_page_head,
+            look_up_place,
             allow_frame,
             frame_allowed,
             capture_submit,
@@ -1914,6 +2020,49 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn looks_up_a_place_with_only_what_was_typed() {
+        let url = place_search_url(" Rua Augusta 10, Lisboa ", "pt").unwrap();
+        assert!(url.starts_with("https://nominatim.openstreetmap.org/search?"));
+        assert!(url.contains("format=jsonv2"));
+        assert!(url.contains("limit=5"));
+        assert!(url.contains("q=Rua+Augusta+10%2C+Lisboa"));
+        assert!(url.contains("accept-language=pt"));
+        // a language that is not a language tag is left out rather than sent
+        assert!(!place_search_url("Lisboa", "pt&x=1")
+            .unwrap()
+            .contains("accept-language"));
+        assert_eq!(place_search_url("   ", "en"), None);
+        assert_eq!(place_search_url(&"a".repeat(301), "en"), None);
+    }
+
+    #[test]
+    fn reads_the_places_openstreetmap_found() {
+        let json = json!([
+            { "display_name": "Rua Augusta, Lisboa", "lat": "38.7101", "lon": "-9.1368" },
+            { "display_name": "Nowhere", "lat": "91", "lon": "0" },
+            { "display_name": "", "lat": "1", "lon": "1" },
+            { "display_name": "No point" },
+            { "display_name": "Numbers", "lat": 1.5, "lon": 2.5 }
+        ]);
+        assert_eq!(
+            place_matches(&json),
+            vec![
+                PlaceMatch {
+                    label: "Rua Augusta, Lisboa".into(),
+                    lat: 38.7101,
+                    lng: -9.1368
+                },
+                PlaceMatch {
+                    label: "Numbers".into(),
+                    lat: 1.5,
+                    lng: 2.5
+                }
+            ]
+        );
+        assert!(place_matches(&json!({ "error": "nope" })).is_empty());
+    }
 
     #[test]
     fn hands_only_web_mail_and_call_addresses_to_the_system() {

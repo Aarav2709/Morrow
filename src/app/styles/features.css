@@ -1112,6 +1112,87 @@ td:hover .prop-empty,
   color: var(--text);
   text-decoration-color: var(--text-muted);
 }
+/* a place: its address after a small pin, cut off at the cell's edge */
+.prop-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prop-place svg {
+  flex: none;
+  color: var(--text-faint);
+}
+/* the ellipsis needs a box of its own, a flex row only cuts its text off */
+.prop-place-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prop-place-cell {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+/* the same inset as an editable cell, for a place that can only be opened */
+span.prop-place-cell {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.place-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(340px, calc(100vw - 32px));
+}
+.place-list {
+  margin: 0;
+}
+.place-list-heading {
+  padding: 6px 8px 2px;
+}
+.place-list .relation-option.is-active {
+  background: var(--hover);
+}
+.place-list .relation-option svg {
+  flex: none;
+  color: var(--text-faint);
+}
+.place-lookup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.place-lookup p,
+.place-actions p {
+  margin: 0;
+}
+.place-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+/* the map is only there once asked for, it loads from openstreetmap */
+.place-map {
+  width: 100%;
+  height: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.place-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 /* an email or a phone number that would reach no one is kept as written, and marked */
 .prop-input.is-invalid,
 .prop-text.is-invalid {

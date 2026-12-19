@@ -3,6 +3,7 @@ import { trashRows } from '../../operations';
 import { useState } from 'react';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue } from '../../../core/model';
 import { validContact } from '../../../core/contact';
+import { placeValue } from '../../../core/place';
 import { COMPUTED_TYPES, displayTitle } from '../../../core/model';
 import { limitRelation } from '../../../core/backRelations';
 import { rowsOf } from '../../../core/database';
@@ -74,6 +75,8 @@ export function resolveBulkValue(current: PropValue, prop: PropDef, action: Bulk
     case 'email':
     case 'phone':
       return action.text.trim() || null;
+    case 'place':
+      return placeValue(action.text, null);
     case 'text':
       return action.text || null;
     default:
@@ -223,6 +226,7 @@ function BulkEditPopover({
         return text.trim() !== '' && Number.isFinite(Number(text));
       case 'date':
       case 'url':
+      case 'place':
         return text.trim().length > 0;
       case 'email':
       case 'phone':

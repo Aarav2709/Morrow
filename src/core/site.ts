@@ -1,6 +1,7 @@
 // turns pages into a small static website: plain html files, one stylesheet, no scripts and nothing loaded from elsewhere
 import { canvasFromDoc } from './canvas';
 import { contactHref } from './contact';
+import { mapsUrl } from './place';
 import { formatValue, rowsOf, valueOf } from './database';
 import { docToPlainText, inlineText } from './doc';
 import { linksInDoc } from './links';
@@ -567,9 +568,10 @@ export function databaseHtml(state: WorkspaceState, page: PageMeta, context: Ren
         .map((prop) => {
           const value = valueOf(row, prop.id, database);
           const text = escape(formatValue(prop, value));
-          // an email or a phone number opens the reader's mail or call app
-          const href = contactHref(prop.type, value);
-          return `<td>${href ? `<a href="${escape(href)}">${text}</a>` : text}</td>`;
+          // an email or a phone number opens the reader's mail or call app, a place opens it on the map
+          const href = prop.type === 'place' ? mapsUrl(value) : contactHref(prop.type, value);
+          const rel = href?.startsWith('https:') ? ' rel="noopener noreferrer"' : '';
+          return `<td>${href ? `<a href="${escape(href)}"${rel}>${text}</a>` : text}</td>`;
         })
         .join('');
       return `<tr><td>${target ? `<a href="${target}">${title}</a>` : title}</td>${cells}</tr>`;

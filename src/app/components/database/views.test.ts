@@ -56,4 +56,11 @@ describe('a form', () => {
       t: 'hi',
     });
   });
+
+  it('takes a place as one line of text, its point kept', () => {
+    const fields = [{ id: 'w', name: 'Where', type: 'place' as const, options: [] }];
+    expect(formValues(fields, { w: '  Rua Augusta 10,\n Lisboa ' })).toEqual({ w: 'Rua Augusta 10, Lisboa' });
+    expect(formValues(fields, { w: 'Home (geo:51.5,-0.12)' })).toEqual({ w: 'Home (geo:51.5,-0.12)' });
+    expect(formValues(fields, { w: '   ' })).toEqual({});
+  });
 });

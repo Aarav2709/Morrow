@@ -1,3 +1,5 @@
+import { placeMatches, placeSearchUrl } from '../../core/place';
+import type { PlaceMatch } from '../../core/place';
 import { tauriBridge } from './tauri';
 
 export interface CloudFolder {
@@ -401,6 +403,8 @@ export interface DesktopBridge {
   fetchImage?(url: string): Promise<{ type: string; data: ArrayBuffer } | null>;
   // the top of a web page, read for the title and description of a bookmark or a link mention
   fetchPageHead?(url: string): Promise<string>;
+  // an address searched for on openstreetmap, asked for by the native side the page can't reach the web from
+  lookUpPlace?(query: string, language: string): Promise<PlaceMatch[]>;
   // opening with the computer, perhaps minimized, and the quick capture box from any app
   backgroundSettings?(): Promise<BackgroundSettings>;
   setBackgroundSettings?(settings: BackgroundSettings): Promise<void>;
@@ -563,6 +567,20 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+// whether an address can be searched for on openstreetmap here
+export const canLookUpPlaces = !desktop || !!desktop.lookUpPlace;
+
+// an address searched for on openstreetmap. only ever called when someone clicks to search, never as they type
+export async function lookUpPlace(query: string, language: string): Promise<PlaceMatch[]> {
+  if (desktop) {
+    if (!desktop.lookUpPlace) return [];
+    return desktop.lookUpPlace(query, language);
+  }
+  const response = await fetch(placeSearchUrl(query, language), { headers: { accept: 'application/json' } });
+  if (!response.ok) throw new Error(`OpenStreetMap answered ${response.status}`);
+  return placeMatches(await response.json());
 }
 
 export function openExternal(url: string): void {

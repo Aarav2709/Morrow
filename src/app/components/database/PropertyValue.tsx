@@ -36,6 +36,7 @@ import { downloadFile, storeFiles } from '../../platform/attachments';
 import { Menu } from '../Menu';
 import { Popover } from '../Popover';
 import { PROP_ICONS } from './propIcons';
+import { PlaceInput, PlaceLink } from './PlaceInput';
 import { defaultStatusOptions, ensureOption, setValue, updateDatabase } from './data';
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
 import { makeTwoWay, relationTargets } from './relations';
@@ -166,6 +167,8 @@ export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropVal
     case 'email':
     case 'phone':
       return <ContactLink type={prop.type} value={String(value)} />;
+    case 'place':
+      return <PlaceLink value={value} />;
     default:
       return <span className="prop-text">{formatValue(prop, value)}</span>;
   }
@@ -586,6 +589,8 @@ export function PropertyInput({
         </span>
       );
     }
+    case 'place':
+      return <PlaceInput prop={prop} row={row} label={label} editable={editable} />;
     case 'select':
     case 'multiSelect':
     case 'status': {

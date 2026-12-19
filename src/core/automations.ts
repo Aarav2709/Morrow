@@ -36,6 +36,7 @@ export function formulaAs(prop: PropDef, value: FormulaValue): PropValue | undef
     case 'url':
     case 'email':
     case 'phone':
+    case 'place':
       return String(value);
     // a status takes the option with the name the formula gave
     case 'status': {

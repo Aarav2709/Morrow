@@ -1,7 +1,8 @@
 import { Check } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { limitRelation } from '../../../core/backRelations';
 import { validContact } from '../../../core/contact';
+import { knownPlaces, placeValue } from '../../../core/place';
 import { COMPUTED_TYPES } from '../../../core/model';
 import { orderedOptions } from '../../../core/status';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
@@ -9,6 +10,7 @@ import { t } from '../../i18n';
 import { toast } from '../../ui';
 import { DateField } from '../MonthPicker';
 import { Switch } from '../primitives';
+import { useWorkspace } from '../../workspace';
 import { createRow } from './data';
 
 // the properties a form asks for: all but those worked out by themselves
@@ -41,6 +43,11 @@ export function formValues(fields: PropDef[], answers: Record<string, PropValue>
     }
     if ((prop.type === 'email' || prop.type === 'phone') && typeof value === 'string') {
       if (value.trim()) values[prop.id] = value.trim();
+      continue;
+    }
+    if (prop.type === 'place' && typeof value === 'string') {
+      const place = placeValue(value, null);
+      if (place) values[prop.id] = place;
       continue;
     }
     values[prop.id] = value;
@@ -223,6 +230,8 @@ function FormInput({
         />
       );
     }
+    case 'place':
+      return <PlaceField prop={prop} value={value} editable={editable} onChange={onChange} />;
     default:
       return (
         <input
@@ -235,4 +244,43 @@ function FormInput({
         />
       );
   }
+}
+
+// an address, offered the places already written in the vault as it is typed. nothing is looked up on the web
+// from a form, it is filled in by whoever has it open
+function PlaceField({
+  prop,
+  value,
+  editable,
+  onChange,
+}: {
+  prop: PropDef;
+  value: PropValue;
+  editable: boolean;
+  onChange: (value: PropValue) => void;
+}) {
+  const state = useWorkspace();
+  const list = useId();
+  const places = useMemo(() => knownPlaces(state).slice(0, 200), [state]);
+  return (
+    <>
+      <input
+        className="text-input"
+        type="text"
+        list={list}
+        aria-label={prop.name}
+        placeholder={t('database.placePlaceholder')}
+        value={typeof value === 'string' ? value : ''}
+        disabled={!editable}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <datalist id={list}>
+        {places.map((place) => (
+          <option key={place.value} value={place.value}>
+            {place.text}
+          </option>
+        ))}
+      </datalist>
+    </>
+  );
 }

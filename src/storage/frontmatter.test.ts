@@ -147,6 +147,50 @@ describe('frontmatter from other apps', () => {
     await session.close();
   });
 
+  it('reads place columns as written and saves an address with its point as one line of text', async () => {
+    const vault = new MemoryVault({
+      'Trips.md':
+        '---\nkind: database\ndatabase:\n  properties:\n    - id: where\n      name: Where\n      type: place\n  views: []\n---\n',
+      'Trips/Lisbon.md': '---\nWhere: Rua Augusta 10, Lisboa (geo:38.7101,-9.1368)\n---\n',
+      'Trips/Home.md': "---\nWhere: '51.5, -0.12'\nnotes: keep me\n---\n",
+      'Trips/Park.md': '---\nWhere: Central Park\n---\n',
+    });
+    const session = await open(vault);
+    const trips = session.getState().pages[idOf(session, 'Trips')]!.database!;
+    expect(trips.properties.map((prop) => prop.type)).toEqual(['place']);
+    const lisbon = idOf(session, 'Lisbon');
+    const park = idOf(session, 'Park');
+    expect(session.getState().pages[lisbon]!.properties).toEqual({
+      where: 'Rua Augusta 10, Lisboa (geo:38.7101,-9.1368)',
+    });
+    expect(session.getState().pages[idOf(session, 'Home')]!.properties).toEqual({ where: '51.5, -0.12' });
+    await runAll(session, [
+      { type: 'page.rename', id: lisbon, title: 'Lisboa', now: 3 },
+      {
+        type: 'page.setProperties',
+        id: park,
+        values: { where: 'Central Park, New York (geo:40.782865,-73.965355)' },
+        now: 3,
+      },
+    ]);
+    // written back exactly as it was read, and readable by any other app
+    expect(vault.text('Trips/Lisboa.md')).toBe(
+      '---\nWhere: Rua Augusta 10, Lisboa (geo:38.7101,-9.1368)\n---\n',
+    );
+    expect(vault.text('Trips/Park.md')).toBe(
+      '---\nWhere: Central Park, New York (geo:40.782865,-73.965355)\n---\n',
+    );
+    expect(vault.text('Trips/Home.md')).toBe("---\nWhere: '51.5, -0.12'\nnotes: keep me\n---\n");
+    const reopened = await open(vault);
+    expect(reopened.getState().pages[idOf(reopened, 'Park')]!.properties).toEqual({
+      where: 'Central Park, New York (geo:40.782865,-73.965355)',
+    });
+    await runAll(session, [{ type: 'page.rename', id: idOf(session, 'Trips'), title: 'Travel', now: 4 }]);
+    expect(vault.text('Travel.md')).toContain('type: place');
+    await session.close();
+    await reopened.close();
+  });
+
   it('keeps a value the column can not hold instead of dropping it', async () => {
     const vault = new MemoryVault({
       'Tasks.md':

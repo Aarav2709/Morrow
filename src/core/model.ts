@@ -50,6 +50,7 @@ export const PROP_TYPES: readonly PropType[] = [
   'url',
   'email',
   'phone',
+  'place',
   'files',
   'relation',
   'formula',

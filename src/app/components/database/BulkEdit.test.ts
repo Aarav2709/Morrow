@@ -98,6 +98,14 @@ describe('resolveBulkValue', () => {
     ).toBe('opt-1');
   });
 
+  it('writes the same place on every row as one line of text', () => {
+    const prop = makeProp({ id: 'w', name: 'Where', type: 'place' });
+    const scalar = (text: string) => ({ kind: 'scalar' as const, text, checked: false, optionId: null });
+    expect(resolveBulkValue(null, prop, scalar(' Central  Park '))).toBe('Central Park');
+    expect(resolveBulkValue('Athens', prop, scalar('Home (geo:51.5,-0.12)'))).toBe('Home (geo:51.5,-0.12)');
+    expect(resolveBulkValue('Athens', prop, scalar('  '))).toBeNull();
+  });
+
   it('supports replace, add and remove for multiSelect', () => {
     const prop = makeProp({ id: 'tags', name: 'Tags', type: 'multiSelect' });
     expect(resolveBulkValue(['a', 'b'], prop, { kind: 'list', items: ['c'], mode: 'replace' })).toEqual([
