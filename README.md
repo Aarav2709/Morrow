@@ -183,4 +183,6 @@ Big thanks to all the contributors, and reporters, your insights made this app h
 
 Morrow is licensed under the [Apache License 2.0](LICENSE). The licences of the
 open source packages it bundles are written to `THIRD_PARTY_LICENSES.txt` in
-every build.
+every build. The Linux AppImage includes software based in part on the work of
+the FreeType Team; its notice is bundled at
+`/usr/share/doc/libfreetype6/copyright`.
