@@ -1,7 +1,7 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
 import { contactType } from './contact';
 import { looksLikePlaces, placeText } from './place';
-import { AUTO_COLORS, COMPUTED_TYPES, displayTitle, hasOptions, TOTALS } from './model';
+import { AUTO_COLORS, displayTitle, hasOptions, TOTALS } from './model';
 export { TOTALS } from './model';
 import type {
   ColorName,
@@ -26,13 +26,7 @@ import type {
 import { computeFormula } from './formula';
 import type { FormulaValue } from './formula';
 import { childrenOf } from './tree';
-import {
-  newStatusOption,
-  orderedOptions,
-  statusGroupFromValue,
-  statusGroupOf,
-  statusOptions,
-} from './status';
+import { orderedOptions, statusGroupFromValue, statusGroupOf, statusOptions } from './status';
 
 // pseudo properties every row has
 export const TITLE_PROP = 'title';
@@ -953,8 +947,17 @@ export function parseCellValue(prop: PropDef, raw: string): PropValue {
       return Number.isFinite(number) ? number : null;
     }
     case 'checkbox':
-      return /^(yes|true)$/i.test(value);
+      return CHECKED.test(value);
     case 'date': {
+      // a date written yyyy-mm-dd is that day wherever the computer is, Date.parse would read it as utc
+      // midnight and put it a day early west of greenwich
+      const written = /^(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(value);
+      if (written) {
+        // a day that isn't on the calendar, such as 2024-02-30, is no date at all
+        const [year, month, day] = written.slice(1).map(Number) as [number, number, number];
+        const date = new Date(year, month - 1, day);
+        return date.getMonth() === month - 1 && date.getDate() === day ? value.slice(0, 10) : null;
+      }
       const time = Date.parse(value);
       if (Number.isNaN(time)) return null;
       const date = new Date(time);
@@ -971,81 +974,25 @@ export function parseCellValue(prop: PropDef, raw: string): PropValue {
         .map((option) => option.id);
       return ids.length ? ids : null;
     }
+    case 'relation': {
+      const titles = value
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean);
+      return titles.length ? titles : null;
+    }
     default:
       return value;
   }
 }
 
-// rows of a table, such as a csv, put into a database that is already there. a column with the name of one of
-// its properties fills that property, any case, others become new properties, and the column called Name or
-// Title, or else the first, names the rows. options a select doesn't have yet are added to it
-export function tableIntoDatabase(
-  database: DatabaseDef,
-  header: string[],
-  rows: string[][],
-  newId: () => string,
-): { database: DatabaseDef; rows: Array<{ title: string; values: Record<string, PropValue> }> } {
-  const named = header.findIndex((name) => /^(name|title)$/i.test(name.trim()));
-  const titleColumn = named >= 0 ? named : 0;
-  const properties = database.properties.map((prop) => ({ ...prop, options: [...prop.options] }));
-  const columns: Array<PropDef | null> = header.map((rawName, column) => {
-    if (column === titleColumn) return null;
-    const name = rawName.trim() || `Column ${column + 1}`;
-    const existing = properties.find((prop) => prop.name.toLowerCase() === name.toLowerCase());
-    // a formula works its value out, and a column of nothing adds nothing
-    if (existing) return COMPUTED_TYPES.has(existing.type) ? null : existing;
-    const values = rows.map((row) => row[column] ?? '');
-    if (values.every((value) => !value.trim())) return null;
-    const made = databaseFromTable(
-      ['Name', name],
-      values.map((value) => ['', value]),
-      newId,
-    ).properties[0]!;
-    properties.push(made);
-    return made;
-  });
-  // options a select, multi-select or status property doesn't have yet
-  header.forEach((_name, column) => {
-    const prop = columns[column];
-    if (!prop || !hasOptions(prop.type)) return;
-    for (const row of rows) {
-      const raw = row[column] ?? '';
-      for (const part of prop.type === 'multiSelect' ? raw.split(',') : [raw]) {
-        const name = part.trim();
-        if (name && !prop.options.some((option) => option.name.toLowerCase() === name.toLowerCase()))
-          prop.options.push(
-            prop.type === 'status'
-              ? newStatusOption(name, prop.options.length, newId)
-              : newOption(name, prop.options.length, newId),
-          );
-      }
-    }
-  });
-  return {
-    database: { ...database, properties },
-    rows: rows.map((row) => {
-      const values: Record<string, PropValue> = {};
-      columns.forEach((prop, column) => {
-        if (!prop) return;
-        const raw = row[column] ?? '';
-        const value =
-          prop.type === 'relation'
-            ? raw
-                .split(',')
-                .map((part) => part.trim())
-                .filter(Boolean)
-            : parseCellValue(prop, raw);
-        if (value !== null && !(Array.isArray(value) && value.length === 0)) values[prop.id] = value;
-      });
-      return { title: (row[titleColumn] ?? '').trim(), values };
-    }),
-  };
-}
+// the words a cell of a csv says yes with, and the ones it says no with
+export const CHECKED = /^(yes|true|x|1|y|✓|✔)$/i;
+export const UNCHECKED = /^(no|false|0|n)$/i;
 
 // builds a database schema for csv columns, the first column is the row title
 export function databaseFromTable(header: string[], rows: string[][], newId: () => string): DatabaseDef {
-  // frontmatter keys are case sensitive, so Tags is a property while tags stays morrow's own
-  const reserved = new Set(['title', 'icon', 'kind', 'tags', 'tag', 'database', 'aliases']);
+  const reserved = RESERVED_COLUMNS;
   const used = new Set<string>();
   const properties: PropDef[] = [];
   header.slice(1).forEach((rawName, offset) => {
@@ -1070,12 +1017,29 @@ export function databaseFromTable(header: string[], rows: string[][], newId: () 
     properties.push(prop);
   });
   const database: DatabaseDef = { properties, views: [] };
-  database.views = [newView('table', database, newId)];
-  if (properties.some((prop) => prop.type === 'select'))
-    database.views.push(newView('board', database, newId));
-  if (properties.some((prop) => prop.type === 'date'))
-    database.views.push(newView('calendar', database, newId));
+  database.views = tableViews(database, newId);
   return database;
+}
+
+// frontmatter keys are case sensitive, so Tags is a property while tags stays morrow's own
+export const RESERVED_COLUMNS: ReadonlySet<string> = new Set([
+  'title',
+  'icon',
+  'kind',
+  'tags',
+  'tag',
+  'database',
+  'aliases',
+]);
+
+// the views a database made from a table starts with: a table, a board when there is a status or select to group by
+// and a calendar when there is a date
+export function tableViews(database: DatabaseDef, newId: () => string): ViewDef[] {
+  const views = [newView('table', database, newId)];
+  if (choiceProp(database)) views.push(newView('board', database, newId));
+  if (database.properties.some((prop) => prop.type === 'date'))
+    views.push(newView('calendar', database, newId));
+  return views;
 }
 
 // the columns of a view in the order they were dragged into: the title and the properties shown. any not

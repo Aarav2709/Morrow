@@ -9,6 +9,7 @@ import { closeConfirm, closeDialog, useUi } from '../ui';
 import type { Confirm } from '../ui';
 import { run, useWorkspace } from '../workspace';
 import { CaptureDialog } from './CaptureDialog';
+import { CsvDialog } from './database/CsvDialog';
 import { EmojiPicker } from './EmojiPicker';
 import { EncryptDialog } from './EncryptDialog';
 import { HistoryDialog } from './HistoryDialog';
@@ -121,6 +122,16 @@ function OpenDialog({ dialog }: { dialog: NonNullable<ReturnType<typeof useUi>['
       return <CaptureDialog />;
     case 'sessionManager':
       return <SessionManagerModal />;
+    case 'csv':
+      return (
+        <CsvDialog
+          fileName={dialog.fileName}
+          header={dialog.header}
+          rows={dialog.rows}
+          dropped={dialog.dropped}
+          into={dialog.into}
+        />
+      );
   }
 }
 

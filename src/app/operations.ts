@@ -16,7 +16,9 @@ import { parseCsv, planArchiveImport } from '../core/importer';
 import type { ArchiveEntry } from '../core/importer';
 import { canvasDoc, emptyCanvas } from '../core/canvas';
 import type { Command } from '../core/commands';
-import { defaultDatabase, fileIdsInProperties, findDatabaseOf, tableIntoDatabase } from '../core/database';
+import { applyCsvMapping, databaseFromCsv } from '../core/csvMerge';
+import type { CsvTarget } from '../core/csvMerge';
+import { defaultDatabase, fileIdsInProperties, findDatabaseOf, rowsOf } from '../core/database';
 import { displayTitle } from '../core/model';
 import type { FileId, FileMeta, PageId, PageKind, PropValue, Snapshot } from '../core/model';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
@@ -60,7 +62,7 @@ import type { Route } from './router';
 import { getTabs } from './tabs';
 import type { PaneId } from './tabs';
 import { dateLocale, t, tp } from './i18n';
-import { confirmAction, setUi, toast } from './ui';
+import { confirmAction, openDialog, setUi, toast } from './ui';
 import { getSession, getState, run, runAll } from './workspace';
 import { noteFavorite } from './favoriteOrder';
 
@@ -1022,29 +1024,69 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error';
 }
 
-// the rows of a csv added to a database, its columns matched to the database's properties by name
+// a csv has at most this many of its lines read, so a huge file can't stall the app
+const MAX_CSV_ROWS = 5000;
+
+// a picked csv's header and lines, or null once a toast has said why there is nothing to read
+async function readCsvFile(
+  file: File,
+): Promise<{ fileName: string; header: string[]; rows: string[][]; dropped: number } | null> {
+  if (file.size > MAX_IMPORT_BYTES) {
+    toast(t('toasts.importTooLarge'), { tone: 'error' });
+    return null;
+  }
+  const [header, ...body] = parseCsv(await file.text());
+  if (!header || body.length === 0) {
+    toast(t('toasts.csvEmpty'), { tone: 'error' });
+    return null;
+  }
+  return {
+    fileName: file.name,
+    header,
+    rows: body.slice(0, MAX_CSV_ROWS),
+    dropped: Math.max(0, body.length - MAX_CSV_ROWS),
+  };
+}
+
+// the rows of a csv added to a database, once its columns are mapped to the database's properties
 export async function importCsvIntoDatabase(dbId: PageId): Promise<void> {
   const page = getState().pages[dbId];
   if (page?.kind !== 'database' || !page.database) return;
   const [file] = await pickFiles('.csv,text/csv', false);
   if (!file) return;
-  if (file.size > MAX_IMPORT_BYTES) {
-    toast(t('toasts.importTooLarge'), { tone: 'error' });
-    return;
-  }
-  const [header, ...body] = parseCsv(await file.text());
-  if (!header || body.length === 0) {
-    toast(t('toasts.csvEmpty'), { tone: 'error' });
-    return;
-  }
-  const kept = body.slice(0, 5000);
-  const merged = tableIntoDatabase(page.database, header, kept, newId);
+  const csv = await readCsvFile(file);
+  if (csv) openDialog({ kind: 'csv', ...csv, into: { dbId } });
+}
+
+// the mapped rows of a csv added to a database. with matchByName a line naming a row the database has fills
+// that row instead, and a cell left empty keeps what the row had
+export function mergeCsvIntoDatabase(
+  dbId: PageId,
+  header: string[],
+  rows: string[][],
+  mapping: CsvTarget[],
+  matchByName: boolean,
+): boolean {
+  const state = getState();
+  const page = state.pages[dbId];
+  if (page?.kind !== 'database' || !page.database) return false;
+  const merged = applyCsvMapping(
+    page.database,
+    header,
+    rows,
+    mapping,
+    newId,
+    matchByName ? rowsOf(state, dbId) : [],
+  );
   const now = Date.now();
-  const last = childrenOf(getState().pages, dbId).length;
-  const result = runAll([
-    { type: 'database.set', id: dbId, database: merged.database, now },
-    ...merged.rows.map((row, index) => ({
-      type: 'page.create' as const,
+  const last = childrenOf(state.pages, dbId).length;
+  const updates = merged.updates.filter((update) => Object.keys(update.values).length > 0);
+  // the database's file is only written when a column added a property or an option to it
+  const grew = JSON.stringify(merged.database) !== JSON.stringify(page.database);
+  const commands: Command[] = [
+    ...(grew ? [{ type: 'database.set', id: dbId, database: merged.database, now } as const] : []),
+    ...merged.rows.map((row, index): Command => ({
+      type: 'page.create',
       id: newId(),
       parentId: dbId,
       now,
@@ -1052,8 +1094,61 @@ export async function importCsvIntoDatabase(dbId: PageId): Promise<void> {
       properties: row.values,
       index: last + index,
     })),
+    ...updates.map((update): Command => ({
+      type: 'page.setProperties',
+      id: update.id,
+      values: update.values,
+      now,
+    })),
+  ];
+  // lines that only name rows already holding what they say change nothing, not even the undo history
+  if (commands.length > 0 && !runAll(commands).ok) return false;
+  const database = displayTitle(page);
+  toast(
+    merged.updates.length
+      ? t('toasts.csvMerged', { added: merged.rows.length, updated: updates.length, database })
+      : t('toasts.csvImported', { count: merged.rows.length, database }),
+  );
+  return true;
+}
+
+// a csv as a database of its own under parentId, named after its file, its columns mapped to new properties
+export function importCsvAsDatabase(
+  parentId: PageId | null,
+  title: string,
+  header: string[],
+  rows: string[][],
+  mapping: CsvTarget[],
+): PageId | null {
+  const made = databaseFromCsv(header, rows, mapping, newId);
+  const id = newId();
+  const now = Date.now();
+  const result = runAll([
+    {
+      type: 'page.create',
+      id,
+      parentId,
+      now,
+      title,
+      kind: 'database',
+      database: made.database,
+      index: childrenOf(getState().pages, parentId).length,
+    },
+    ...made.rows.map((row, index): Command => ({
+      type: 'page.create',
+      id: newId(),
+      parentId: id,
+      now,
+      title: row.title,
+      properties: row.values,
+      index,
+    })),
   ]);
-  if (result.ok) toast(t('toasts.csvImported', { count: merged.rows.length, database: displayTitle(page) }));
+  if (!result.ok) return null;
+  expandPage(parentId);
+  openPage(id);
+  toast(t('toasts.csvImported', { count: made.rows.length, database: displayTitle({ title }) }));
+  return id;
 }
 
 export async function importMarkdown(parentId: PageId | null = null): Promise<void> {
@@ -1062,6 +1157,12 @@ export async function importMarkdown(parentId: PageId | null = null): Promise<vo
     true,
   );
   if (picked.length === 0) return;
+  // a csv picked on its own has its columns mapped first, a csv in a folder or an archive comes in as it is
+  if (picked.length === 1 && /\.csv$/i.test(picked[0]!.name)) {
+    const csv = await readCsvFile(picked[0]!);
+    if (csv) openDialog({ kind: 'csv', ...csv, into: { parentId } });
+    return;
+  }
   const tooLarge = picked.filter((file) => file.size > MAX_IMPORT_BYTES);
   const files = picked.filter((file) => file.size <= MAX_IMPORT_BYTES);
   try {

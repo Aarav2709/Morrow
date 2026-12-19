@@ -5279,3 +5279,74 @@ button.calendar-chip {
 video.file-preview-player {
   background: #000;
 }
+
+/* mapping the columns of a csv before it is imported */
+.csv-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.csv-dialog p {
+  margin: 0;
+}
+.csv-map {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.csv-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 12px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+.csv-map-row:first-child {
+  border-top: none;
+}
+.csv-map-head {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.csv-map-column,
+.csv-map-target {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.csv-map-column > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csv-map-target .select-button {
+  max-width: none;
+  width: 100%;
+  min-width: 0;
+}
+.csv-map-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.csv-map-new .text-input.small {
+  height: 30px;
+}
+.csv-match {
+  align-items: flex-start;
+  margin-top: 0;
+}
+.csv-match .switch {
+  flex: none;
+}
+.csv-summary {
+  margin-right: auto;
+  align-self: center;
+}
+@media (max-width: 560px) {
+  .csv-map-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

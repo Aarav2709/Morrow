@@ -14,8 +14,8 @@ import {
   rollupOf,
   setRelatedLookup,
   sortRows,
-  tableIntoDatabase,
 } from './database';
+import { tableIntoDatabase } from './csvMerge';
 import { normalizeDatabase } from './migrations';
 import { hasOptions, newPageMeta, PROP_TYPES } from './model';
 import type { DatabaseDef, PageMeta, PropDef, PropValue } from './model';

@@ -11,7 +11,6 @@ import {
   defaultDatabase,
   duplicateRow,
   groupRows,
-  tableIntoDatabase,
   inferType,
   visibleRows,
 } from './database';
@@ -27,6 +26,7 @@ import {
 import { buildGraph, DEFAULT_GRAPH_OPTIONS } from './graph';
 import { activityWeeks, onThisDay, streak } from './insights';
 import { emptyWorkspace, newPageMeta } from './model';
+import { tableIntoDatabase } from './csvMerge';
 import { planArchiveImport } from './importer';
 import type { DocNode, PageMeta, ViewDef, WorkspaceState } from './model';
 import { unlinkedMentions } from './links';
