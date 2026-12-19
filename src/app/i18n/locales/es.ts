@@ -750,6 +750,8 @@ export const es: TranslationSchema = {
     groups: {
       create: 'Crear',
       recent: 'Recientes',
+      recentActions: 'Acciones recientes',
+      recentPages: 'Páginas recientes',
       pages: 'Páginas',
     },
     searchPlaceholder: 'Buscar páginas o comandos…',

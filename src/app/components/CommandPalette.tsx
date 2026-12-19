@@ -9,10 +9,14 @@ import { ancestorsOf, livePages } from '../../core/tree';
 import { allActions, currentContext, formatShortcut } from '../actions';
 import { useTranslation } from '../i18n';
 import { createPage } from '../operations';
+import { byRecentUse, readRecentActions, rememberAction, splitRecent } from '../recentActions';
 import { navigate, openPage } from '../router';
 import { getUi, setUi } from '../ui';
 import { useWorkspace } from '../workspace';
 import { pageIcon } from './Sidebar';
+
+// how many recently used actions are listed before anything is typed
+const RECENT_SHOWN = 5;
 
 interface Entry {
   key: string;
@@ -35,6 +39,8 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
+  // read once as the palette opens, so the list does not move under the pointer while it is open
+  const [recentActions] = useState(readRecentActions);
 
   useEffect(() => {
     previousFocus.current = document.activeElement as HTMLElement | null;
@@ -51,7 +57,7 @@ export function CommandPalette() {
   const entries = useMemo<Entry[]>(() => {
     const context = currentContext();
     const actionQuery = foldText(searched.trim().replace(/^>/, ''));
-    const actions = allActions()
+    const matched = allActions()
       .filter((action) => action.id !== 'search' && (!action.enabled || action.enabled(context)))
       .map((action) => ({
         action,
@@ -61,41 +67,53 @@ export function CommandPalette() {
         ({ action, title }) =>
           !actionQuery ||
           foldText(`${title} ${action.label} ${action.keywords ?? ''} ${action.group}`).includes(actionQuery),
-      )
-      .map<Entry>(({ action, title }) => ({
-        key: `action:${action.id}`,
-        group: t('common.actions'),
-        title,
-        icon: action.icon,
-        ...(action.shortcut ? { shortcut: formatShortcut(action.shortcut) } : {}),
-        run: () => action.run(context),
-      }));
-
-    // making a page is what the palette is most often opened for, so it comes first among the actions
-    const newPage = actions.findIndex((entry) => entry.key === 'action:page.new');
-    if (newPage > 0) actions.unshift(...actions.splice(newPage, 1));
-
-    if (searched.trim().startsWith('>')) return actions;
+      );
+    const toEntry = ({ action, title }: (typeof matched)[number], group: string): Entry => ({
+      key: `action:${action.id}`,
+      group,
+      title,
+      icon: action.icon,
+      ...(action.shortcut ? { shortcut: formatShortcut(action.shortcut) } : {}),
+      run: () => {
+        rememberAction(action.id);
+        action.run(context);
+      },
+    });
+    const used = (id: string) => recentActions.includes(id);
 
     if (!searched.trim()) {
+      // making a page is what the palette is most often opened for, so it comes first before anything is typed,
+      // then the actions used lately, then the pages opened lately, then every other action
+      const newPage = matched.find(({ action }) => action.id === 'page.new');
+      const others = matched.filter(({ action }) => action.id !== 'page.new');
+      const { lately, rest } = splitRecent(others, ({ action }) => action.id, recentActions, RECENT_SHOWN);
       const recent = livePages(state.pages)
         .filter((page) => page.lastOpenedAt !== null)
         .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
         .slice(0, 6)
         .map<Entry>((page) => ({
           key: `page:${page.id}`,
-          group: t('actions.groups.recent'),
+          group: t('actions.groups.recentPages'),
           title: displayTitle(page),
           icon: pageIcon(page),
           detail: ancestorsOf(state.pages, page.id).reverse().map(displayTitle).join(' / '),
           run: () => openPage(page.id),
         }));
-      // and above the recent pages before anything is typed
-      const [first, ...rest] = actions;
-      return first?.key === 'action:page.new'
-        ? [{ ...first, group: t('actions.groups.create') }, ...recent, ...rest]
-        : [...recent, ...actions];
+      return [
+        ...(newPage ? [toEntry(newPage, t('actions.groups.create'))] : []),
+        ...lately.map((entry) => toEntry(entry, t('actions.groups.recentActions'))),
+        ...recent,
+        ...rest.map((entry) => toEntry(entry, t('common.actions'))),
+      ];
     }
+
+    // making a page comes first among the matching actions, and the ones used lately come before it
+    const newPage = matched.findIndex(({ action }) => action.id === 'page.new');
+    if (newPage > 0) matched.unshift(...matched.splice(newPage, 1));
+    const actions = byRecentUse(matched, ({ action }) => action.id, recentActions).map((entry) =>
+      toEntry(entry, used(entry.action.id) ? t('actions.groups.recentActions') : t('common.actions')),
+    );
+    if (searched.trim().startsWith('>')) return actions;
 
     const pages = searchWorkspace(state, searched, 30).map<Entry>((result) => ({
       key: `page:${result.page.id}`,
@@ -129,7 +147,7 @@ export function CommandPalette() {
           },
         ];
     return [...pages, ...create, everywhere, ...actions.slice(0, 5)];
-  }, [searched, state, t, tAction]);
+  }, [searched, state, t, tAction, recentActions]);
 
   const [lastQuery, setLastQuery] = useState(query);
   if (query !== lastQuery) {

@@ -741,6 +741,8 @@ export const en = {
     groups: {
       create: 'Create',
       recent: 'Recent',
+      recentActions: 'Recent actions',
+      recentPages: 'Recent pages',
       pages: 'Pages',
     },
     searchPlaceholder: 'Search pages or commands…',

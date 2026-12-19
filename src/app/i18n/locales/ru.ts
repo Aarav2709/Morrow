@@ -750,6 +750,8 @@ export const ru: TranslationSchema = {
     groups: {
       create: 'Создать',
       recent: 'Недавние',
+      recentActions: 'Недавние действия',
+      recentPages: 'Недавние страницы',
       pages: 'Страницы',
     },
     searchPlaceholder: 'Поиск страниц или команд…',
