@@ -32,7 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Fragment, memo, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
 import { displayTitle } from '../../core/model';
 import type { PageId, PageMeta, WorkspaceState } from '../../core/model';
 import { collectTasks } from '../../core/tasks';
@@ -50,6 +50,7 @@ import { collectTags } from '../../core/tags';
 import { findTemplatesPage, listTemplates } from '../../core/templates';
 import {
   addPageToSection,
+  leaveSections,
   placeInSection,
   togglePageInSection,
   useSidebarSections,
@@ -79,6 +80,11 @@ import { placeFavorite, sortFavorites, useFavoriteOrder } from '../favoriteOrder
 const FAVORITE_DRAG_TYPE = 'application/x-morrow-favorite';
 
 type DropZone = 'before' | 'inside' | 'after';
+
+// the page being dragged and the tree it is dragged from. Pages and each section are trees of their own, and
+// a page goes from one to another
+let dragged: { id: PageId; tree: string } | null = null;
+const setDragged = (page: typeof dragged) => void (dragged = page);
 
 export function pageIcon(page: PageMeta): LucideIcon {
   if (page.kind === 'journal') return BookOpen;
@@ -428,6 +434,8 @@ export function Sidebar() {
             aria-label={section.name}
             onDragOver={(event) => {
               if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
+              // over a page of the section, which shows where the drop goes itself
+              if (event.defaultPrevented) return setDropSection(null);
               event.preventDefault();
               // the page tree lets its rows only be moved, a drop asking to link them is refused
               event.dataTransfer.dropEffect = 'move';
@@ -439,7 +447,7 @@ export function Sidebar() {
             onDrop={(event) => {
               const id = event.dataTransfer.getData(PAGE_DRAG_TYPE);
               setDropSection(null);
-              if (!id) return;
+              if (!id || event.defaultPrevented) return;
               event.preventDefault();
               void addPageToSection(section.id, id);
             }}
@@ -463,8 +471,28 @@ export function Sidebar() {
           </section>
         );
       }),
+    // a page dragged out of a section comes back anywhere on Pages, or right where it is dropped in the tree
     pages: (
-      <section className="sidebar-section" aria-label={t('sidebar.pagesHeading')}>
+      <section
+        className={`sidebar-section${dropSection === 'pages' ? ' is-drop-target' : ''}`}
+        aria-label={t('sidebar.pagesHeading')}
+        onDragOver={(event) => {
+          if (event.defaultPrevented) return setDropSection(null);
+          if (!dragged || !inSections.has(dragged.id)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          setDropSection('pages');
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropSection(null);
+        }}
+        onDrop={(event) => {
+          setDropSection(null);
+          if (event.defaultPrevented || !dragged) return;
+          event.preventDefault();
+          void leaveSections(dragged.id);
+        }}
+      >
         <div className="sidebar-heading-row">
           <h2 className="sidebar-heading">{t('sidebar.pagesHeading')}</h2>
           <button
@@ -717,7 +745,7 @@ const PageTree = memo(function PageTree({
   const ui = useUi();
   const [drop, setDrop] = useState<{ id: PageId; zone: DropZone } | null>(null);
   const [menu, setMenu] = useState<{ id: PageId; anchor: HTMLElement } | null>(null);
-  const dragging = useRef<PageId | null>(null);
+  const tree = useId();
   const treeRef = useRef<HTMLUListElement>(null);
   // how many subpages each folder shows, a journal of years opens with its latest days and the rest on request
   const [limits, setLimits] = useState<Record<string, number>>({});
@@ -741,24 +769,33 @@ const PageTree = memo(function PageTree({
     } else setPreferences({ expanded: [...current, id] });
   };
 
-  const onDrop = (target: PageMeta, zone: DropZone) => {
-    const id = dragging.current;
-    dragging.current = null;
+  // where a page let go here would go. one from elsewhere joins the pages at the top of a section, it only
+  // goes inside one of them when it is in the section already
+  const zoneOver = (target: PageMeta, zone: DropZone): DropZone | null => {
+    if (!dragged || dragged.id === target.id || isDescendantOf(state.pages, target.id, dragged.id))
+      return null;
+    return zone === 'inside' && dragged.tree !== tree && roots?.includes(target.id) ? 'after' : zone;
+  };
+
+  const onDrop = (target: PageMeta, over: DropZone): boolean => {
+    const zone = zoneOver(target, over);
+    const id = dragged?.id;
     setDrop(null);
-    if (!id || id === target.id) return;
+    if (!id || !zone) return false;
+    setDragged(null);
     // the top of a section's tree is in the section's own order, not where the pages are in the vault
     if (zone !== 'inside' && onRootDrop && roots?.includes(target.id)) {
       onRootDrop(id, target.id, zone);
-      return;
+      return true;
     }
-    if (zone === 'inside') {
-      if (movePage(id, target.id)) expandPage(target.id);
-      return;
-    }
-    const parentId = effectiveParent(state.pages, target);
+    const parentId = zone === 'inside' ? target.id : effectiveParent(state.pages, target);
     const siblings = childrenOf(state.pages, parentId).filter((page) => page.id !== id);
     const index = siblings.findIndex((page) => page.id === target.id) + (zone === 'after' ? 1 : 0);
-    movePage(id, parentId, index);
+    if (!movePage(id, parentId, ...(zone === 'inside' ? [] : [index]))) return true;
+    if (zone === 'inside') expandPage(target.id);
+    // given a place among the pages of the vault, it no longer shows in a section
+    void leaveSections(id);
+    return true;
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -859,15 +896,12 @@ const PageTree = memo(function PageTree({
             menuOpen={menu?.id === page.id}
             onToggle={toggle}
             onMenu={(anchor) => setMenu({ id: page.id, anchor })}
-            onDragStart={() => (dragging.current = page.id)}
-            onDragOverZone={(zone) => {
-              const id = dragging.current;
-              if (!id || id === page.id || isDescendantOf(state.pages, page.id, id)) {
-                setDrop(null);
-                return false;
-              }
-              if (drop?.id !== page.id || drop.zone !== zone) setDrop({ id: page.id, zone });
-              return true;
+            onDragStart={() => setDragged({ id: page.id, tree })}
+            onDragOverZone={(over) => {
+              const zone = zoneOver(page, over);
+              if (!zone) setDrop(null);
+              else if (drop?.id !== page.id || drop.zone !== zone) setDrop({ id: page.id, zone });
+              return zone !== null;
             }}
             onDragLeave={() => setDrop((current) => (current?.id === page.id ? null : current))}
             onDrop={(zone) => onDrop(page, zone)}
@@ -907,7 +941,10 @@ const PageTree = memo(function PageTree({
         aria-label={label ?? t('sidebar.pagesHeading')}
         ref={treeRef}
         onKeyDown={onKeyDown}
-        onDragEnd={() => setDrop(null)}
+        onDragEnd={() => {
+          setDragged(null);
+          setDrop(null);
+        }}
       >
         {renderLevel(null, 0)}
       </ul>
@@ -938,7 +975,7 @@ interface RowProps {
   onDragStart: () => void;
   onDragOverZone: (zone: DropZone) => boolean;
   onDragLeave: () => void;
-  onDrop: (zone: DropZone) => void;
+  onDrop: (zone: DropZone) => boolean;
   // a page at the top of a section's tree can be taken out of the section, back to Pages
   onRemove?: () => void;
   removeLabel?: string;
@@ -993,8 +1030,7 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
       }}
       onDragLeave={props.onDragLeave}
       onDrop={(event) => {
-        event.preventDefault();
-        props.onDrop(zoneFor(event));
+        if (props.onDrop(zoneFor(event))) event.preventDefault();
       }}
     >
       <button

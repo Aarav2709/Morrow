@@ -120,7 +120,7 @@ export function togglePageInSection(id: string, pageId: PageId): Promise<void> {
   );
 }
 
-// a page dropped above or below one in a section goes there, the section's pages in their new order
+// a page dropped above or below one in a section goes there, out of any other section it was in
 export function placeInSection(
   id: string,
   pageId: PageId,
@@ -133,7 +133,19 @@ export function placeInSection(
   const at = pages.indexOf(target);
   if (at === -1) return Promise.resolve();
   pages.splice(zone === 'after' ? at + 1 : at, 0, pageId);
-  return updateSection(id, { pages });
+  return save(
+    sections.map((item) =>
+      item.id === id ? { ...item, pages } : { ...item, pages: item.pages.filter((page) => page !== pageId) },
+    ),
+  );
+}
+
+// a page dragged back to Pages is in no section any more, so it shows where it is in the vault
+export function leaveSections(pageId: PageId): Promise<void> {
+  if (!sections.some((section) => section.pages.includes(pageId))) return Promise.resolve();
+  return save(
+    sections.map((section) => ({ ...section, pages: section.pages.filter((page) => page !== pageId) })),
+  );
 }
 
 // a page dropped on a section from the page tree goes in at the end, a page already there stays put
