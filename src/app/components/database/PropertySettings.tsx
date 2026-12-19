@@ -1,5 +1,6 @@
 import { Check, EyeOff, GripVertical, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import { chartWithout } from '../../../core/charts';
 import type { Command } from '../../../core/commands';
 import {
   colorRulesWithout,
@@ -468,6 +469,7 @@ export function PropertySettings({
                 groupBy: item.groupBy === prop.id ? null : item.groupBy,
                 dateProp: item.dateProp === prop.id ? null : item.dateProp,
                 colorRules: colorRulesWithout(item.colorRules, prop.id),
+                ...(item.chart ? { chart: chartWithout(item.chart, prop.id) } : {}),
               })),
             }));
             onClose();

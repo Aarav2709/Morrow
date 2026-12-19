@@ -2,7 +2,10 @@ import { normalizeAutomations } from './automations';
 import { isRecord, validateDoc } from './doc';
 import { normalizeExtra } from './vault/frontmatter';
 import {
+  CHART_KINDS,
+  CHART_PALETTES,
   COLORS,
+  DATE_UNITS,
   FILTER_OPS,
   MAX_DECIMALS,
   MAX_ICON_LENGTH,
@@ -19,9 +22,13 @@ import {
   WIDGET_KINDS,
 } from './model';
 import type {
+  ChartDef,
+  ChartKind,
+  ChartPalette,
   ColorName,
   ColorRule,
   DatabaseDef,
+  DateUnit,
   DocNode,
   FilterOp,
   FilterRule,
@@ -280,6 +287,27 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
     ...(typeof raw.wrap === 'boolean' ? { wrap: raw.wrap } : {}),
     ...(isRecord(raw.groupCalc) ? normalizeGroupCalc(raw.groupCalc) : {}),
     ...(Array.isArray(raw.colorRules) ? normalizeColorRules(raw.colorRules) : {}),
+    ...(isRecord(raw.chart) ? { chart: normalizeChart(raw.chart) } : {}),
+  };
+}
+
+// a chart view's chart, with what morrow doesn't know left at its default. a total other than a count needs
+// the property it works out over
+function normalizeChart(raw: Record<string, unknown>): ChartDef {
+  const yProp = propRef(raw.yProp);
+  const y = TOTALS.includes(raw.y as Total) && raw.y !== 'count' && yProp ? (raw.y as Total) : 'count';
+  const series = propRef(raw.series);
+  return {
+    kind: CHART_KINDS.includes(raw.kind as ChartKind) ? (raw.kind as ChartKind) : 'bar',
+    x: propRef(raw.x),
+    y,
+    ...(y !== 'count' && yProp ? { yProp } : {}),
+    ...(series ? { series } : {}),
+    ...(DATE_UNITS.includes(raw.dateUnit as DateUnit) ? { dateUnit: raw.dateUnit as DateUnit } : {}),
+    ...(raw.sort === 'high' || raw.sort === 'low' ? { sort: raw.sort } : {}),
+    ...(CHART_PALETTES.includes(raw.palette as ChartPalette) ? { palette: raw.palette as ChartPalette } : {}),
+    ...(raw.stacked === true ? { stacked: true } : {}),
+    ...(raw.omitEmpty === true ? { omitEmpty: true } : {}),
   };
 }
 

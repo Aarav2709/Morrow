@@ -238,7 +238,7 @@ export interface SortRule {
 }
 
 export type ViewType =
-  'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'dashboard' | 'timeline' | 'form';
+  'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'dashboard' | 'timeline' | 'form' | 'chart';
 
 // a tile of a dashboard view: a number worked out from the rows, or a chart of them by a property
 export type WidgetKind = 'count' | 'sum' | 'average' | 'min' | 'max' | 'bar' | 'hbar' | 'donut' | 'line';
@@ -260,6 +260,7 @@ export const VIEW_TYPES: readonly ViewType[] = [
   'dashboard',
   'timeline',
   'form',
+  'chart',
 ];
 export const WIDGET_KINDS: readonly WidgetKind[] = [
   'count',
@@ -296,6 +297,37 @@ export type Total = (typeof TOTALS)[number];
 export interface GroupCalc {
   total: Total | 'none';
   prop?: string;
+}
+
+// a chart view's chart: bars up or across, a line or a donut, see core/charts
+export const CHART_KINDS = ['bar', 'hbar', 'line', 'donut'] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+// how a chart over a date puts its rows together
+export const DATE_UNITS = ['day', 'week', 'month', 'year'] as const;
+export type DateUnit = (typeof DATE_UNITS)[number];
+// auto takes the colours of a select's options, colourful goes round every colour, colourless is grey and a
+// colour gives every bar or line a shade of that one
+export const CHART_PALETTES = ['auto', 'colorful', 'colorless', ...COLORS] as const;
+export type ChartPalette = (typeof CHART_PALETTES)[number];
+
+export interface ChartDef {
+  kind: ChartKind;
+  // what each bar, point or slice stands for: a property id, title, created or updated, null until picked
+  x: string | null;
+  // what is worked out over the rows of each, a count of them or a total over yProp
+  y: Total;
+  yProp?: string;
+  // a select, multi-select or checkbox that splits each bar or point into one for each of its values
+  series?: string;
+  // how dates on the x axis are put together, by month when missing
+  dateUnit?: DateUnit;
+  // bars in order of their value, highest or lowest first, missing keeps the order of the x axis
+  sort?: 'high' | 'low';
+  palette?: ChartPalette;
+  // series on top of each other in one bar rather than side by side
+  stacked?: boolean;
+  // leaves out the bars and slices that come to nothing
+  omitEmpty?: boolean;
 }
 
 export interface ViewDef {
@@ -340,6 +372,8 @@ export interface ViewDef {
   groupCalc?: GroupCalc;
   // the colours rows, or single cells of them, take when they match conditions, see core/database rowTint
   colorRules?: ColorRule[];
+  // what a chart view draws, see core/charts
+  chart?: ChartDef;
 }
 
 export interface DatabaseDef {

@@ -11,7 +11,7 @@ import {
   MAX_TITLE_LENGTH,
   validCover,
 } from '../model';
-import type { DatabaseDef, PageKind, PageMeta, PropDef, PropValue, SelectOption } from '../model';
+import type { ChartDef, DatabaseDef, PageKind, PageMeta, PropDef, PropValue, SelectOption } from '../model';
 import { guessStatusGroup } from '../status';
 import { formatUniqueId, parseUniqueId } from '../uniqueId';
 import {
@@ -380,6 +380,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
             })),
           }
         : {}),
+      ...(view.chart ? { chart: chartToYaml(view.chart) } : {}),
     })),
     ...(database.automations?.length
       ? {
@@ -389,6 +390,22 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
     ...(database.uniqueNames ? { uniqueNames: true } : {}),
     ...(database.titleName ? { titleName: database.titleName } : {}),
     ...(database.defaultTemplate ? { defaultTemplate: database.defaultTemplate } : {}),
+  };
+}
+
+// a chart's settings, only the ones that differ from what a chart does when they are missing
+function chartToYaml(chart: ChartDef): Record<string, unknown> {
+  return {
+    kind: chart.kind,
+    ...(chart.x ? { x: chart.x } : {}),
+    y: chart.y,
+    ...(chart.y !== 'count' && chart.yProp ? { yProp: chart.yProp } : {}),
+    ...(chart.series ? { series: chart.series } : {}),
+    ...(chart.dateUnit ? { dateUnit: chart.dateUnit } : {}),
+    ...(chart.sort ? { sort: chart.sort } : {}),
+    ...(chart.palette && chart.palette !== 'auto' ? { palette: chart.palette } : {}),
+    ...(chart.stacked ? { stacked: true } : {}),
+    ...(chart.omitEmpty ? { omitEmpty: true } : {}),
   };
 }
 

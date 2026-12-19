@@ -4,6 +4,7 @@ import { looksLikePlaces, placeText } from './place';
 import { AUTO_COLORS, displayTitle, hasOptions, isRowTime, ROLLUP_CALCS, TOTALS } from './model';
 export { TOTALS } from './model';
 import type {
+  ChartDef,
   ColorName,
   ColorRule,
   NumberFormat,
@@ -46,6 +47,7 @@ export const VIEW_LABELS: Record<ViewType, string> = {
   dashboard: 'Dashboard',
   timeline: 'Timeline',
   form: 'Form',
+  chart: 'Chart',
 };
 
 export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
@@ -110,7 +112,17 @@ export function newView(type: ViewType, database: DatabaseDef, newId: () => stri
     hidden: [],
     // a dashboard starts with the number of rows and charts of what the database already has
     ...(type === 'dashboard' ? { widgets: defaultWidgets(database, newId) } : {}),
+    ...(type === 'chart' ? { chart: defaultChart(database) } : {}),
   };
+}
+
+// a new chart counts the rows by the first choice the database has, or by a date when it has none
+export function defaultChart(database: DatabaseDef): ChartDef {
+  const by =
+    database.properties.find((prop) => prop.type === 'select') ??
+    database.properties.find((prop) => prop.type === 'multiSelect' || prop.type === 'checkbox') ??
+    database.properties.find((prop) => prop.type === 'date');
+  return { kind: 'bar', x: by?.id ?? null, y: 'count' };
 }
 
 function defaultWidgets(database: DatabaseDef, newId: () => string): Widget[] {
@@ -174,7 +186,7 @@ export function totalsFor(type: PropType | 'title'): Total[] {
 
 // the day a date starts on as days since 1970, so dates can be compared and counted apart. a time or an end
 // after the day is left out
-function dayNumber(value: PropValue): number | null {
+export function dayNumber(value: PropValue): number | null {
   if (typeof value !== 'string') return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!match) return null;

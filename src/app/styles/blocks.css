@@ -1320,6 +1320,106 @@ button.db-group-calc:hover {
   min-width: 0;
 }
 
+/* a chart view: bars, a line or a donut drawn at the width of the view, marks in the text shade of their colour */
+.db-chart {
+  margin: 8px 0;
+  min-width: 0;
+}
+.db-chart-caption {
+  margin: 0 0 6px;
+}
+.db-chart-svg {
+  display: block;
+  overflow: visible;
+}
+.db-chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.db-chart-grid.is-zero {
+  stroke: var(--border-strong);
+}
+.db-chart-tick {
+  fill: var(--text-muted);
+  font: 11px var(--font-ui);
+}
+.db-chart-svg rect:hover,
+.db-chart-svg circle:hover {
+  filter: brightness(1.15);
+}
+.db-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+.db-chart-legend.is-column {
+  flex-direction: column;
+  margin: 0;
+}
+.db-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.db-chart-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-chart-value {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.db-chart-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+.db-chart-donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+.db-chart-donut svg {
+  flex: none;
+  width: 220px;
+  height: 220px;
+}
+.db-chart-donut-total {
+  fill: var(--text);
+  font: 650 11px var(--font-ui);
+}
+.db-chart-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.db-chart-settings .segmented {
+  align-self: flex-start;
+}
+/* the palettes that are not one colour show a few of the colours they give */
+.menu-swatch.db-chart-palette-auto {
+  background: conic-gradient(var(--c-gray-text) 0 33%, var(--c-blue-text) 0 66%, var(--c-green-text) 0);
+}
+.menu-swatch.db-chart-palette-colorful {
+  background: conic-gradient(
+    var(--c-blue-text) 0 25%,
+    var(--c-orange-text) 0 50%,
+    var(--c-green-text) 0 75%,
+    var(--c-purple-text) 0
+  );
+}
+.menu-swatch.db-chart-palette-colorless {
+  background: var(--c-gray-text);
+}
+
 /* a website shown in the page, loaded only when asked */
 .web-embed {
   position: relative;

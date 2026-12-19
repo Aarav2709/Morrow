@@ -3,6 +3,7 @@ import {
   ArrowDownUp,
   ArrowUp,
   Calendar,
+  ChartColumn,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -91,6 +92,7 @@ import { GroupCalcButton, Grouped, Limited, shownTotal, totalLabel } from './Gro
 import { AutomationsPanel } from './AutomationsPanel';
 import { ColorRulesPanel, TintedValue, tintStyle, titleTint, useRowTints } from './ColorRules';
 import { FilterRuleEditor } from './FilterRuleEditor';
+import { ChartSettings, ChartView } from './ChartView';
 import { DashboardView } from './DashboardView';
 import { FormView } from './FormView';
 import { TimelineView } from './TimelineView';
@@ -117,6 +119,7 @@ const VIEW_ICONS: Record<ViewType, LucideIcon> = {
   dashboard: LayoutDashboard,
   timeline: GanttChart,
   form: ClipboardList,
+  chart: ChartColumn,
 };
 
 const viewKey = (id: PageId) => `morrow.view.${id}`;
@@ -390,7 +393,9 @@ export function DatabaseView({
       {view.type === 'form' && (
         <FormView dbId={page.id} database={database} hidden={view.hidden} editable={editable} />
       )}
-      {view.type !== 'table' && view.type !== 'dashboard' && view.type !== 'form' && editable && (
+      {view.type === 'chart' && <ChartView database={database} view={view} rows={rows} />}
+      {/* a chart draws its rows rather than showing them, so a new one would be made out of sight */}
+      {!['table', 'dashboard', 'form', 'chart'].includes(view.type) && editable && (
         <span className="db-new-rows">
           <NewRowButton dbId={page.id} onClick={() => newRowAndOpen(page.id, {})} />
           <FromTemplate dbId={page.id} />
@@ -611,6 +616,8 @@ function ViewSettings({
                 type,
                 groupBy: current.groupBy ?? fresh.groupBy,
                 dateProp: current.dateProp ?? fresh.dateProp,
+                // a view made a chart starts from the chart a new one would have
+                ...(type === 'chart' && !current.chart ? { chart: fresh.chart } : {}),
               };
             })
           }
@@ -753,8 +760,8 @@ function Toolbar({
           </button>
         </>
       )}
-      {/* a dashboard and a form show no rows to colour */}
-      {view.type !== 'form' && view.type !== 'dashboard' && (
+      {/* a dashboard, a form and a chart show no rows to colour */}
+      {view.type !== 'form' && view.type !== 'dashboard' && view.type !== 'chart' && (
         <button
           type="button"
           className={`text-tool${view.colorRules?.length ? ' is-active' : ''}`}
@@ -768,11 +775,13 @@ function Toolbar({
       {view.type !== 'dashboard' && view.type !== 'form' && (
         <button type="button" className="text-tool" onClick={open('layout')} disabled={!editable}>
           <Settings2 size={13} />{' '}
-          {view.type === 'calendar' || view.type === 'timeline'
-            ? t('database.date')
-            : view.groupBy
-              ? t('database.group')
-              : t('slash.sections.layout')}
+          {view.type === 'chart'
+            ? t('database.chart.settings')
+            : view.type === 'calendar' || view.type === 'timeline'
+              ? t('database.date')
+              : view.groupBy
+                ? t('database.group')
+                : t('slash.sections.layout')}
         </button>
       )}
       <button type="button" className="text-tool" onClick={open('properties')}>
@@ -930,7 +939,17 @@ function Toolbar({
           </button>
         </Popover>
       )}
-      {panel?.kind === 'layout' && (
+      {panel?.kind === 'layout' && view.type === 'chart' && (
+        <Popover
+          anchor={panel.anchor}
+          onClose={() => setPanel(null)}
+          label={t('database.chart.settings')}
+          className="db-panel"
+        >
+          <ChartSettings dbId={dbId} database={database} view={view} />
+        </Popover>
+      )}
+      {panel?.kind === 'layout' && view.type !== 'chart' && (
         <Popover
           anchor={panel.anchor}
           onClose={() => setPanel(null)}
