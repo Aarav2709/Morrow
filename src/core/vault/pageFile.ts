@@ -396,6 +396,20 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
     ...(database.uniqueNames ? { uniqueNames: true } : {}),
     ...(database.titleName ? { titleName: database.titleName } : {}),
     ...(database.defaultTemplate ? { defaultTemplate: database.defaultTemplate } : {}),
+    ...(database.subItems
+      ? { subItems: { parent: database.subItems.parent, children: database.subItems.children } }
+      : {}),
+    ...(database.dependencies
+      ? {
+          dependencies: {
+            blockedBy: database.dependencies.blockedBy,
+            blocking: database.dependencies.blocking,
+            ...(database.dependencies.shift && database.dependencies.shift !== 'overlap'
+              ? { shift: database.dependencies.shift }
+              : {}),
+          },
+        }
+      : {}),
   };
 }
 

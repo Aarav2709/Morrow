@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { Command } from '../core/commands';
 import { automationEffects } from '../core/automations';
-import { backRelationUpdates, renamedRelationUpdates } from '../core/backRelations';
+import { backRelationUpdates, relationRenameUpdates, renamedRelationUpdates } from '../core/backRelations';
+import type { RenamedLinks } from '../core/backRelations';
 import { dateKey } from '../core/daily';
 import { duplicateRow, relatedPages, setRelatedLookup } from '../core/database';
 import { renamedTemplateLinks } from '../core/templates';
@@ -51,6 +52,7 @@ export function runAll(commands: Command[]): Result<WorkspaceState> {
   else {
     if (before) recordProperties(before);
     syncBackRelations(prior, commands);
+    syncRenames(prior, commands);
     runAutomations(prior, commands);
     followRenames(prior, commands);
     checkNames(commands);
@@ -147,6 +149,33 @@ function syncBackRelations(prior: WorkspaceState, commands: Command[]): void {
   if (!updates.length) return;
   const now = Date.now();
   getSession().executeAll(updates.map(({ id, values }) => ({ type: 'page.setProperties', id, values, now })));
+}
+
+// a renamed row keeps the links relations have to it, which name it by its title. like the two-way relations
+// these go straight to the session. a title is renamed on every key typed, so the links each rename wrote are
+// kept to be renamed again by the next, even when a name typed on the way was another row's, such as Untitled
+// while the old name is wiped out before the new one is typed
+const renamedLinks = new Map<PageId, RenamedLinks>();
+const MAX_RENAMED = 50;
+function syncRenames(prior: WorkspaceState, commands: Command[]): void {
+  const ids = new Set(commands.flatMap((command) => (command.type === 'page.rename' ? [command.id] : [])));
+  for (const id of ids) {
+    const updates = relationRenameUpdates(prior, getState(), [id], renamedLinks);
+    renamedLinks.delete(id);
+    if (!updates.length) continue;
+    const now = Date.now();
+    const result = getSession().executeAll(
+      updates.map(({ id: rowId, values }) => ({ type: 'page.setProperties', id: rowId, values, now })),
+    );
+    if (!result.ok) continue;
+    renamedLinks.set(id, {
+      title: displayTitle(getState().pages[id]),
+      links: updates.flatMap(({ id: rowId, values }) =>
+        Object.keys(values).map((prop) => ({ id: rowId, prop })),
+      ),
+    });
+    if (renamedLinks.size > MAX_RENAMED) renamedLinks.delete(renamedLinks.keys().next().value!);
+  }
 }
 
 // rows added or whose properties a command changed set off their database's automations, whose actions set

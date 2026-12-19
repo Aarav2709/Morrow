@@ -169,3 +169,71 @@ export function fillBackRelation(
     return merged.length === current.length ? [] : [{ id: other.id, values: { [backId]: merged } }];
   });
 }
+
+// relations name rows by title, so when a row is renamed every relation to its database that named it by the
+// old title is given the new one. a title another row of the database also had is only changed in the rows
+// the renamed row links to through a two-way relation, the ones whose link back can only mean it, and in the
+// links an earlier rename of the row wrote, which a title is renamed through on every key typed
+export interface RenamedLinks {
+  // the title the links were given
+  title: string;
+  links: ReadonlyArray<{ id: PageId; prop: string }>;
+}
+
+export function relationRenameUpdates(
+  prior: WorkspaceState,
+  next: WorkspaceState,
+  renamedIds: Iterable<PageId>,
+  earlier: ReadonlyMap<PageId, RenamedLinks> = new Map(),
+): Array<{ id: PageId; values: Record<string, PropValue> }> {
+  const changes = new Map<PageId, Record<string, PropValue>>();
+  // a row the renamed one links to through a two-way relation lists it back, so it is given the new name
+  // even when it had lost the old one, such as when two rows without a name were linked and one was named
+  const rename = (row: PageMeta, propId: string, oldName: string, newName: string, linkedBack = false) => {
+    const pending = changes.get(row.id) ?? {};
+    const current = titlesOf(pending[propId] ?? row.properties[propId]);
+    if (!current.some((title) => same(title, oldName))) {
+      if (linkedBack && !current.some((title) => same(title, newName)))
+        changes.set(row.id, { ...pending, [propId]: [...current, newName] });
+      return;
+    }
+    const renamed = current.map((title) => (same(title, oldName) ? newName : title));
+    changes.set(row.id, { ...pending, [propId]: renamed });
+  };
+  for (const id of renamedIds) {
+    const before = prior.pages[id];
+    const after = next.pages[id];
+    const databaseId = after?.parentId;
+    // only rows are linked by relations, a page renamed anywhere else changes nothing
+    if (!before || !after || !databaseId || before.parentId !== databaseId || after.trashedAt !== null)
+      continue;
+    if (!next.pages[databaseId]?.database) continue;
+    const oldName = displayTitle(before);
+    const newName = displayTitle(after);
+    if (oldName === newName) continue;
+    for (const { prop, target, back } of twoWayProps(next, after)) {
+      const linked = titlesOf(after.properties[prop.id]);
+      for (const other of rowsOf(next, target))
+        if (other.id !== id && linked.some((title) => same(title, displayTitle(other))))
+          rename(other, back.id, oldName, newName, true);
+    }
+    const known = earlier.get(id);
+    if (known && same(known.title, oldName))
+      for (const link of known.links) {
+        const row = next.pages[link.id];
+        if (row && row.trashedAt === null) rename(row, link.prop, oldName, newName);
+      }
+    if (rowsOf(prior, databaseId).some((other) => other.id !== id && same(displayTitle(other), oldName)))
+      continue;
+    for (const page of Object.values(next.pages)) {
+      if (page.kind !== 'database' || !page.database || page.trashedAt !== null) continue;
+      const props = page.database.properties.filter(
+        (prop) => prop.type === 'relation' && prop.relation === databaseId,
+      );
+      if (!props.length) continue;
+      for (const row of rowsOf(next, page.id))
+        for (const prop of props) rename(row, prop.id, oldName, newName);
+    }
+  }
+  return [...changes].map(([id, values]) => ({ id, values }));
+}

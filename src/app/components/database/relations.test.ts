@@ -72,10 +72,11 @@ describe('relations of a database to itself', () => {
 });
 
 describe('a renamed row', () => {
-  it('is renamed in the relations that name it once the typing stops, and in their files', async () => {
+  it('is renamed in the relations that name it as it is typed, and in their files', async () => {
     vi.useFakeTimers();
     for (const title of ['P', 'Pl', 'Plans']) run({ type: 'page.rename', id: 'plan', title, now: 2000 });
-    expect(value('draft', 'next')).toEqual(['Plan']);
+    // followed on every key typed, and still so once the typing stops
+    expect(value('draft', 'next')).toEqual(['Plans']);
     vi.advanceTimersByTime(1300);
     expect(value('draft', 'next')).toEqual(['Plans']);
     vi.useRealTimers();

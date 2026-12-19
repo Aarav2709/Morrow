@@ -437,7 +437,43 @@ export function normalizeDatabase(raw: unknown): DatabaseDef | null {
       ? { titleName: raw.titleName.trim().slice(0, 200) }
       : {}),
     ...(validId(raw.defaultTemplate) ? { defaultTemplate: raw.defaultTemplate } : {}),
+    ...linkedPairs(raw),
   };
+}
+
+// sub-items and dependencies each name two relation properties of the database, kept only while both are
+// still there as different relations, so deleting either one turns the feature off
+function linkedPairs(raw: Record<string, unknown>): Pick<DatabaseDef, 'subItems' | 'dependencies'> {
+  const relations = new Set(
+    records(raw.properties)
+      .filter((prop) => prop.type === 'relation' && validId(prop.id))
+      .map((prop) => prop.id as string),
+  );
+  const pair = (value: unknown, a: string, b: string): [string, string] | null => {
+    if (!isRecord(value)) return null;
+    const first = value[a];
+    const second = value[b];
+    return validId(first) &&
+      validId(second) &&
+      first !== second &&
+      relations.has(first) &&
+      relations.has(second)
+      ? [first, second]
+      : null;
+  };
+  const out: Pick<DatabaseDef, 'subItems' | 'dependencies'> = {};
+  const subItems = pair(raw.subItems, 'parent', 'children');
+  if (subItems) out.subItems = { parent: subItems[0], children: subItems[1] };
+  const dependencies = pair(raw.dependencies, 'blockedBy', 'blocking');
+  if (dependencies) {
+    const shift = isRecord(raw.dependencies) ? raw.dependencies.shift : undefined;
+    out.dependencies = {
+      blockedBy: dependencies[0],
+      blocking: dependencies[1],
+      ...(shift === 'keep' || shift === 'none' ? { shift } : {}),
+    };
+  }
+  return out;
 }
 
 // validates every record independently so one bad record never blocks the rest

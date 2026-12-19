@@ -398,6 +398,31 @@ export interface DatabaseDef {
   titleName?: string;
   // the template a new row starts from, one of the templates for this database
   defaultTemplate?: PageId;
+  // rows nested under other rows, see core/hierarchy
+  subItems?: SubItemsDef;
+  // rows that wait for others to finish, see core/dependencies
+  dependencies?: DependenciesDef;
+}
+
+// two relation properties of a database to its own rows that point at each other: a row's parent in one and
+// the rows under it in the other
+export interface SubItemsDef {
+  parent: string;
+  children: string;
+}
+
+// how the rows that wait for a row move when its dates move later: only when they would start before it ends,
+// always by as much so the gap between them stays, or never
+export const DATE_SHIFTS = ['overlap', 'keep', 'none'] as const;
+export type DateShift = (typeof DATE_SHIFTS)[number];
+
+// two relation properties of a database to its own rows that point at each other: the rows a row waits for
+// in one and the rows that wait for it in the other
+export interface DependenciesDef {
+  blockedBy: string;
+  blocking: string;
+  // overlap when missing
+  shift?: DateShift;
 }
 
 // option ids for selects, yyyy mm dd for dates with a time and an end after them when they have one, see

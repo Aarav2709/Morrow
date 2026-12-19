@@ -60,6 +60,8 @@ import {
   fileIdsInProperties,
 } from '../../../core/database';
 import type { RowTint } from '../../../core/database';
+import { foldTree, rowTree } from '../../../core/hierarchy';
+import type { TreeEntry } from '../../../core/hierarchy';
 import type { PropType, Total } from '../../../core/model';
 import { displayTitle, hasOptions, VIEW_TYPES } from '../../../core/model';
 import { unclaimedKeys } from '../../../core/properties';
@@ -99,6 +101,7 @@ import { ChartSettings, ChartView } from './ChartView';
 import { DashboardView } from './DashboardView';
 import { FormView } from './FormView';
 import { TimelineView } from './TimelineView';
+import { LinkedRowsSettings, NestToggle, nestIndent, useExpanded } from './SubItems';
 import {
   Chip,
   DraftInput,
@@ -193,6 +196,17 @@ export function DatabaseView({
   const selectedRows = useMemo(
     () => (view?.type === 'table' && editable ? rows.filter((row) => selected.has(row.id)) : []),
     [view?.type, editable, rows, selected],
+  );
+  // the rows of a table or timeline nested under their parents, the ones under a folded row left out
+  const nesting = useExpanded(`${page.id}.${view?.id ?? ''}`);
+  const nested = !!database.subItems && (view?.type === 'table' || view?.type === 'timeline');
+  const fold = useMemo(
+    () =>
+      nested
+        ? (subset: PageMeta[]) =>
+            foldTree(rowTree(subset, database, allRows), nesting.expanded).map((entry) => entry.row)
+        : undefined,
+    [nested, database, allRows, nesting.expanded],
   );
 
   if (!view) return null;
@@ -345,6 +359,7 @@ export function DatabaseView({
                   )
                 }
                 onToggleAll={toggleAllRows}
+                nesting={nested ? { allRows, ...nesting } : undefined}
               />
             ) : view.type === 'list' ? (
               <ListView
@@ -365,11 +380,18 @@ export function DatabaseView({
             );
           const grouped = !!view.groupBy && database.properties.some((prop) => prop.id === view.groupBy);
           return grouped ? (
-            <Grouped dbId={page.id} database={database} view={view} rows={rows} editable={editable}>
+            <Grouped
+              dbId={page.id}
+              database={database}
+              view={view}
+              rows={rows}
+              editable={editable}
+              fold={view.type === 'table' ? fold : undefined}
+            >
               {draw}
             </Grouped>
           ) : (
-            <Limited key={view.id} view={view} rows={rows}>
+            <Limited key={view.id} view={view} rows={rows} fold={view.type === 'table' ? fold : undefined}>
               {draw}
             </Limited>
           );
@@ -391,7 +413,14 @@ export function DatabaseView({
         <CalendarView dbId={page.id} database={database} view={view} rows={rows} editable={editable} />
       )}
       {view.type === 'timeline' && (
-        <TimelineView database={database} view={view} rows={rows} editable={editable} />
+        <TimelineView
+          database={database}
+          view={view}
+          rows={rows}
+          allRows={allRows}
+          editable={editable}
+          nesting={nested ? nesting : undefined}
+        />
       )}
       {view.type === 'form' && (
         <FormView dbId={page.id} database={database} hidden={view.hidden} editable={editable} />
@@ -1131,6 +1160,7 @@ function Toolbar({
               </select>
             </label>
           )}
+          <LinkedRowsSettings dbId={dbId} database={database} view={view} />
           {/* the whole database's, every view of it warns */}
           <label className="field-inline" title={t('database.uniqueNamesHelp')}>
             <span>{t('database.uniqueNames')}</span>
@@ -1454,15 +1484,29 @@ function RowTitle({
   editable,
   autoFocus,
   wrap = false,
+  nest,
 }: {
   row: PageMeta;
   editable: boolean;
   autoFocus?: boolean;
   wrap?: boolean;
+  // where the row sits among its database's sub-items, when the database has them
+  nest?: { entry: TreeEntry | undefined; open: boolean; onToggle: () => void; onAdd?: () => void };
 }) {
   const rename = (title: string) => run({ type: 'page.rename', id: row.id, title, now: Date.now() });
   return (
-    <div className="db-title">
+    <div
+      className={`db-title${nest ? ' is-nested' : ''}`}
+      style={nest ? { paddingLeft: 2 + nestIndent(nest.entry?.depth ?? 0) } : undefined}
+    >
+      {nest && (
+        <NestToggle
+          row={row}
+          childCount={nest.entry?.childCount ?? 0}
+          open={nest.open}
+          onToggle={nest.onToggle}
+        />
+      )}
       <span className="tree-icon">
         <PageIcon page={row} />
       </span>
@@ -1487,7 +1531,18 @@ function RowTitle({
           onCommit={rename}
         />
       )}
-      {autoFocus && <FocusLast />}
+      {autoFocus && <FocusRow id={row.id} />}
+      {nest?.onAdd && (
+        <button
+          type="button"
+          className="icon-button tiny db-open db-add-sub"
+          aria-label={t('database.addSubItem', { title: displayTitle(row) })}
+          title={t('database.addSubItem', { title: displayTitle(row) })}
+          onClick={nest.onAdd}
+        >
+          <Plus size={13} />
+        </button>
+      )}
       <button
         type="button"
         className="icon-button tiny db-open"
@@ -1501,12 +1556,15 @@ function RowTitle({
   );
 }
 
-// moves focus into the title of a row just added to a table
-function FocusLast() {
+// moves focus into the title of a row just added to a table, which a sub-item is not always the last of
+function FocusRow({ id }: { id: PageId }) {
   useEffect(() => {
+    const own = document.querySelector<HTMLInputElement>(
+      `.db-table tr[data-row-id="${CSS.escape(id)}"] .db-title-input`,
+    );
     const inputs = document.querySelectorAll<HTMLInputElement>('.db-table .db-title-input');
-    inputs[inputs.length - 1]?.focus();
-  }, []);
+    (own ?? inputs[inputs.length - 1])?.focus();
+  }, [id]);
   return null;
 }
 
@@ -1678,12 +1736,19 @@ function TableView({
   selectedIds,
   onToggleRow,
   onToggleAll,
+  nesting,
 }: ViewProps & {
   // all the rows of the table or its group, the ones not shown yet among them, for the totals at its foot
   totalRows?: PageMeta[];
   selectedIds: Set<PageId>;
   onToggleRow: (id: PageId, shiftKey: boolean) => void;
   onToggleAll: (ids: PageId[], checked: boolean) => void;
+  // rows shown under their parents, set when the database has sub-items. rows come already in that order
+  nesting?: {
+    allRows: PageMeta[];
+    expanded: ReadonlySet<PageId>;
+    toggle: (id: PageId, open?: boolean) => void;
+  };
 }) {
   // the rows' names column renamed from its header, the database keeps what it is called
   const [renamingTitle, setRenamingTitle] = useState<HTMLElement | null>(null);
@@ -1715,6 +1780,33 @@ function TableView({
   const columns = viewColumns(view, props);
   const keyOf = (column: (typeof columns)[number]) => (column === TITLE_PROP ? TITLE_PROP : column.id);
   const wrap = wrapsValues(view);
+  // each row's depth and the rows under it, worked out over all the rows so a folded row still has its arrow
+  const tree = useMemo(
+    () =>
+      nesting
+        ? new Map(rowTree(totalRows, database, nesting.allRows).map((entry) => [entry.row.id, entry]))
+        : null,
+    [nesting, totalRows, database],
+  );
+  const nestOf = (row: PageMeta) => {
+    if (!nesting || !tree) return undefined;
+    const parentProp = database.subItems?.parent;
+    return {
+      entry: tree.get(row.id),
+      open: nesting.expanded.has(row.id),
+      onToggle: () => nesting.toggle(row.id),
+      // a row added under this one names it as its parent, and the two-way relation lists it back
+      onAdd:
+        editable && parentProp
+          ? () => {
+              const id = createRow(dbId, { [parentProp]: [displayTitle(row)] });
+              if (!id) return;
+              nesting.toggle(row.id, true);
+              setFocusNew(id);
+            }
+          : undefined,
+    };
+  };
   const tints = useRowTints(rows, view, database);
   const moveColumn = (key: string, before: string) =>
     updateView(dbId, view.id, (current) => ({
@@ -1899,6 +1991,7 @@ function TableView({
             return (
               <tr
                 key={row.id}
+                data-row-id={row.id}
                 className={
                   [
                     isSelected ? 'is-selected' : '',
@@ -1936,7 +2029,13 @@ function TableView({
                       className={`db-col-title${stuckClass(index)}${cellTint(TITLE_PROP) ? ' has-tint' : ''}`}
                       style={{ ...stuck(index), ...tintStyle(cellTint(TITLE_PROP)) }}
                     >
-                      <RowTitle row={row} editable={editable} autoFocus={focusNew === row.id} wrap={wrap} />
+                      <RowTitle
+                        row={row}
+                        editable={editable}
+                        autoFocus={focusNew === row.id}
+                        wrap={wrap}
+                        nest={nestOf(row)}
+                      />
                     </td>
                   ) : (
                     <td

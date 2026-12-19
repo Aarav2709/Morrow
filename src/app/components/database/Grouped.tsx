@@ -43,25 +43,30 @@ export function viewLimit(view: ViewDef, total: number, fallback: number): numbe
 export function Limited({
   view,
   rows,
+  fold,
   children,
 }: {
   view: ViewDef;
   rows: PageMeta[];
+  // the rows in the order they show, nested ones under their parents and those under a folded row left out.
+  // the limit counts these, what is worked out still covers every row
+  fold?: (rows: PageMeta[]) => PageMeta[];
   children: (shown: PageMeta[], all: PageMeta[]) => ReactNode;
 }) {
   const { databaseLimit } = usePreferences();
-  const limit = viewLimit(view, rows.length, databaseLimit);
+  const listed = fold ? fold(rows) : rows;
+  const limit = viewLimit(view, listed.length, databaseLimit);
   const [extra, setExtra] = useState(0);
   const [all, setAll] = useState(false);
-  const count = !limit || all ? rows.length : Math.min(rows.length, limit + extra);
+  const count = !limit || all ? listed.length : Math.min(listed.length, limit + extra);
   return (
     <>
-      {children(count === rows.length ? rows : rows.slice(0, count), rows)}
-      {count < rows.length && (
+      {children(count === listed.length ? listed : listed.slice(0, count), rows)}
+      {count < listed.length && (
         <div className="db-load-more">
-          <span className="muted small">{t('database.showingOf', { count, total: rows.length })}</span>
+          <span className="muted small">{t('database.showingOf', { count, total: listed.length })}</span>
           <button type="button" className="link-button small" onClick={() => setExtra(extra + limit)}>
-            {t('database.loadMore', { count: Math.min(limit, rows.length - count) })}
+            {t('database.loadMore', { count: Math.min(limit, listed.length - count) })}
           </button>
           <button type="button" className="link-button small" onClick={() => setAll(true)}>
             {t('database.showAll')}
@@ -80,6 +85,7 @@ export function Grouped({
   view,
   rows,
   editable,
+  fold,
   children,
 }: {
   dbId: PageId;
@@ -87,6 +93,7 @@ export function Grouped({
   view: ViewDef;
   rows: PageMeta[];
   editable: boolean;
+  fold?: (rows: PageMeta[]) => PageMeta[];
   children: (shown: PageMeta[], all: PageMeta[]) => ReactNode;
 }) {
   // a database that can't be changed still folds its groups while it is open
@@ -128,7 +135,7 @@ export function Grouped({
               />
             </div>
             {open && !subs && (
-              <Limited view={view} rows={group.rows}>
+              <Limited view={view} rows={group.rows} fold={fold}>
                 {children}
               </Limited>
             )}
@@ -159,7 +166,7 @@ export function Grouped({
                       />
                     </div>
                     {subOpen && (
-                      <Limited view={view} rows={sub.rows}>
+                      <Limited view={view} rows={sub.rows} fold={fold}>
                         {children}
                       </Limited>
                     )}
