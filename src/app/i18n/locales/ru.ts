@@ -2255,6 +2255,12 @@ export const ru: TranslationSchema = {
     typeEditedTime: 'Время изменения',
     typeRollup: 'Сводка',
     typeButton: 'Кнопка',
+    idPrefix: 'Префикс',
+    idPrefixPlaceholder: 'Например, TASK',
+    idNext: 'Следующий номер',
+    idNextTooLow: 'Следующий номер может только расти: {number} или больше.',
+    idHint:
+      'Следующая строка получит {example}. Номер никогда не выдаётся дважды, даже после удаления строки.',
     statusTodo: 'К выполнению',
     statusDoing: 'В работе',
     statusDone: 'Завершено',

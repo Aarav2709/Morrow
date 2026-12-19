@@ -129,6 +129,24 @@ describe('McpVaultManager', () => {
     const live = manager.listPages();
     expect(live.map((p) => p.id)).not.toContain(created.page.id);
   });
+
+  it('gives a new row of a database the next unique id and saves the count in the database', async () => {
+    const database =
+      '---\nkind: database\ndatabase:\n  properties:\n    - id: code\n      name: ID\n      type: uniqueId\n' +
+      '      prefix: BUG\n      nextNumber: 8\n  views: []\nowner: me\n---\nAll the bugs.\n';
+    await writeFile(path.join(tempDir, 'Bugs.md'), database, 'utf8');
+    await mkdir(path.join(tempDir, 'Bugs'), { recursive: true });
+    await writeFile(path.join(tempDir, 'Bugs', 'Crash.md'), '---\nID: BUG-3\n---\n', 'utf8');
+    const manager = await McpVaultManager.open(tempDir);
+
+    const created = await manager.createPage({ title: 'Typo', parent: 'Bugs' });
+    expect(await readFile(path.join(tempDir, created.path), 'utf8')).toContain('ID: BUG-8');
+    const saved = await readFile(path.join(tempDir, 'Bugs.md'), 'utf8');
+    expect(saved).toContain('nextNumber: 9');
+    expect(saved).toContain('owner: me');
+    expect(saved).toContain('All the bugs.');
+    expect(await readFile(path.join(tempDir, 'Bugs', 'Crash.md'), 'utf8')).toBe('---\nID: BUG-3\n---\n');
+  });
 });
 
 describe('MCP Server Registration', () => {

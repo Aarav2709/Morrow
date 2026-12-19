@@ -13,6 +13,7 @@ import {
 } from '../model';
 import type { DatabaseDef, PageKind, PageMeta, PropDef, PropValue, SelectOption } from '../model';
 import { guessStatusGroup } from '../status';
+import { formatUniqueId, parseUniqueId } from '../uniqueId';
 import {
   findKey,
   joinFrontmatter,
@@ -169,6 +170,11 @@ export function writeProperty(prop: PropDef, value: PropValue | undefined): unkn
   switch (prop.type) {
     case 'number':
       return typeof value === 'number' ? value : undefined;
+    // as it shows, TASK-12, so the file reads well in other apps. a number alone stays a number
+    case 'uniqueId': {
+      const number = parseUniqueId(value);
+      return number === null ? undefined : prop.prefix ? formatUniqueId(prop, number) : number;
+    }
     case 'checkbox':
       return value === true ? true : undefined;
     case 'select':
@@ -225,6 +231,8 @@ export function readProperty(
       const value = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.trim()) : NaN;
       return { value: Number.isFinite(value) && raw !== '' ? value : null, added };
     }
+    case 'uniqueId':
+      return { value: parseUniqueId(raw), added };
     case 'checkbox':
       return {
         value: raw === true || (typeof raw === 'string' && /^(true|yes|x)$/i.test(raw.trim())),
@@ -325,6 +333,8 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(prop.type === 'relation' && prop.showProps?.length ? { showProps: [...prop.showProps] } : {}),
       ...(prop.type === 'formula' && prop.notify ? { notify: true } : {}),
       ...(prop.type === 'formula' && prop.notify && prop.notifyWhen ? { notifyWhen: prop.notifyWhen } : {}),
+      ...(prop.type === 'uniqueId' && prop.prefix ? { prefix: prop.prefix } : {}),
+      ...(prop.type === 'uniqueId' && prop.nextNumber ? { nextNumber: prop.nextNumber } : {}),
     })),
     views: database.views.map((view) => ({
       id: view.id,

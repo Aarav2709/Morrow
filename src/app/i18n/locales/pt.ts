@@ -2260,6 +2260,12 @@ export const pt: TranslationSchema = {
     typeEditedTime: 'Última edição',
     typeRollup: 'Rollup',
     typeButton: 'Botão',
+    idPrefix: 'Prefixo',
+    idPrefixPlaceholder: 'Como TAREFA',
+    idNext: 'Próximo número',
+    idNextTooLow: 'O próximo número só pode subir, para {number} ou mais.',
+    idHint:
+      'A próxima linha será {example}. Um número nunca é dado duas vezes, nem depois que sua linha é excluída.',
     statusTodo: 'A fazer',
     statusDoing: 'Em andamento',
     statusDone: 'Concluído',

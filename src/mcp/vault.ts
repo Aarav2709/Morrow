@@ -256,6 +256,7 @@ export class McpVaultManager {
       throw new Error(`Failed to create page: ${applied.error}`);
     }
 
+    const before = this.state;
     this.state = applied.value.state;
     this.layout = placePages(this.state, this.layout, this.folderOnly, this.reserved);
 
@@ -266,6 +267,16 @@ export class McpVaultManager {
     }
 
     await this.writePageFile(id, params.content ?? '');
+    // a new row of a database with a unique id moves the count kept in the database's own file on
+    for (const changed of applied.value.changes.pages) {
+      const database = this.state.pages[changed];
+      if (
+        changed !== id &&
+        database?.kind === 'database' &&
+        database.database !== before.pages[changed]?.database
+      )
+        await this.writePageFile(changed, this.readPage(changed).markdown);
+    }
     await this.saveRegistry();
 
     return { page, path: placement.file };

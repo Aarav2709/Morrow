@@ -1306,6 +1306,15 @@ span.prop-place-cell {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* a unique id is given by the database, so it reads as quiet text nobody can edit */
+.prop-unique-id {
+  display: inline-block;
+  padding: 0 8px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+}
 .prop-number-view:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;

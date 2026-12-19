@@ -3,7 +3,7 @@ import { useId, useMemo, useState } from 'react';
 import { limitRelation } from '../../../core/backRelations';
 import { validContact } from '../../../core/contact';
 import { knownPlaces, placeValue } from '../../../core/place';
-import { COMPUTED_TYPES } from '../../../core/model';
+import { isAutomatic } from '../../../core/model';
 import { orderedOptions } from '../../../core/status';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
 import { t } from '../../i18n';
@@ -17,7 +17,7 @@ import { createRow } from './data';
 export function formFields(database: DatabaseDef, hidden: string[]): PropDef[] {
   // files are added to a row once it is made, a form only has its words
   return database.properties.filter(
-    (prop) => !COMPUTED_TYPES.has(prop.type) && prop.type !== 'files' && !hidden.includes(prop.id),
+    (prop) => !isAutomatic(prop.type) && prop.type !== 'files' && !hidden.includes(prop.id),
   );
 }
 

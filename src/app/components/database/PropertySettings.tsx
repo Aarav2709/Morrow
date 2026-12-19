@@ -38,6 +38,7 @@ import {
   stepStatusOption,
   withoutStages,
 } from '../../../core/status';
+import { cleanPrefix, formatUniqueId, MAX_UNIQUE_ID, nextUniqueId } from '../../../core/uniqueId';
 import { reservedPropertyName } from '../../../core/vault/pageFile';
 import { newId } from '../../platform/files';
 import { toast } from '../../ui';
@@ -280,6 +281,7 @@ export function PropertySettings({
           />
         </label>
       )}
+      {prop.type === 'uniqueId' && <UniqueIdFields dbId={dbId} prop={prop} />}
       {prop.type === 'formula' && <FormulaField dbId={dbId} prop={prop} database={database} />}
       {prop.type === 'formula' && (
         <>
@@ -739,5 +741,53 @@ function FormulaField({ dbId, prop, database }: { dbId: PageId; prop: PropDef; d
         </ul>
       </details>
     </div>
+  );
+}
+
+// the prefix a unique id shows before its number, and the number the next row gets, which can only go up so
+// no number is ever given twice
+function UniqueIdFields({ dbId, prop }: { dbId: PageId; prop: PropDef }) {
+  const state = useWorkspace();
+  const next = nextUniqueId(state.pages, dbId, prop);
+  return (
+    <>
+      <label className="field-inline">
+        <span>{t('database.idPrefix')}</span>
+        <DraftInput
+          type="text"
+          label={t('database.idPrefix')}
+          placeholder={t('database.idPrefixPlaceholder')}
+          className="text-input small"
+          value={prop.prefix ?? ''}
+          editable
+          onCommit={(text) =>
+            updateProp(dbId, prop.id, (current) => {
+              const { prefix: _old, ...rest } = current;
+              const prefix = cleanPrefix(text);
+              return prefix ? { ...rest, prefix } : rest;
+            })
+          }
+        />
+      </label>
+      <label className="field-inline">
+        <span>{t('database.idNext')}</span>
+        <DraftInput
+          type="number"
+          label={t('database.idNext')}
+          className="text-input small"
+          value={String(next)}
+          editable
+          onCommit={(text) => {
+            const number = Number(text);
+            if (!Number.isInteger(number) || number < next || number > MAX_UNIQUE_ID) {
+              toast(t('database.idNextTooLow', { number: String(next) }), { tone: 'error' });
+              return;
+            }
+            updateProp(dbId, prop.id, (current) => ({ ...current, nextNumber: number }));
+          }}
+        />
+      </label>
+      <p className="muted small">{t('database.idHint', { example: formatUniqueId(prop, next) })}</p>
+    </>
   );
 }

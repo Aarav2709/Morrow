@@ -312,6 +312,9 @@ export function PropertyInput({
   switch (prop.type) {
     case 'formula':
       return <FormulaCell dbId={dbId} prop={prop} row={row} />;
+    // given by the database when the row is made, nobody types one
+    case 'uniqueId':
+      return <span className="prop-text prop-unique-id">{formatValue(prop, value)}</span>;
     case 'relation': {
       const targets = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
       return (

@@ -54,6 +54,7 @@ export const PROP_TYPES: readonly PropType[] = [
   'files',
   'relation',
   'formula',
+  'uniqueId',
 ];
 // properties whose value is worked out from the row or its database rather than kept in the row's file
 export const COMPUTED_TYPES: ReadonlySet<PropType> = new Set<PropType>([
@@ -63,6 +64,10 @@ export const COMPUTED_TYPES: ReadonlySet<PropType> = new Set<PropType>([
   'createdTime',
   'editedTime',
 ]);
+// properties whose values morrow gives itself, so nobody types one in a form, a bulk edit or an automation
+export function isAutomatic(type: PropType): boolean {
+  return COMPUTED_TYPES.has(type) || type === 'uniqueId';
+}
 export const COLORS = [
   'gray',
   'brown',
@@ -142,6 +147,10 @@ export interface PropDef {
   // a formula notifies when a row's value comes to say notifyWhen, or is true when that is empty
   notify?: boolean;
   notifyWhen?: string;
+  // a unique id shows as its prefix, a dash and its number, such as TASK-12, or the number alone without one
+  prefix?: string;
+  // the number the next row of a unique id gets, kept so a deleted row's number is never given out again
+  nextNumber?: number;
 }
 
 export type FilterOp =

@@ -5,7 +5,7 @@ import { limitRelation } from './backRelations';
 import type { Command } from './commands';
 import { formulaResult, matchesFilter, rowsOf, TITLE_PROP } from './database';
 import type { FormulaValue } from './formula';
-import { COMPUTED_TYPES, displayTitle, FILTER_OPS, hasOptions, MAX_TITLE_LENGTH, newPageMeta } from './model';
+import { displayTitle, FILTER_OPS, hasOptions, isAutomatic, MAX_TITLE_LENGTH, newPageMeta } from './model';
 import type {
   DatabaseDef,
   FilterOp,
@@ -225,7 +225,7 @@ function resolveValues(
       continue;
     }
     const prop = target.properties.find((candidate) => candidate.id === propId);
-    if (!prop || COMPUTED_TYPES.has(prop.type)) continue;
+    if (!prop || isAutomatic(prop.type)) continue;
     const value = resolveValue(entry, prop, row, database, run);
     if (value !== undefined) out[propId] = value;
   }

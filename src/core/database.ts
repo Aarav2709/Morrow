@@ -26,6 +26,7 @@ import type {
 import { computeFormula } from './formula';
 import type { FormulaValue } from './formula';
 import { childrenOf } from './tree';
+import { formatUniqueId, parseUniqueId } from './uniqueId';
 import { orderedOptions, statusGroupFromValue, statusGroupOf, statusOptions } from './status';
 
 // pseudo properties every row has
@@ -49,6 +50,9 @@ export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
     case 'number':
     case 'date':
       return ['is', 'isNot', 'gt', 'lt', 'empty', 'notEmpty'];
+    // a unique id is found by its number or by the text it shows, such as TASK-12
+    case 'uniqueId':
+      return ['is', 'isNot', 'gt', 'lt', 'contains', 'notContains', 'empty', 'notEmpty'];
     case 'checkbox':
       return ['checked', 'unchecked'];
     case 'select':
@@ -435,6 +439,7 @@ export function formulaResult(
       const value = other.properties[target.id] ?? null;
       if (target.type === 'checkbox') return value === true;
       if (target.type === 'number' || typeof value === 'boolean') return value as FormulaValue;
+      if (target.type === 'uniqueId' && !target.prefix && typeof value === 'number') return value;
       const text = formatValue(target, value);
       return text === '' ? null : text;
     });
@@ -461,6 +466,8 @@ export function formulaResult(
           .filter(Boolean);
       if (other.type === 'relation') return (Array.isArray(value) ? value : value ? [value] : []).map(String);
       if (other.type === 'number' || typeof value === 'boolean') return value as FormulaValue;
+      // a unique id without a prefix is a plain number, so it can be counted with
+      if (other.type === 'uniqueId' && !other.prefix && typeof value === 'number') return value;
       const text = formatValue(other, value);
       return text === '' ? null : text;
     },
@@ -580,6 +587,10 @@ export function formatValue(prop: PropDef | undefined, value: PropValue, locale?
         .map((id) => prop.options.find((option) => option.id === id)?.name)
         .filter(Boolean)
         .join(', ');
+    case 'uniqueId': {
+      const number = parseUniqueId(value);
+      return number === null ? '' : formatUniqueId(prop, number);
+    }
     case 'checkbox':
       return value === true ? 'Yes' : 'No';
     case 'relation':
@@ -646,7 +657,9 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
     case 'lt': {
       if (isEmpty(value) || wanted === null || wanted === '') return false;
       const order =
-        typeof value === 'number' ? value - Number(wanted) : String(value).localeCompare(String(wanted));
+        typeof value === 'number'
+          ? value - wantedNumber(prop, wanted)
+          : String(value).localeCompare(String(wanted));
       return rule.op === 'gt' ? order > 0 : order < 0;
     }
     case 'is':
@@ -657,7 +670,7 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
       if (stage) same = statusGroupOf(prop, value) === stage;
       else if (wanted === null || wanted === '') same = isEmpty(value);
       else if (Array.isArray(value)) same = value.includes(String(wanted));
-      else if (typeof value === 'number') same = value === Number(wanted);
+      else if (typeof value === 'number') same = value === wantedNumber(prop, wanted);
       else if (
         prop?.type === 'select' ||
         prop?.type === 'status' ||
@@ -671,6 +684,11 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
     default:
       return true;
   }
+}
+
+// the number a filter asks for, read from TASK-12 as well as 12 for a unique id
+function wantedNumber(prop: PropDef | undefined, wanted: PropValue): number {
+  return prop?.type === 'uniqueId' ? (parseUniqueId(wanted) ?? NaN) : Number(wanted);
 }
 
 export function sortRows(rows: PageMeta[], sorts: SortRule[], database: DatabaseDef): PageMeta[] {
@@ -846,9 +864,10 @@ export function groupRows(rows: PageMeta[], propId: string | null, database: Dat
   return groups;
 }
 
-// a number's own digits rather than its currency or percent, so a changed type keeps the number itself
+// a number's own digits rather than its currency or percent, so a changed type keeps the number itself. a
+// unique id keeps its prefix, TASK-12 is what it was
 function plainText(prop: PropDef, value: PropValue): string {
-  return typeof value === 'number' ? String(value) : formatValue(prop, value);
+  return typeof value === 'number' && prop.type !== 'uniqueId' ? String(value) : formatValue(prop, value);
 }
 
 // keeps what still makes sense when a property changes type
@@ -884,8 +903,10 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
             .map((name) => name.trim())
             .filter(Boolean)
         : null;
+    // a unique id's numbers are given out by the database itself, see core/uniqueId
     case 'formula':
     case 'files':
+    case 'uniqueId':
       return null;
     default:
       return text || null;
@@ -948,6 +969,8 @@ export function parseCellValue(prop: PropDef, raw: string): PropValue {
     }
     case 'checkbox':
       return CHECKED.test(value);
+    case 'uniqueId':
+      return parseUniqueId(value);
     case 'date': {
       // a date written yyyy-mm-dd is that day wherever the computer is, Date.parse would read it as utc
       // midnight and put it a day early west of greenwich

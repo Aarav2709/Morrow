@@ -117,6 +117,8 @@ export class VaultRepository implements WorkspaceRepository {
   private stopWatching: (() => void) | null = null;
   private currentState: () => WorkspaceState | null = () => null;
   private lastState: WorkspaceState | null = null;
+  // the properties each database's rows were last written with, see rowsShape
+  private rowShapes = new Map<PageId, string>();
 
   constructor(
     private readonly bridge: VaultBridge,
@@ -247,7 +249,7 @@ export class VaultRepository implements WorkspaceRepository {
       }
     }
     for (const id of metaChanged) {
-      if (state.pages[id]?.kind === 'database')
+      if (state.pages[id]?.kind === 'database' && this.rowShapes.get(id) !== rowsShape(state.pages[id]))
         for (const child of childrenOf(state.pages, id, true)) candidates.add(child.id);
     }
     // pages anywhere that show a file which moves in this save are written again with its new place
@@ -345,6 +347,8 @@ export class VaultRepository implements WorkspaceRepository {
     }
 
     await this.run(ops, next);
+    for (const id of metaChanged)
+      if (state.pages[id]?.kind === 'database') this.rowShapes.set(id, rowsShape(state.pages[id]));
     this.registryText = registry.workspace;
     this.recentText = registry.recent;
     this.registryDirty = false;
@@ -1167,6 +1171,12 @@ export class VaultRepository implements WorkspaceRepository {
     if (!valid.ok) return { ok: false };
     return { ok: true, page, doc: valid.value, source: read.source, ...(database ? { database } : {}) };
   }
+}
+
+// what of a database its rows' files show: its properties, by name, but not a unique id's count. a new row
+// only moves that count on, so the other rows are not all rendered again for it
+function rowsShape(page: PageMeta | undefined): string {
+  return JSON.stringify(page?.database?.properties.map(({ nextNumber: _count, ...prop }) => prop) ?? null);
 }
 
 function linksTo(doc: DocNode, ids: Set<PageId>): boolean {

@@ -41,6 +41,7 @@ import type {
 } from './model';
 import { fail, ok } from './result';
 import { guessStatusGroup } from './status';
+import { cleanPrefix, MAX_UNIQUE_ID } from './uniqueId';
 import type { Result } from './result';
 
 export interface RawWorkspace {
@@ -200,6 +201,14 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
       : {}),
     ...(numeric && typeof raw.max === 'number' && Number.isFinite(raw.max) && raw.max > 0
       ? { max: raw.max }
+      : {}),
+    ...(raw.type === 'uniqueId' && cleanPrefix(raw.prefix) ? { prefix: cleanPrefix(raw.prefix) } : {}),
+    ...(raw.type === 'uniqueId' &&
+    typeof raw.nextNumber === 'number' &&
+    Number.isInteger(raw.nextNumber) &&
+    raw.nextNumber > 1 &&
+    raw.nextNumber <= MAX_UNIQUE_ID + 1
+      ? { nextNumber: raw.nextNumber }
       : {}),
   };
 }

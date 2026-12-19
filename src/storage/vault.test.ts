@@ -390,6 +390,63 @@ describe('databases and journals in files', () => {
     await reopened.close();
   });
 
+  it('saves unique ids as they show and the next number in the database, without rewriting other rows', async () => {
+    const vault = new MemoryVault();
+    const session = await open(vault);
+    const database = {
+      properties: [{ id: 'code', name: 'ID', type: 'uniqueId' as const, options: [], prefix: 'BUG' }],
+      views: [],
+    };
+    await run(session, {
+      type: 'page.create',
+      id: 'db',
+      parentId: null,
+      now: 1,
+      title: 'Bugs',
+      kind: 'database',
+      database,
+    });
+    await run(session, { type: 'page.create', id: 'a', parentId: 'db', now: 2, title: 'Crash' });
+    await run(session, { type: 'page.create', id: 'b', parentId: 'db', now: 3, title: 'Typo' });
+    expect(vault.text('Bugs/Crash.md')).toBe('---\nID: BUG-1\n---\n');
+    expect(vault.text('Bugs/Typo.md')).toBe('---\nID: BUG-2\n---\n');
+    expect(vault.text('Bugs.md')).toContain('nextNumber: 3');
+
+    // a new row writes itself and the database's count, the other rows' files are left alone
+    const written: string[] = [];
+    const apply = vault.apply.bind(vault);
+    vault.apply = async (ops) => {
+      for (const op of ops) if ('path' in op) written.push(op.path);
+      return apply(ops);
+    };
+    await run(session, { type: 'page.trash', id: 'b', now: 4 });
+    await run(session, { type: 'page.deleteForever', id: 'b' });
+    written.length = 0;
+    await run(session, { type: 'page.create', id: 'c', parentId: 'db', now: 5, title: 'Slow' });
+    expect(written.filter((path) => path.endsWith('.md')).sort()).toEqual(['Bugs.md', 'Bugs/Slow.md']);
+    expect(vault.text('Bugs/Slow.md')).toBe('---\nID: BUG-3\n---\n');
+    await session.close();
+
+    // the count comes back from the file, so a deleted row's number is not given again
+    const reopened = await open(vault);
+    expect(reopened.getState().pages.c!.properties.code).toBe(3);
+    await run(reopened, { type: 'page.trash', id: 'c', now: 6 });
+    await run(reopened, { type: 'page.deleteForever', id: 'c' });
+    await run(reopened, { type: 'page.create', id: 'd', parentId: 'db', now: 7, title: 'Leak' });
+    expect(vault.text('Bugs/Leak.md')).toBe('---\nID: BUG-4\n---\n');
+
+    // a new prefix is written into every row
+    const current = reopened.getState().pages.db!.database!;
+    await run(reopened, {
+      type: 'database.set',
+      id: 'db',
+      database: { ...current, properties: [{ ...current.properties[0]!, prefix: 'ISSUE' }] },
+      now: 8,
+    });
+    expect(vault.text('Bugs/Crash.md')).toBe('---\nID: ISSUE-1\n---\n');
+    await reopened.close();
+  });
+
   it('names daily notes by date and titles them in words', async () => {
     const vault = new MemoryVault({
       'Journal.md': '---\nkind: journal\n---\n',

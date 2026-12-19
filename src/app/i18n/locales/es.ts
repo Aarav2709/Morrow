@@ -2262,6 +2262,12 @@ export const es: TranslationSchema = {
     typeEditedTime: 'Última edición',
     typeRollup: 'Rollup',
     typeButton: 'Botón',
+    idPrefix: 'Prefijo',
+    idPrefixPlaceholder: 'Como TAREA',
+    idNext: 'Siguiente número',
+    idNextTooLow: 'El siguiente número solo puede subir, a {number} o más.',
+    idHint:
+      'La siguiente fila será {example}. Un número nunca se da dos veces, ni siquiera después de eliminar su fila.',
     statusTodo: 'Por hacer',
     statusDoing: 'En curso',
     statusDone: 'Completado',

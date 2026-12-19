@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue } from '../../../core/model';
 import { validContact } from '../../../core/contact';
 import { placeValue } from '../../../core/place';
-import { COMPUTED_TYPES, displayTitle } from '../../../core/model';
+import { displayTitle, isAutomatic } from '../../../core/model';
 import { limitRelation } from '../../../core/backRelations';
 import { rowsOf } from '../../../core/database';
 import { orderedOptions } from '../../../core/status';
@@ -183,7 +183,7 @@ function BulkEditPopover({
 }) {
   const state = useWorkspace();
   const editableProps = database.properties.filter(
-    (prop) => !COMPUTED_TYPES.has(prop.type) && prop.type !== 'files',
+    (prop) => !isAutomatic(prop.type) && prop.type !== 'files',
   );
   const [propId, setPropId] = useState<string>(() => editableProps[0]?.id ?? '');
   const prop = editableProps.find((candidate) => candidate.id === propId) ?? editableProps[0] ?? null;
