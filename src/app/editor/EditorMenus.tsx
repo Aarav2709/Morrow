@@ -64,6 +64,7 @@ import { ListLettered } from './icons';
 import { TEXT_ALIGNS } from './extensions';
 import type { TextAlign } from './extensions';
 import { columnAt, moveColumn, removeBlocks } from './ColumnGrip';
+import { columnShares, setColumnShares } from './ColumnResize';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pageIdFromHref } from '../../core/links';
@@ -1485,6 +1486,16 @@ export function BlockMenu({
                 label: t('editor.moveColumnRight'),
                 icon: ArrowRight,
                 onSelect: () => moveColumn(editor.state, editor.view.dispatch, request.pos, column.index + 1),
+              },
+            ]
+          : []),
+        // columns dragged wider or narrower can share their row evenly again
+        ...(columnShares(column.columns).some((share) => share !== 1)
+          ? [
+              {
+                label: t('editor.evenColumns'),
+                icon: Columns3,
+                onSelect: () => editor.view.dispatch(setColumnShares(editor.state.tr, column.at, null)),
               },
             ]
           : []),

@@ -298,6 +298,13 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         // the pointer on its way to the handle stays with the block the handle is for. a block in the second
         // column has its handle over the first, which would otherwise take the handle back to itself
         if (event.target instanceof Node && handle.contains(event.target)) return;
+        // the line between two columns is for resizing them, the handle stays where it was over it and while
+        // it is dragged
+        if (
+          (event.target instanceof Element && event.target.closest('.column-divider')) ||
+          document.documentElement.classList.contains('is-resizing-columns')
+        )
+          return;
         // and so does the pointer crossing the gap between the block and its handle
         if (current?.element.isConnected && handle.classList.contains('is-visible')) {
           const box = current.element.getBoundingClientRect();

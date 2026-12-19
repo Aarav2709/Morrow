@@ -1364,3 +1364,174 @@ describe('deleting columns', () => {
     expect(row.getAttribute('style') ?? '').not.toContain('--columns');
   });
 });
+
+describe('resizing columns', () => {
+  const column = (text: string, width?: number) => ({
+    type: 'column',
+    ...(width === undefined ? {} : { attrs: { width } }),
+    content: [p(text)],
+  });
+  const layout = (...columns: unknown[]) => ({ type: 'columns', content: columns });
+  const widths = (target: Editor) => {
+    const found: unknown[] = [];
+    target.state.doc.descendants((node) => {
+      if (node.type.name === 'column') found.push(node.attrs.width);
+    });
+    return found;
+  };
+  const box = (left: number, right: number, top = 0, bottom = 100) =>
+    ({ left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top }) as DOMRect;
+  // happy-dom has no layout: two columns 300 pixels wide with a gap of 28 between them
+  const layoutBoxes = () =>
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-column')) {
+        const first = this.parentElement?.firstElementChild === this;
+        return first ? box(0, 300) : box(328, 628);
+      }
+      if (this.hasAttribute('data-columns')) return box(0, 628);
+      return box(0, 700, -50, 500);
+    });
+  const pointer = (type: string, clientX: number) =>
+    new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY: 50 });
+
+  it('shows a column its width and reads it back from html', () => {
+    const target = make({ type: 'doc', content: [layout(column('A', 1.25), column('B'))] });
+    const [first, second] = Array.from(target.view.dom.querySelectorAll<HTMLElement>('.column'));
+    expect(first!.getAttribute('data-width')).toBe('1.25');
+    expect(first!.style.getPropertyValue('--column-width')).toBe('1.25');
+    expect(second!.hasAttribute('data-width')).toBe(false);
+    target.commands.setContent(
+      '<div data-columns><div data-column data-width="0.7"><p>A</p></div><div data-column><p>B</p></div></div>',
+    );
+    expect(widths(target)).toEqual([0.7, null]);
+  });
+
+  it('shares the room of the two columns beside the line and keeps the others', async () => {
+    const { resizedShares } = await import('./ColumnResize');
+    expect(resizedShares([1, 1], 0, [300, 300], 60)).toEqual([1.2, 0.8]);
+    expect(resizedShares([1, 1, 1], 1, [200, 200, 200], -50)).toEqual([1, 0.75, 1.25]);
+    // never narrower than 80 pixels
+    const [left, right] = resizedShares([1, 1], 0, [300, 300], 1000);
+    expect(left! / right!).toBeCloseTo(520 / 80);
+  });
+
+  it('keeps an even share as none, so a row dragged back to even writes the file as it was', async () => {
+    const { setColumnShares } = await import('./ColumnResize');
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    target.view.dispatch(setColumnShares(target.state.tr, 0, [1.2, 0.8]));
+    expect(widths(target)).toEqual([1.2, 0.8]);
+    target.view.dispatch(setColumnShares(target.state.tr, 0, [1, 1]));
+    expect(widths(target)).toEqual([null, null]);
+    target.view.dispatch(setColumnShares(target.state.tr, 0, [1.5, 0.5]));
+    target.view.dispatch(setColumnShares(target.state.tr, 0, null));
+    expect(widths(target)).toEqual([null, null]);
+  });
+
+  it('resizes the columns by dragging the line between them, in one step that one undo takes back', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    const host = target.view.dom.parentElement!;
+    const divider = host.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    expect(divider.classList.contains('is-visible')).toBe(true);
+    divider.dispatchEvent(pointer('pointerdown', 314));
+    window.dispatchEvent(pointer('pointermove', 374));
+    // the columns follow the line with nothing changed in the page yet
+    const first = target.view.dom.querySelector<HTMLElement>('.column')!;
+    expect(first.style.getPropertyValue('--column-preview')).toBe('1.2');
+    expect(widths(target)).toEqual([null, null]);
+    window.dispatchEvent(pointer('pointerup', 374));
+    spy.mockRestore();
+    expect(widths(target)).toEqual([1.2, 0.8]);
+    expect(
+      target.view.dom.querySelector<HTMLElement>('.column')!.style.getPropertyValue('--column-preview'),
+    ).toBe('');
+    target.commands.undo();
+    expect(widths(target)).toEqual([null, null]);
+  });
+
+  it('leaves the columns as they were when escape is pressed during a drag', () => {
+    const target = make({ type: 'doc', content: [layout(column('A', 1.5), column('B', 0.5))] });
+    const host = target.view.dom.parentElement!;
+    const divider = host.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    divider.dispatchEvent(pointer('pointerdown', 314));
+    window.dispatchEvent(pointer('pointermove', 250));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    window.dispatchEvent(pointer('pointerup', 250));
+    spy.mockRestore();
+    expect(widths(target)).toEqual([1.5, 0.5]);
+    const first = target.view.dom.querySelector<HTMLElement>('.column')!;
+    expect(first.style.getPropertyValue('--column-preview')).toBe('');
+    expect(first.style.getPropertyValue('--column-width')).toBe('1.5');
+  });
+
+  it('makes the columns even again on a double click of the line', () => {
+    const target = make({ type: 'doc', content: [layout(column('A', 1.5), column('B', 0.5))] });
+    const host = target.view.dom.parentElement!;
+    const divider = host.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 314, clientY: 50 }));
+    spy.mockRestore();
+    expect(widths(target)).toEqual([null, null]);
+  });
+
+  it('shows no line over a column or between columns stacked in a narrow pane', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    const divider = target.view.dom.parentElement!.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.hasAttribute('data-column'))
+        return this.parentElement?.firstElementChild === this ? box(0, 600, 0, 40) : box(0, 600, 40, 80);
+      return box(0, 600, 0, 80);
+    });
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 300, clientY: 40 }));
+    spy.mockRestore();
+    expect(divider.classList.contains('is-visible')).toBe(false);
+  });
+
+  it('carries the width of a column along when it moves among the others', async () => {
+    const { moveColumn } = await import('./ColumnGrip');
+    const target = make({ type: 'doc', content: [layout(column('A', 1.5), column('B', 0.5))] });
+    moveColumn(target.state, target.view.dispatch, 2, 1);
+    expect(target.state.doc.child(0).child(0).textContent).toBe('B');
+    expect(widths(target)).toEqual([0.5, 1.5]);
+  });
+
+  it('shows no line while words are picked across the columns with the button held', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    const divider = target.view.dom.parentElement!.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50, buttons: 1 }));
+    expect(divider.classList.contains('is-visible')).toBe(false);
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    spy.mockRestore();
+    expect(divider.classList.contains('is-visible')).toBe(true);
+  });
+
+  it('leaves no line behind when a drag is let go away from the page', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    const host = target.view.dom.parentElement!;
+    const divider = host.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    divider.dispatchEvent(pointer('pointerdown', 314));
+    window.dispatchEvent(pointer('pointermove', 374));
+    host.dispatchEvent(new MouseEvent('mouseleave'));
+    // still shown while it is dragged
+    expect(divider.classList.contains('is-visible')).toBe(true);
+    window.dispatchEvent(pointer('pointerup', 900));
+    spy.mockRestore();
+    expect(widths(target)).toEqual([1.2, 0.8]);
+    expect(divider.classList.contains('is-visible')).toBe(false);
+  });
+});

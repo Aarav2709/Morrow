@@ -895,6 +895,8 @@ export const en = {
     alignCentre: 'Centre',
     alignRight: 'Right',
     dragColumn: 'Drag to move this column',
+    resizeColumns: 'Drag to resize the columns, double-click to make them even',
+    evenColumns: 'Make columns even',
     moveColumnLeft: 'Move column left',
     moveColumnRight: 'Move column right',
     replaceMatches: 'Matches',

@@ -5,6 +5,7 @@ import { mapsUrl } from './place';
 import { formatValue, rowsOf, valueOf } from './database';
 import { docToPlainText, inlineText } from './doc';
 import { linksInDoc } from './links';
+import { columnWidth } from './markdown/serialize';
 import { displayTitle } from './model';
 import type { DocMark, DocNode, FileId, PageId, PageMeta, WorkspaceState } from './model';
 import { childrenOf, descendantsOf, livePages } from './tree';
@@ -449,9 +450,12 @@ export function docToHtml(doc: DocNode, context: RenderContext): string {
         return `<aside class="callout tone-${escape(tone)} block-color-${color}_background" data-notion-callout="" data-notion-callout-background="${color}_background">${icon}<div class="callout-body">${title}${children()}</div></aside>`;
       }
       case 'columns':
-        return `<div class="column-list columns" style="--columns:${(node.content ?? []).length}">${children()}</div>`;
-      case 'column':
-        return `<div class="column">${children()}</div>`;
+        return `<div class="column-list columns">${children()}</div>`;
+      case 'column': {
+        // a column dragged wider or narrower keeps its share of the row
+        const width = columnWidth(node.attrs?.width);
+        return `<div class="column"${width === null ? '' : ` style="flex-grow:${width}"`}>${children()}</div>`;
+      }
       case 'tabs': {
         // radio buttons pick the tab, so they work with no script
         const group = `tabs-${++tabGroups}`;
@@ -630,7 +634,7 @@ details.toggle>summary{cursor:pointer}details.toggle>summary>h1,details.toggle>s
 ul.to-do-list{list-style:none;padding-left:0}ul.to-do-list .checkbox{margin:0 .4em 0 0;vertical-align:-.1em}.to-do-children-checked{text-decoration:line-through;opacity:.375}
 .table_of_contents{margin:.5em 0}.table_of_contents-item{padding:2px 0}.table_of_contents-link{color:inherit;opacity:.7;text-decoration:none;border-bottom:1px solid rgba(55,53,47,.18)}.table_of_contents-indent-1{margin-left:1.5em}.table_of_contents-indent-2{margin-left:3em}.table_of_contents-indent-3{margin-left:4.5em}
 .tabs{display:flex;flex-wrap:wrap;margin:1em 0}.tabs>input{position:absolute;opacity:0;pointer-events:none}.tabs>label{font:15px/1.5 var(--font-ui);padding:6px 12px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer}.tabs>input:checked+label{color:var(--text);font-weight:600;border-bottom-color:var(--text)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}.tab-panel{display:none;width:100%;border-top:1px solid var(--line);padding-top:.4em}.tabs>input:nth-of-type(1):checked~.tab-panel:nth-of-type(1),.tabs>input:nth-of-type(2):checked~.tab-panel:nth-of-type(2),.tabs>input:nth-of-type(3):checked~.tab-panel:nth-of-type(3),.tabs>input:nth-of-type(4):checked~.tab-panel:nth-of-type(4),.tabs>input:nth-of-type(5):checked~.tab-panel:nth-of-type(5),.tabs>input:nth-of-type(6):checked~.tab-panel:nth-of-type(6),.tabs>input:nth-of-type(7):checked~.tab-panel:nth-of-type(7),.tabs>input:nth-of-type(8):checked~.tab-panel:nth-of-type(8),.tabs>input:nth-of-type(9):checked~.tab-panel:nth-of-type(9),.tabs>input:nth-of-type(10):checked~.tab-panel:nth-of-type(10),.tabs>input:nth-of-type(11):checked~.tab-panel:nth-of-type(11),.tabs>input:nth-of-type(12):checked~.tab-panel:nth-of-type(12),.tabs>input:nth-of-type(13):checked~.tab-panel:nth-of-type(13),.tabs>input:nth-of-type(14):checked~.tab-panel:nth-of-type(14),.tabs>input:nth-of-type(15):checked~.tab-panel:nth-of-type(15),.tabs>input:nth-of-type(16):checked~.tab-panel:nth-of-type(16),.tabs>input:nth-of-type(17):checked~.tab-panel:nth-of-type(17),.tabs>input:nth-of-type(18):checked~.tab-panel:nth-of-type(18),.tabs>input:nth-of-type(19):checked~.tab-panel:nth-of-type(19),.tabs>input:nth-of-type(20):checked~.tab-panel:nth-of-type(20){display:block}
-.column-list{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:2em}
+.column-list{display:flex;gap:2em}.column-list>.column{flex:1 1 0;min-width:0}
 .table{overflow:auto}table{border-collapse:collapse;font:14px/1.5 var(--font-ui)}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:#f7f6f3;font-weight:500}
 img{max-width:100%;border-radius:3px}figure{margin:1em 0}figure.image{text-align:center}figcaption{font-size:.875em;color:var(--muted);margin-top:.4em;text-align:left}figure.image-left{text-align:left}figure.image-right{text-align:right}.equation-container{overflow:auto;text-align:center}
 mark{color:inherit;background:none;border-radius:2px}.highlight-gray,.block-color-gray{color:#787774;fill:#787774}.highlight-gray_background,.block-color-gray_background{background:#f1f1ef}.highlight-brown,.block-color-brown{color:#9f6b53;fill:#9f6b53}.highlight-brown_background,.block-color-brown_background{background:#f4eeee}.highlight-orange,.block-color-orange{color:#d9730d;fill:#d9730d}.highlight-orange_background,.block-color-orange_background{background:#fbecdd}.highlight-yellow,.block-color-yellow{color:#cb912f;fill:#cb912f}.highlight-yellow_background,.block-color-yellow_background{background:#fbf3db}.highlight-teal,.block-color-teal{color:#448361;fill:#448361}.highlight-teal_background,.block-color-teal_background{background:#edf3ec}.highlight-blue,.block-color-blue{color:#337ea9;fill:#337ea9}.highlight-blue_background,.block-color-blue_background{background:#e7f3f8}.highlight-purple,.block-color-purple{color:#9065b0;fill:#9065b0}.highlight-purple_background,.block-color-purple_background{background:#f6f3f9}.highlight-pink,.block-color-pink{color:#c14c8a;fill:#c14c8a}.highlight-pink_background,.block-color-pink_background{background:#faf1f5}.highlight-red,.block-color-red{color:#d44c47;fill:#d44c47}.highlight-red_background,.block-color-red_background{background:#fdebec}

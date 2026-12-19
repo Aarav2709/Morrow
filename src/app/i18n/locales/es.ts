@@ -905,6 +905,8 @@ export const es: TranslationSchema = {
     alignCentre: 'Centro',
     alignRight: 'Derecha',
     dragColumn: 'Arrastra para mover esta columna',
+    resizeColumns: 'Arrastra para cambiar el ancho de las columnas, doble clic para igualarlas',
+    evenColumns: 'Igualar las columnas',
     moveColumnLeft: 'Mover columna a la izquierda',
     moveColumnRight: 'Mover columna a la derecha',
     replaceMatches: 'Coincidencias',

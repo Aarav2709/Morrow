@@ -1187,6 +1187,48 @@ html.is-dragging-blocks * {
   }
 }
 
+/* the line between two columns side by side, dragged to give one of them more of the row */
+.column-divider {
+  position: absolute;
+  width: 16px;
+  display: flex;
+  justify-content: center;
+  cursor: col-resize;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease);
+}
+.column-divider::after {
+  content: '';
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border-strong);
+  transition: background-color 120ms var(--ease);
+}
+.column-divider.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.column-divider:hover::after,
+.column-divider.is-active::after {
+  background: var(--accent);
+}
+html.is-resizing-columns,
+html.is-resizing-columns * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+@media (pointer: coarse) {
+  .column-divider {
+    display: none;
+  }
+}
+@media print {
+  .column-divider {
+    display: none;
+  }
+}
+
 /* a picture set to one side of the page */
 .prose .image-block.is-align-left {
   text-align: left;

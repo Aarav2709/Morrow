@@ -102,3 +102,21 @@ describe('tabs in a site', () => {
     expect(html).toContain('<div class="tab-panel"><p dir="auto">b</p></div>');
   });
 });
+
+describe('columns in a site', () => {
+  it('gives a column dragged wider or narrower its share of the row', () => {
+    const column = (value: string, width?: number): DocNode => ({
+      type: 'column',
+      attrs: width === undefined ? undefined : { width },
+      content: [p(text(value))],
+    });
+    const out = html({
+      type: 'columns',
+      content: [column('Wide', 1.5), column('Narrow', 0.5), column('Even')],
+    });
+    expect(out).toContain('<div class="column" style="flex-grow:1.5"><p');
+    expect(out).toContain('<div class="column" style="flex-grow:0.5"><p');
+    expect(out).toContain('<div class="column"><p');
+    expect(out).not.toContain('--columns');
+  });
+});

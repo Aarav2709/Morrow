@@ -6,7 +6,8 @@
   margin: 8px 0;
 }
 .prose .column {
-  flex: 1 1 0;
+  /* a column's share of the row, the preview while its edge is dragged and then the share it was given */
+  flex: var(--column-preview, var(--column-width, 1)) 1 0;
   min-width: 0;
   position: relative;
 }

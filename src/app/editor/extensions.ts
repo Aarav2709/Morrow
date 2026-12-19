@@ -20,6 +20,7 @@ import type { BlockMenuRequest } from './BlockHandle';
 import { CopyFromInside, MarkdownPaste, PasteOnEmptyLine } from './MarkdownPaste';
 import { MultiSelect } from './MultiSelect';
 import { ColumnGrip, ColumnKeys } from './ColumnGrip';
+import { ColumnResize } from './ColumnResize';
 import { CustomEmojiText } from './CustomEmojiText';
 import { PageLink } from './PageLink';
 import type { PageLinkOptions } from './PageLink';
@@ -402,6 +403,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     Column,
     ColumnGrip,
     ColumnKeys,
+    ColumnResize,
     Tabs,
     Tab,
     TableOfContents,

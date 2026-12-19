@@ -904,6 +904,8 @@ export const ru: TranslationSchema = {
     alignCentre: 'По центру',
     alignRight: 'Справа',
     dragColumn: 'Перетащите, чтобы переместить столбец',
+    resizeColumns: 'Перетащите, чтобы изменить ширину столбцов, дважды щёлкните, чтобы сделать её одинаковой',
+    evenColumns: 'Сделать столбцы одинаковой ширины',
     moveColumnLeft: 'Переместить столбец влево',
     moveColumnRight: 'Переместить столбец вправо',
     replaceMatches: 'Совпадения',

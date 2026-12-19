@@ -12,6 +12,7 @@ import {
   EMBED_TITLE_COMMENT,
   PREVIEW_COMMENT,
   calloutIcon,
+  columnWidth,
   LETTERS_COMMENT,
   LARGE_QUOTE_COMMENT,
   HEADER_COLUMN,
@@ -563,7 +564,8 @@ function htmlBlock(source: string, options: ParseOptions, b: Builder): void {
     return;
   }
   // column and tab wrappers come as runs of bare tags, each one opens or closes a level
-  const LAYOUT = /<div data-columns>|<div data-column>|<div data-tabs>|<div data-tab="[^"]*">|<\/div>/gi;
+  const LAYOUT =
+    /<div data-columns>|<div data-column(?: data-width="[^"]*")?>|<div data-tabs>|<div data-tab="[^"]*">|<\/div>/gi;
   const layoutTags = html.match(LAYOUT);
   if (layoutTags && html.replace(LAYOUT, '').trim() === '') {
     const inLayout = b.stack.some((node) => node.type === 'columns' || node.type === 'tabs');
@@ -581,7 +583,12 @@ function htmlBlock(source: string, options: ParseOptions, b: Builder): void {
           b.stack.push(node);
         } else if (/data-column/i.test(tag)) {
           if (b.top().type !== 'columns') continue;
-          const node: DocNode = { type: 'column', content: [] };
+          // a width that makes no sense is dropped, the column keeps an even share
+          const width = columnWidth(/data-width="([^"]*)"/i.exec(tag)?.[1]);
+          const node: DocNode =
+            width === null
+              ? { type: 'column', content: [] }
+              : { type: 'column', attrs: { width }, content: [] };
           b.push(node);
           b.stack.push(node);
         } else if (['column', 'columns', 'tab', 'tabs'].includes(b.top().type)) {

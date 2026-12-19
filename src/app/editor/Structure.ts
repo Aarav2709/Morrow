@@ -7,6 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Suggestion from '@tiptap/suggestion';
 import { CalendarDays, FileText } from 'lucide-react';
 import { dateKey, parseDateKey } from '../../core/daily';
+import { columnWidth } from '../../core/markdown/serialize';
 import type { DocNode } from '../../core/model';
 import { REPEAT_MARK } from '../../core/repeat';
 import { nextRepeat } from '../../core/tasks';
@@ -82,6 +83,21 @@ export const Column = Node.create({
   name: 'column',
   content: 'block+',
   isolating: true,
+
+  // the column's share of the row, 1 or none being an even share. kept on each column rather than on the
+  // row, prosemirror draws a column again when its own attributes change but keeps the row's element
+  addAttributes() {
+    return {
+      width: {
+        default: null,
+        parseHTML: (element) => columnWidth(element.getAttribute('data-width')),
+        renderHTML: (attributes) => {
+          const width = columnWidth(attributes.width);
+          return width === null ? {} : { 'data-width': String(width), style: `--column-width: ${width}` };
+        },
+      },
+    };
+  },
 
   parseHTML() {
     return [{ tag: 'div[data-column]' }];

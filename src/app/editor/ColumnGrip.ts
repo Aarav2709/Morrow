@@ -234,6 +234,8 @@ function gripPlugin() {
       const onMove = (event: MouseEvent) => {
         if (!view.editable || drag) return;
         if (event.target instanceof Node && grip.contains(event.target)) return;
+        // no grip to move a column while the columns are being resized
+        if (document.documentElement.classList.contains('is-resizing-columns')) return;
         const found = (event.target as Element | null)?.closest?.('.column');
         if (found instanceof HTMLElement && view.dom.contains(found)) {
           column = found;
