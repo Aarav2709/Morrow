@@ -3245,6 +3245,14 @@ td:hover .prop-empty,
   align-items: center;
   gap: 6px;
 }
+.known-vault .settings-row-label .emoji-img,
+.known-vault .settings-row-label .flat-icon,
+.vault-icon-button .emoji-img,
+.vault-icon-button .flat-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
 .known-vault .badge {
   font-size: var(--text-xs);
   font-weight: 500;

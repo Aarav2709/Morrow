@@ -27,6 +27,7 @@ import {
   Table2,
   Trash2,
   Paperclip,
+  Vault,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -56,7 +57,7 @@ import { useReviewLog } from '../review';
 import { formatShortcut, runAction } from '../actions';
 import { t, useTranslation } from '../i18n';
 import { canOpenFolders, desktop } from '../platform/desktop';
-import { useVaultName } from '../platform/vault';
+import { useVaultLook, vaultIcon } from '../platform/vault';
 import { chooseVaultFolder, createVault, switchVault } from '../vaults';
 import { getSession } from '../workspace';
 import { createPage, expandPage, importMarkdown, movePage, toggleFavorite, trashPage } from '../operations';
@@ -194,10 +195,10 @@ export function Sidebar() {
   const [newMenu, setNewMenu] = useState<HTMLElement | null>(null);
   const [vaultMenu, setVaultMenu] = useState<{
     anchor: HTMLElement;
-    recent: Array<{ path: string; name: string; exists: boolean }>;
+    recent: Array<{ path: string; name: string; icon?: string | null; exists: boolean }>;
   } | null>(null);
   const location = getSession().location;
-  const shownVaultName = useVaultName(location);
+  const { name: shownVaultName, icon: shownVaultIcon } = useVaultLook(location);
   // the journal is lit for its own view and for any daily note open
   const inJournal =
     route.name === 'journal' ||
@@ -525,7 +526,13 @@ export function Sidebar() {
               void desktop?.vault?.state().then((vaults) => setVaultMenu({ anchor, recent: vaults.recent }));
             }}
           >
-            <Logo size={20} />
+            {shownVaultIcon ? (
+              <span className="brand-icon" aria-hidden>
+                <Emoji emoji={shownVaultIcon} />
+              </span>
+            ) : (
+              <Logo size={20} />
+            )}
             <span className="brand-name">{shownVaultName}</span>
             <ChevronDown size={13} className="brand-chevron" />
           </button>
@@ -610,6 +617,9 @@ export function Sidebar() {
               .filter((item) => item.exists)
               .map((item) => ({
                 label: item.name,
+                // each vault has an icon, its own or a plain one, so its name lines up with the rows below
+                icon: Vault,
+                emoji: vaultIcon(item.icon),
                 checked: item.path === location,
                 onSelect: () => {
                   if (item.path !== location) void switchVault(item.path);

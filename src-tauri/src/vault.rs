@@ -15,6 +15,8 @@ const MAX_DEPTH: usize = 64;
 const MAX_TEXT_BYTES: u64 = 32 * 1024 * 1024;
 // a vault's name, long enough for any real one
 const MAX_NAME: usize = 80;
+// a vault's icon, an emoji or one of morrow's flat icons, which are all far shorter
+const MAX_ICON: usize = 64;
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024 * 1024;
 const TEMP_MARK: &str = ".morrow-tmp-";
 
@@ -112,13 +114,49 @@ fn display_name(root: &Path) -> String {
         .unwrap_or_else(|| base_name(root))
 }
 
+// an icon a vault can be given: an emoji or one of morrow's flat icons. a picture of its own is left out, as
+// it is kept inside that vault and could not be shown in the menu while another vault is open
+fn clean_icon(icon: &str) -> Option<String> {
+    let icon = icon.trim();
+    (!icon.is_empty()
+        && icon.chars().count() <= MAX_ICON
+        && !icon.starts_with("emoji:")
+        && !icon.chars().any(char::is_control))
+    .then(|| icon.to_string())
+}
+
+fn icon_in(raw: &Value) -> Option<String> {
+    raw["icon"].as_str().and_then(clean_icon)
+}
+
+// the icon a vault was given, kept in the vault beside its name so it travels with it
+fn vault_icon(root: &Path) -> Option<String> {
+    paths::read_json(&root.join(".morrow").join("vault.json")).and_then(|raw| icon_in(&raw))
+}
+
+// vault.json with one setting given or taken away, keeping every key morrow does not know
+fn with_setting(mut raw: Value, key: &str, value: Option<String>) -> Value {
+    if let Some(fields) = raw.as_object_mut() {
+        match value {
+            Some(value) => {
+                fields.insert(key.to_string(), json!(value));
+            }
+            None => {
+                fields.remove(key);
+            }
+        }
+    }
+    raw
+}
+
 pub fn state() -> Value {
     let list = read_list();
     let recent: Vec<Value> = list
         .recent
         .iter()
         .map(|(path, _)| {
-            json!({ "path": path, "name": display_name(Path::new(path)), "exists": is_dir(Path::new(path)) })
+            let root = Path::new(path);
+            json!({ "path": path, "name": display_name(root), "icon": vault_icon(root), "exists": is_dir(root) })
         })
         .collect();
     let current = list.current.filter(|path| is_dir(Path::new(path)));
@@ -994,23 +1032,38 @@ pub fn identity() -> Result<Value> {
 // names the open vault, an empty name or the folder's own name goes back to the folder's name
 pub fn rename(name: &str) -> Result<Value> {
     let (root, _) = roots()?;
-    // the id is made first, so the file the name is kept in always has one
+    let name: String = name.trim().chars().take(MAX_NAME).collect();
+    let keep = !name.is_empty() && name != base_name(&root);
+    save_setting(&root, "name", keep.then_some(name))?;
+    Ok(json!({ "name": display_name(&root) }))
+}
+
+// gives the open vault an icon, none goes back to morrow's own
+pub fn set_icon(icon: Option<&str>) -> Result<Value> {
+    let (root, _) = roots()?;
+    let icon = match icon.map(str::trim).filter(|icon| !icon.is_empty()) {
+        Some(icon) => Some(clean_icon(icon).ok_or("That icon can't be used for a vault.")?),
+        None => None,
+    };
+    save_setting(&root, "icon", icon)?;
+    Ok(json!({ "icon": vault_icon(&root) }))
+}
+
+// changes one setting of the open vault in its vault.json, in place
+fn save_setting(root: &Path, key: &str, value: Option<String>) -> Result<()> {
+    // the id is made first, so the file the setting is kept in always has one
     identity()?;
     let file = root.join(".morrow").join("vault.json");
-    let mut raw = paths::read_json(&file)
+    let raw = paths::read_json(&file)
         .filter(Value::is_object)
         .ok_or("The vault's settings could not be read.")?;
-    let name: String = name.trim().chars().take(MAX_NAME).collect();
-    if name.is_empty() || name == base_name(&root) {
-        if let Some(fields) = raw.as_object_mut() {
-            fields.remove("name");
-        }
-    } else {
-        raw["name"] = json!(name);
+    let next = with_setting(raw.clone(), key, value);
+    // a setting given again as it was leaves the file untouched, as the user or another app last wrote it
+    if next == raw {
+        return Ok(());
     }
-    let body = format!("{}\n", serde_json::to_string_pretty(&raw).map_err(err)?);
-    write_atomic(&file, body.as_bytes())?;
-    Ok(json!({ "name": display_name(&root) }))
+    let body = format!("{}\n", serde_json::to_string_pretty(&next).map_err(err)?);
+    write_atomic(&file, body.as_bytes())
 }
 
 // prepares an empty folder to become a copy of a vault on another computer
@@ -1328,6 +1381,32 @@ mod tests {
         assert!(is_synced_path(".morrow/calendar-reminders.json"));
         assert!(is_synced_path(".morrow/emoji/party_cat.png"));
         assert!(is_synced_path("Notes/Page.md"));
+    }
+
+    #[test]
+    fn a_vault_icon_keeps_the_rest_of_vault_json() {
+        let raw = json!({ "version": 1, "id": "abcdefgh-1234", "name": "Work", "theirs": { "a": [1, 2] } });
+        let given = with_setting(raw.clone(), "icon", clean_icon(" \u{1f33f} "));
+        assert_eq!(icon_in(&given).as_deref(), Some("\u{1f33f}"));
+        assert_eq!(given["name"], "Work");
+        assert_eq!(given["theirs"], json!({ "a": [1, 2] }));
+        assert_eq!(given["id"], "abcdefgh-1234");
+        // the same icon again changes nothing, so the file is not written
+        assert_eq!(with_setting(given.clone(), "icon", icon_in(&given)), given);
+        let removed = with_setting(given, "icon", None);
+        assert_eq!(removed, raw);
+        assert_eq!(with_setting(removed.clone(), "icon", None), removed);
+        assert_eq!(icon_in(&removed), None);
+        assert_eq!(
+            clean_icon("icon:folder:fill:blue").as_deref(),
+            Some("icon:folder:fill:blue")
+        );
+        // a picture kept in one vault, an empty icon, a long one and one written by hand over lines are left out
+        assert_eq!(clean_icon("emoji:party_cat"), None);
+        assert_eq!(clean_icon("   "), None);
+        assert_eq!(clean_icon(&"x".repeat(MAX_ICON + 1)), None);
+        assert_eq!(clean_icon("a\nb"), None);
+        assert_eq!(icon_in(&json!({ "icon": 3 })), None);
     }
 
     #[test]

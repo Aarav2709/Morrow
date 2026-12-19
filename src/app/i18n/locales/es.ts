@@ -323,6 +323,11 @@ export const es: TranslationSchema = {
       nameHelp:
         'Se muestra en la barra lateral y entre tus bóvedas. Se guarda en la bóveda, así que va adonde vaya la carpeta. Déjalo vacío para usar el nombre de la carpeta.',
       nameAria: 'Nombre de la bóveda',
+      icon: 'Icono',
+      iconHelp:
+        'Se muestra junto al nombre en la barra lateral y en el menú de bóvedas, para distinguirlas. Se guarda en la bóveda, como su nombre.',
+      iconAria: 'Cambiar el icono de la bóveda',
+      iconTitle: 'Icono de {name}',
       currentFolder: 'Carpeta de la bóveda',
       showFolder: 'Mostrar',
       chooseAnother: 'Abrir otra',

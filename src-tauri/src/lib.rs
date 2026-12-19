@@ -1141,6 +1141,11 @@ async fn vault_rename(name: String) -> Res<Value> {
 }
 
 #[tauri::command]
+async fn vault_set_icon(icon: Option<String>) -> Res<Value> {
+    blocking(move || vault::set_icon(icon.as_deref())).await?
+}
+
+#[tauri::command]
 async fn vault_read_synced(path: String) -> Res<Option<String>> {
     blocking(move || vault::synced_file_base64(&path)).await
 }
@@ -1856,6 +1861,7 @@ pub fn run() {
             vault_sync_ignored,
             vault_identity,
             vault_rename,
+            vault_set_icon,
             vault_read_synced,
             vault_write_synced,
             vault_prepare_copy,

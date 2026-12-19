@@ -318,6 +318,11 @@ export const en = {
       nameHelp:
         "Shown in the sidebar and among your vaults. It is kept in the vault, so it goes where the folder goes. Leave it empty for the folder's name.",
       nameAria: 'Vault name',
+      icon: 'Icon',
+      iconHelp:
+        'Shown beside the name in the sidebar and the vault menu, to tell your vaults apart. It is kept in the vault, like its name.',
+      iconAria: 'Change the vault icon',
+      iconTitle: 'Icon for {name}',
       currentFolder: 'Vault folder',
       showFolder: 'Show',
       chooseAnother: 'Open another',

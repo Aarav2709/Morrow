@@ -334,6 +334,21 @@ kbd,
   flex-shrink: 0;
 }
 
+/* the icon a vault was given, in place of morrow's own beside its name */
+.brand-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.brand-icon .emoji-img,
+.brand-icon .flat-icon {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+}
+
 /* a long vault name gets smaller in a narrow sidebar, then ends in … rather than pushing the button out */
 .brand-name {
   font-family: var(--font-ui);
@@ -1470,6 +1485,14 @@ input[type='checkbox']:checked::after {
   display: grid;
   place-items: center;
   color: var(--text-muted);
+}
+
+/* an emoji or flat icon in a menu row, such as a vault's own, takes the place of a 15px icon */
+.menu-icon .emoji-img,
+.menu-icon .flat-icon {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
 }
 
 .menu-item.is-danger .menu-icon {

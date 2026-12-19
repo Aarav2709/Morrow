@@ -8,7 +8,8 @@ export interface CloudFolder {
 export interface DesktopVaultApi {
   state(): Promise<{
     current: string | null;
-    recent: Array<{ path: string; name: string; exists: boolean }>;
+    // icon is the one a vault was given, kept in the vault like its name. older versions of morrow leave it out
+    recent: Array<{ path: string; name: string; icon?: string | null; exists: boolean }>;
   }>;
   choose(start?: string): Promise<string | null>;
   // the folders cloud apps sync on this computer, and the one the open vault is in
@@ -41,6 +42,8 @@ export interface DesktopVaultApi {
   identity(): Promise<{ id: string; name: string }>;
   // the name the open vault shows, kept in the vault. an empty one goes back to the folder's name
   rename?(name: string): Promise<{ name: string }>;
+  // the open vault's icon, an emoji or a flat icon, kept in the vault. none goes back to morrow's own
+  setIcon?(icon: string | null): Promise<{ icon: string | null }>;
   readSynced(path: string): Promise<string | null>;
   writeSynced(
     path: string,

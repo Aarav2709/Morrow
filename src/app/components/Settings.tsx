@@ -12,6 +12,7 @@ import {
   Trash2,
   ArrowDown,
   ArrowUp,
+  Vault,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -56,7 +57,7 @@ import type {
 import type { PageWidth, StartPage, ThemePreference, TrashDays, WritingFont } from '../platform/preferences';
 import type { AttachmentLayout } from '../../core/vault/paths';
 import { closeDialog, confirmAction, openDialog, toast } from '../ui';
-import { useVaultName, VAULT_RENAMED, vaultName } from '../platform/vault';
+import { useVaultLook, useVaultName, VAULT_RENAMED, vaultIcon, vaultName } from '../platform/vault';
 import type { SettingsSection } from '../ui';
 import { chooseVaultFolder, switchVault } from '../vaults';
 import {
@@ -69,6 +70,8 @@ import {
 import { checkForUpdate, installUpdate, useUpdateState } from '../updates';
 import { getSession } from '../workspace';
 import { Dialog, Logo, Switch } from './primitives';
+import { Emoji } from './Emoji';
+import { EmojiPicker } from './EmojiPicker';
 import { PluginSettings } from './PluginSettings';
 import { Select } from './Select';
 import { Segmented, SettingRow, SettingsGroup } from './SettingsRows';
@@ -794,7 +797,9 @@ function CustomCss() {
 function KnownVaults() {
   const { t } = useTranslation();
   const current = getSession().location;
-  const [vaults, setVaults] = useState<Array<{ path: string; name: string; exists: boolean }>>([]);
+  const [vaults, setVaults] = useState<
+    Array<{ path: string; name: string; icon?: string | null; exists: boolean }>
+  >([]);
   const refresh = () => void desktop?.vault?.state().then((state) => setVaults(state.recent));
   // the open vault's new name shows here too, as soon as it is given
   useEffect(() => {
@@ -832,6 +837,7 @@ function KnownVaults() {
         <div key={vault.path} className="settings-row known-vault">
           <div className="settings-row-text">
             <span className="settings-row-label">
+              {vaultIcon(vault.icon) && <Emoji emoji={vaultIcon(vault.icon)!} />}
               {vault.name}
               {vault.path === current && <span className="badge">{t('settings.vault.open')}</span>}
               {!vault.exists && <span className="badge is-muted">{t('settings.vault.missing')}</span>}
@@ -905,6 +911,46 @@ function VaultNameRow({ root }: { root: string }) {
   );
 }
 
+// the open vault's icon, shown beside its name in the sidebar and the vault menu, so vaults are told apart at a
+// glance. it is kept in the vault, so it goes where the folder goes
+function VaultIconRow({ root }: { root: string }) {
+  const { t } = useTranslation();
+  const { name, icon } = useVaultLook(root);
+  const [picking, setPicking] = useState(false);
+  const save = (next: string | null) =>
+    void desktop?.vault
+      ?.setIcon?.(next)
+      .then(() => window.dispatchEvent(new Event(VAULT_RENAMED)))
+      .catch((error: unknown) => toast(String(error), { tone: 'error' }));
+  return (
+    <SettingRow label={t('settings.vault.icon')} help={t('settings.vault.iconHelp')}>
+      <button
+        type="button"
+        className="icon-button vault-icon-button"
+        aria-label={t('settings.vault.iconAria')}
+        title={t('settings.vault.iconAria')}
+        onClick={() => setPicking(true)}
+      >
+        {icon ? <Emoji emoji={icon} /> : <Vault size={16} strokeWidth={1.75} />}
+      </button>
+      {icon && (
+        <button type="button" className="button small" onClick={() => save(null)}>
+          {t('common.remove')}
+        </button>
+      )}
+      {picking && (
+        <EmojiPicker
+          title={t('settings.vault.iconTitle', { name })}
+          current={icon}
+          ownEmoji={false}
+          onPick={save}
+          onClose={() => setPicking(false)}
+        />
+      )}
+    </SettingRow>
+  );
+}
+
 function VaultSettings() {
   const { t, tp } = useTranslation();
   const prefs = usePreferences();
@@ -932,6 +978,7 @@ function VaultSettings() {
     <>
       <SettingsGroup help={t('settings.vault.groupHelp')}>
         {desktop?.vault?.rename && vault && <VaultNameRow root={vault} />}
+        {desktop?.vault?.setIcon && vault && <VaultIconRow root={vault} />}
         <SettingRow
           label={t('settings.vault.currentFolder')}
           help={<span className="settings-path">{vault}</span>}

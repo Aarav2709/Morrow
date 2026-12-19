@@ -311,6 +311,7 @@ export function tauriBridge(): DesktopBridge | null {
       syncIgnored: (other, paths) => invoke<string[]>('vault_sync_ignored', { other, paths }),
       identity: () => invoke('vault_identity'),
       rename: (name: string) => invoke('vault_rename', { name }),
+      setIcon: (icon: string | null) => invoke('vault_set_icon', { icon }),
       readSynced: (path) => invoke('vault_read_synced', { path }),
       writeSynced: (path, data, expect) => invoke('vault_write_synced', { path, data, expect }),
       prepareCopy: (dir, vaultId) => invoke('vault_prepare_copy', { dir, vaultId }),

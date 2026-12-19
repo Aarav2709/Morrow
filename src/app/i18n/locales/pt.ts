@@ -323,6 +323,11 @@ export const pt: TranslationSchema = {
       nameHelp:
         'Aparece na barra lateral e entre os seus cofres. Fica guardado no cofre, então vai para onde a pasta for. Deixe vazio para usar o nome da pasta.',
       nameAria: 'Nome do cofre',
+      icon: 'Ícone',
+      iconHelp:
+        'Aparece ao lado do nome na barra lateral e no menu de cofres, para distinguir os seus cofres. Fica guardado no cofre, como o nome.',
+      iconAria: 'Mudar o ícone do cofre',
+      iconTitle: 'Ícone de {name}',
       currentFolder: 'Pasta do cofre',
       showFolder: 'Mostrar',
       chooseAnother: 'Abrir outro',
