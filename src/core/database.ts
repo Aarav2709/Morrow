@@ -366,6 +366,8 @@ export function valueOf(page: PageMeta, propId: string, database?: DatabaseDef):
   if (prop?.type === 'createdTime') return page.createdAt;
   if (prop?.type === 'editedTime') return page.updatedAt;
   if (prop?.type === 'rollup') return rollupResult(page, prop, database!).value;
+  // a button does something when clicked, it holds no value
+  if (prop?.type === 'button') return null;
   return page.properties[propId] ?? null;
 }
 
@@ -1239,6 +1241,7 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
     // own created and edited times
     case 'formula':
     case 'rollup':
+    case 'button':
     case 'files':
     case 'uniqueId':
     case 'createdTime':

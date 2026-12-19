@@ -52,6 +52,9 @@ import { STATUS_GROUPS } from '../../../core/model';
 import { guessStatusGroup, optionGroup, orderedOptions } from '../../../core/status';
 import { DateValueField } from './DateProperty';
 import { describeDateValue } from '../../dateValues';
+import { buttonHosts } from '../../../core/buttons';
+import type { ButtonDef } from '../../../core/buttons';
+import { buttonLabel, clickButton } from '../../buttons';
 
 export function Chip({ option }: { option: Pick<SelectOption, 'name' | 'color'> }) {
   return <span className={`chip color-${option.color}`}>{option.name}</span>;
@@ -360,6 +363,8 @@ export function PropertyInput({
       return <RowTime time={row.updatedAt} cell />;
     case 'rollup':
       return <RollupCell dbId={dbId} prop={prop} row={row} />;
+    case 'button':
+      return <ButtonCell prop={prop} row={row} editable={editable} />;
     case 'relation': {
       const targets = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
       return (
@@ -1060,6 +1065,31 @@ export function FormulaCheck({ checked, label }: { checked: boolean; label: stri
       tabIndex={-1}
       onClick={(event) => event.preventDefault()}
     />
+  );
+}
+
+const NO_STEPS: ButtonDef = { label: '', steps: [] };
+
+// a button property's cell: a click runs its steps for the row. it is drawn with its colour and emoji, and
+// says which websites it sends to or opens before it is clicked
+export function ButtonCell({ prop, row, editable }: { prop: PropDef; row: PageMeta; editable: boolean }) {
+  const button = prop.button ?? NO_STEPS;
+  const label = buttonLabel(button, prop.name);
+  const hosts = buttonHosts(button);
+  return (
+    <button
+      type="button"
+      className={`button-chip${button.color ? ` color-${button.color}` : ''}`}
+      disabled={!editable}
+      title={hosts.length ? t('buttons.sendsTo', { hosts: hosts.join(', ') }) : undefined}
+      onClick={(event) => {
+        event.stopPropagation();
+        void clickButton(button, row.id, `${row.id}:${prop.id}`, label);
+      }}
+    >
+      {button.icon && <span className="button-chip-icon">{button.icon}</span>}
+      <span className="button-chip-label">{label}</span>
+    </button>
   );
 }
 

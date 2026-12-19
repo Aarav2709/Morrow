@@ -280,20 +280,8 @@ function editedRows(
   return rows.filter((page) => (action.filters ?? []).every((rule) => matchesFilter(page, rule, target)));
 }
 
-// the commands a change to a row sets off through its database's automations, in the order they run. before
-// is what the row's properties were, null for a row just added. every action sees what the ones before it did,
-// so a formula reads a value set a step earlier and an edit finds a page added a step earlier
-export function automationEffects(
-  state: WorkspaceState,
-  rowId: PageId,
-  before: Record<string, PropValue> | null,
-  run: AutomationRun,
-): Command[] {
-  const start = state.pages[rowId];
-  const parent = start?.parentId ? state.pages[start.parentId] : undefined;
-  const database = parent?.kind === 'database' ? parent.database : null;
-  if (!start || start.trashedAt !== null || !database?.automations?.length) return [];
-  // pages as the actions so far left them, over the workspace as it was
+// pages as a run of actions leaves them, over the workspace as it was, written as plain commands at the end
+function changeSet(state: WorkspaceState, run: AutomationRun) {
   const changed = new Map<PageId, PageMeta>();
   const added: PageId[] = [];
   const pageOf = (id: PageId): PageMeta | undefined => changed.get(id) ?? state.pages[id];
@@ -307,6 +295,84 @@ export function automationEffects(
       else properties[key] = value;
     changed.set(page.id, { ...page, properties, updatedAt: run.now });
   };
+  // one action for the row, database being the one the row is a row of. every action sees what the ones before
+  // it did, so a formula reads a value set a step earlier and an edit finds a page added a step earlier
+  const apply = (action: AutomationAction, rowId: PageId, database: DatabaseDef): void => {
+    const row = pageOf(rowId);
+    if (!row) return;
+    if (action.kind === 'set') {
+      const values = resolveValues(action.values, database, row, database, run, false);
+      setValues(row, keepStages(values, action.values, database, row));
+      return;
+    }
+    const targetPage = pageOf(action.database);
+    const target =
+      targetPage?.kind === 'database' && targetPage.trashedAt === null ? targetPage.database : null;
+    if (!target) return;
+    const values = resolveValues(action.values, target, row, database, run, action.kind === 'add');
+    if (action.kind === 'add') {
+      const { [TITLE_PROP]: title, ...properties } = values;
+      const id = run.newId();
+      added.push(id);
+      changed.set(
+        id,
+        newPageMeta({
+          id,
+          parentId: action.database,
+          title: typeof title === 'string' ? title.trim().slice(0, MAX_TITLE_LENGTH) : '',
+          createdAt: run.now,
+          properties: Object.fromEntries(Object.entries(properties).filter(([, value]) => !empty(value))),
+        }),
+      );
+      return;
+    }
+    if (Object.keys(values).length === 0) return;
+    for (const page of editedRows(working(), action, row, database, target).slice(0, MAX_EDITED)) {
+      const current = pageOf(page.id)!;
+      setValues(current, keepStages(values, action.values, target, current));
+    }
+  };
+  // what changed as commands: the pages added with their values, then the values that differ on pages that
+  // were there already
+  const commands = (): Command[] => {
+    const out: Command[] = added.map((id): Command => {
+      const page = changed.get(id)!;
+      return {
+        type: 'page.create',
+        id,
+        parentId: page.parentId,
+        now: run.now,
+        title: page.title,
+        properties: page.properties,
+      };
+    });
+    for (const page of changed.values()) {
+      const was = state.pages[page.id];
+      if (!was) continue;
+      const values: Record<string, PropValue> = {};
+      for (const key of new Set([...Object.keys(was.properties), ...Object.keys(page.properties)]))
+        if (!sameValue(was.properties[key], page.properties[key])) values[key] = page.properties[key] ?? null;
+      if (Object.keys(values).length)
+        out.push({ type: 'page.setProperties', id: page.id, values, now: run.now });
+    }
+    return out;
+  };
+  return { changed, added, apply, commands };
+}
+
+// the commands a change to a row sets off through its database's automations, in the order they run. before
+// is what the row's properties were, null for a row just added
+export function automationEffects(
+  state: WorkspaceState,
+  rowId: PageId,
+  before: Record<string, PropValue> | null,
+  run: AutomationRun,
+): Command[] {
+  const start = state.pages[rowId];
+  const parent = start?.parentId ? state.pages[start.parentId] : undefined;
+  const database = parent?.kind === 'database' ? parent.database : null;
+  if (!start || start.trashedAt !== null || !database?.automations?.length) return [];
+  const changes = changeSet(state, run);
   const madeBy = run.made?.get(rowId);
   for (const automation of database.automations) {
     if (!automationFires(automation, before, start.properties, database)) continue;
@@ -314,71 +380,33 @@ export function automationEffects(
     if (run.fired?.has(key) || madeBy?.has(automation.id)) continue;
     run.fired?.add(key);
     // pages as the automations before this one left them, to tell which this one changes
-    const seen = new Map(changed);
-    for (const action of automation.actions) {
-      const row = pageOf(rowId)!;
-      if (action.kind === 'set') {
-        const values = resolveValues(action.values, database, row, database, run, false);
-        setValues(row, keepStages(values, action.values, database, row));
-        continue;
-      }
-      const targetPage = pageOf(action.database);
-      const target =
-        targetPage?.kind === 'database' && targetPage.trashedAt === null ? targetPage.database : null;
-      if (!target) continue;
-      const values = resolveValues(action.values, target, row, database, run, action.kind === 'add');
-      if (action.kind === 'add') {
-        const { [TITLE_PROP]: title, ...properties } = values;
-        const id = run.newId();
-        added.push(id);
-        changed.set(
-          id,
-          newPageMeta({
-            id,
-            parentId: action.database,
-            title: typeof title === 'string' ? title.trim().slice(0, MAX_TITLE_LENGTH) : '',
-            createdAt: run.now,
-            properties: Object.fromEntries(Object.entries(properties).filter(([, value]) => !empty(value))),
-          }),
-        );
-        continue;
-      }
-      if (Object.keys(values).length === 0) continue;
-      for (const page of editedRows(working(), action, row, database, target).slice(0, MAX_EDITED)) {
-        const current = pageOf(page.id)!;
-        setValues(current, keepStages(values, action.values, target, current));
-      }
-    }
+    const seen = new Map(changes.changed);
+    for (const action of automation.actions) changes.apply(action, rowId, database);
     // the pages this automation added or changed carry it, and what made the row, into the rest of the chain
     if (run.made)
-      for (const [id, page] of changed) {
+      for (const [id, page] of changes.changed) {
         if (seen.get(id) === page) continue;
         run.made.set(id, new Set([...(run.made.get(id) ?? []), ...(madeBy ?? []), automation.id]));
       }
   }
-  // what changed is written as plain commands: the pages added with their values, then the values that differ
-  // on pages that were there already
-  const commands: Command[] = added.map((id): Command => {
-    const page = changed.get(id)!;
-    return {
-      type: 'page.create',
-      id,
-      parentId: page.parentId,
-      now: run.now,
-      title: page.title,
-      properties: page.properties,
-    };
-  });
-  for (const page of changed.values()) {
-    const was = state.pages[page.id];
-    if (!was) continue;
-    const values: Record<string, PropValue> = {};
-    for (const key of new Set([...Object.keys(was.properties), ...Object.keys(page.properties)]))
-      if (!sameValue(was.properties[key], page.properties[key])) values[key] = page.properties[key] ?? null;
-    if (Object.keys(values).length)
-      commands.push({ type: 'page.setProperties', id: page.id, values, now: run.now });
-  }
-  return commands;
+  return changes.commands();
+}
+
+// the commands a run of actions comes to for a page, as a button runs them, and the pages it adds in order.
+// the page's database is the one a set action changes it in, a page that is no row has none to set
+export function actionEffects(
+  state: WorkspaceState,
+  pageId: PageId,
+  actions: AutomationAction[],
+  run: AutomationRun,
+): { commands: Command[]; added: PageId[] } {
+  const page = state.pages[pageId];
+  if (!page || page.trashedAt !== null) return { commands: [], added: [] };
+  const parent = page.parentId ? state.pages[page.parentId] : undefined;
+  const database = (parent?.kind === 'database' && parent.database) || { properties: [], views: [] };
+  const changes = changeSet(state, run);
+  for (const action of actions) changes.apply(action, pageId, database);
+  return { commands: changes.commands(), added: [...changes.added] };
 }
 
 // automations are read back from a file, broken ones left out. the first ones were written as a when and a
@@ -442,7 +470,7 @@ function normalizeFilters(raw: unknown): FilterRule[] {
   });
 }
 
-function normalizeAction(raw: unknown): AutomationAction | null {
+export function normalizeAction(raw: unknown): AutomationAction | null {
   if (!isRecord(raw)) return null;
   const values = automationValues(raw.values);
   if (raw.kind === 'set') return Object.keys(values).length ? { kind: 'set', values } : null;
@@ -506,16 +534,21 @@ export function automationToYaml(automation: Automation): Record<string, unknown
   return {
     id: automation.id,
     trigger: { ...trigger },
-    actions: actions.map((action) => ({
-      kind: action.kind,
-      ...(action.kind === 'set' ? {} : { database: action.database }),
-      ...(action.kind === 'edit' && action.via ? { via: action.via } : {}),
-      ...(action.kind === 'edit' && action.filters?.length
-        ? { filters: action.filters.map((filter) => ({ ...filter })) }
-        : {}),
-      values: Object.fromEntries(
-        Object.entries(action.values).map(([key, entry]) => [key, valueToYaml(entry)]),
-      ),
-    })),
+    actions: actions.map(actionToYaml),
+  };
+}
+
+// an action as it is kept in a file, by an automation or a button
+export function actionToYaml(action: AutomationAction): Record<string, unknown> {
+  return {
+    kind: action.kind,
+    ...(action.kind === 'set' ? {} : { database: action.database }),
+    ...(action.kind === 'edit' && action.via ? { via: action.via } : {}),
+    ...(action.kind === 'edit' && action.filters?.length
+      ? { filters: action.filters.map((filter) => ({ ...filter })) }
+      : {}),
+    values: Object.fromEntries(
+      Object.entries(action.values).map(([key, entry]) => [key, valueToYaml(entry)]),
+    ),
   };
 }

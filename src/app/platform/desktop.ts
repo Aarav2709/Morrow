@@ -414,6 +414,8 @@ export interface DesktopBridge {
   fetchPageHead?(url: string): Promise<string>;
   // an address searched for on openstreetmap, asked for by the native side the page can't reach the web from
   lookUpPlace?(query: string, language: string): Promise<PlaceMatch[]>;
+  // a button's webhook step, posted when the button is clicked, the status the server answered with
+  postWebhook?(url: string, body: string): Promise<number>;
   // opening with the computer, perhaps minimized, and the quick capture box from any app
   backgroundSettings?(): Promise<BackgroundSettings>;
   setBackgroundSettings?(settings: BackgroundSettings): Promise<void>;

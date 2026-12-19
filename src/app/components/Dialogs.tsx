@@ -48,14 +48,18 @@ export function Dialogs() {
 
 function ConfirmDialog({ confirm }: { confirm: Confirm }) {
   const { t } = useTranslation();
+  const cancel = () => {
+    closeConfirm();
+    confirm.onCancel?.();
+  };
   return (
     <Dialog
       title={confirm.title}
       size="small"
-      onClose={closeConfirm}
+      onClose={cancel}
       footer={
         <>
-          <button type="button" className="button" onClick={closeConfirm}>
+          <button type="button" className="button" onClick={cancel}>
             {t('common.cancel')}
           </button>
           <button

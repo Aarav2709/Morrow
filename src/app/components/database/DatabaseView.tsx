@@ -772,7 +772,8 @@ function Toolbar({
     setPanel({ kind, anchor: event.currentTarget });
   const names = [
     { id: TITLE_PROP, name: database.titleName || t('database.name'), type: 'text' as const },
-    ...database.properties,
+    // a button holds no value to filter or sort by
+    ...database.properties.filter((prop) => prop.type !== 'button'),
   ];
   return (
     <div className="db-tools">

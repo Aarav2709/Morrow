@@ -55,6 +55,8 @@ export interface Confirm {
   confirmLabel: string;
   danger?: boolean;
   onConfirm: () => void;
+  // when it is turned down or closed, so whatever waits on the answer hears no too
+  onCancel?: () => void;
 }
 
 export interface Toast {
@@ -127,7 +129,10 @@ export function closeDialog(): void {
 }
 
 export function confirmAction(options: Confirm): void {
+  // a question put over another one turns that one down, so whatever waits on its answer is not left waiting
+  const previous = state.confirm;
   setUi({ confirm: options, palette: false });
+  if (previous && previous !== options) previous.onCancel?.();
 }
 
 export function closeConfirm(): void {

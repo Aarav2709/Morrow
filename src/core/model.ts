@@ -1,5 +1,6 @@
 import type { Automation } from './automations';
 import type { DateStyle, TimeStyle } from './dates';
+import type { ButtonDef } from './buttons';
 // workspace data model, plain json shared by storage, search, export and the editor
 
 // bump when the persisted shape changes and add a migration in migrations.ts
@@ -59,6 +60,7 @@ export const PROP_TYPES: readonly PropType[] = [
   'uniqueId',
   'createdTime',
   'editedTime',
+  'button',
 ];
 // properties whose value is worked out from the row or its database rather than kept in the row's file
 export const COMPUTED_TYPES: ReadonlySet<PropType> = new Set<PropType>([
@@ -189,6 +191,8 @@ export interface PropDef {
   showProps?: string[];
   // what a rollup property works out, not set until a relation is picked for it
   rollup?: RollupDef;
+  // what a button property says and the steps a click on it runs, see core/buttons
+  button?: ButtonDef;
   // a formula notifies when a row's value comes to say notifyWhen, or is true when that is empty
   notify?: boolean;
   notifyWhen?: string;

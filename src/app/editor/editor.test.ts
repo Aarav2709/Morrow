@@ -1535,3 +1535,27 @@ describe('resizing columns', () => {
     expect(divider.classList.contains('is-visible')).toBe(false);
   });
 });
+
+describe('a button block', () => {
+  it('puts the blocks of its insert steps in the order of the steps', async () => {
+    const { blockInserter } = await import('./ButtonBlock');
+    const source = 'label: Go\nsteps: []';
+    const target = make({
+      type: 'doc',
+      content: [
+        p('a'),
+        { type: 'codeBlock', attrs: { language: 'button' }, content: [{ type: 'text', text: source }] },
+        p('z'),
+      ],
+    });
+    const insert = blockInserter(target, 3, source, () => null);
+    insert('one', false);
+    insert('two\n\nthree', false);
+    insert('top', true);
+    insert('four', false);
+    const blocks = (json(target).content ?? []).map((node) =>
+      node.type === 'codeBlock' ? 'button' : (node.content?.[0] as { text?: string } | undefined)?.text,
+    );
+    expect(blocks).toEqual(['a', 'top', 'button', 'one', 'two', 'three', 'four', 'z']);
+  });
+});

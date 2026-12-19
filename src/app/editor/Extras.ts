@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { EmbeddedAgentButton, EmbeddedAgentChat } from '../assistant/EmbeddedAgentBlock';
+import { ButtonBlock } from './ButtonBlock';
 import { onPagesChange, renderBase } from './bases';
 import {
   Extension,
@@ -324,6 +325,7 @@ export const CODE_LANGUAGES = [
   'base',
   'agent-client',
   'agent-button',
+  'button',
 ].sort();
 
 // how a language is named in the list, typescript as TypeScript
@@ -350,6 +352,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   plaintext: 'Plain text',
   'agent-client': 'Agent chat',
   'agent-button': 'Agent button',
+  button: 'Button',
   base: 'Base',
   mermaid: 'Mermaid',
   bash: 'Bash',
@@ -365,7 +368,7 @@ export function setCodeLanguage(view: EditorView, pos: number, language: string)
   const node = view.state.doc.nodeAt(pos);
   if (!node || node.type.name !== 'codeBlock') return;
   view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, language: language || null }));
-  if (!['mermaid', 'base', 'agent-client', 'agent-button'].includes(language))
+  if (!['mermaid', 'base', 'agent-client', 'agent-button', 'button'].includes(language))
     setPreferences({ codeLanguage: language });
 }
 
@@ -579,18 +582,21 @@ export const CodeBlock = CodeBlockLowlight.extend({
       const isAgentClient = () => current.attrs.language === 'agent-client';
       const isAgentButton = () => current.attrs.language === 'agent-button';
       const isAgentBlock = () => isAgentClient() || isAgentButton();
+      // a notion style button, its steps written as yaml in the block
+      const isButton = () => current.attrs.language === 'button';
       const isPreview = () => current.attrs.language === 'html' && current.attrs.preview === true;
       const isMermaid = () =>
-        current.attrs.language === 'mermaid' || isBase() || isPreview() || isAgentBlock();
+        current.attrs.language === 'mermaid' || isBase() || isPreview() || isAgentBlock() || isButton();
       let preview: ReturnType<typeof createPreviewFrame> | null = null;
       let agentRoot: Root | null = null;
-      let agentKind: 'chat' | 'button' | null = null;
+      let agentKind: 'chat' | 'button' | 'action' | null = null;
       const layout = () => {
         const mermaid = isMermaid();
         dom.classList.toggle('is-mermaid', mermaid);
         dom.classList.toggle('is-base', isBase());
         dom.classList.toggle('is-preview', isPreview());
         dom.classList.toggle('is-agent-block', isAgentBlock());
+        dom.classList.toggle('is-button-block', isButton());
         dom.classList.toggle('hide-code', mermaid && !showCode);
         diagram.hidden = !mermaid;
         toggle.hidden = !mermaid;
@@ -602,7 +608,9 @@ export const CodeBlock = CodeBlockLowlight.extend({
               ? t('editor.editHtml')
               : isAgentBlock()
                 ? t('acp.editBlock')
-                : t('editor.editDiagram');
+                : isButton()
+                  ? t('buttons.editSource')
+                  : t('editor.editDiagram');
       };
       const draw = () => {
         if (!isMermaid()) {
@@ -615,6 +623,34 @@ export const CodeBlock = CodeBlockLowlight.extend({
           return;
         }
         const source = current.textContent;
+        if (isButton()) {
+          if (source === drawn && agentRoot && agentKind === 'action') return;
+          drawn = source;
+          if (timer) clearTimeout(timer);
+          if (!agentRoot || agentKind !== 'action') {
+            agentRoot?.unmount();
+            diagram.replaceChildren();
+            agentRoot = createRoot(diagram);
+            agentKind = 'action';
+          }
+          diagram.classList.remove('is-error');
+          // the page around the block runs it, it knows which page this is and has the editor to put blocks in
+          const ask = (name: string, detail: Record<string, unknown>) => {
+            const pos = getPos();
+            if (pos === undefined) return;
+            dom.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: { ...detail, pos } }));
+          };
+          agentRoot.render(
+            createElement(ButtonBlock, {
+              source,
+              onRun: () => ask('morrow:button-run', {}),
+              onEdit: (anchor: HTMLElement) => {
+                if (editor.isEditable) ask('morrow:button-edit', { anchor });
+              },
+            }),
+          );
+          return;
+        }
         if (isAgentBlock()) {
           const wantKind = isAgentClient() ? 'chat' : 'button';
           if (source === drawn && agentRoot && agentKind === wantKind) return;

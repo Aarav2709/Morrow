@@ -1,5 +1,6 @@
 // how one page maps to its markdown file: frontmatter for metadata, the body for content
 import { automationToYaml } from '../automations';
+import { buttonToYaml } from '../buttons';
 import { dailyTitle, parseDateKey } from '../daily';
 import { readDateText } from '../dates';
 import { isRecord } from '../doc';
@@ -331,6 +332,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(prop.type === 'relation' && prop.limit === 1 ? { limit: 1 } : {}),
       ...(prop.type === 'relation' && prop.showProps?.length ? { showProps: [...prop.showProps] } : {}),
       ...(prop.type === 'rollup' && prop.rollup ? { rollup: { ...prop.rollup } } : {}),
+      ...(prop.type === 'button' && prop.button ? { button: buttonToYaml(prop.button) } : {}),
       ...(prop.type === 'formula' && prop.notify ? { notify: true } : {}),
       ...(prop.type === 'formula' && prop.notify && prop.notifyWhen ? { notifyWhen: prop.notifyWhen } : {}),
       ...(prop.type === 'uniqueId' && prop.prefix ? { prefix: prop.prefix } : {}),

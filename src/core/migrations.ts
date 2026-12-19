@@ -1,5 +1,7 @@
 import { normalizeAutomations } from './automations';
 import { cleanReminds, DATE_STYLES, TIME_STYLES, validZoneName } from './dates';
+import { normalizeButton } from './buttons';
+import type { ButtonDef } from './buttons';
 import { isRecord, validateDoc } from './doc';
 import { normalizeExtra } from './vault/frontmatter';
 import {
@@ -207,6 +209,7 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
       ? { showProps: [...new Set(raw.showProps.filter(validId))].slice(0, 20) }
       : {}),
     ...(raw.type === 'rollup' ? normalizeRollup(raw.rollup) : {}),
+    ...(raw.type === 'button' ? normalizeButtonProp(raw.button) : {}),
     ...(raw.type === 'formula' && raw.notify === true ? { notify: true } : {}),
     ...(raw.type === 'formula' && typeof raw.notifyWhen === 'string' && raw.notifyWhen.trim()
       ? { notifyWhen: raw.notifyWhen.slice(0, 100) }
@@ -249,6 +252,12 @@ const propRef = (value: unknown) => (typeof value === 'string' && value.length <
 // how many colour rules a view keeps, and how many conditions each one tests
 export const MAX_COLOR_RULES = 50;
 export const MAX_COLOR_CONDITIONS = 20;
+
+// a button keeps what it says and its steps, the ones that make no sense dropped
+function normalizeButtonProp(raw: unknown): { button?: ButtonDef } {
+  const button = normalizeButton(raw);
+  return button ? { button } : {};
+}
 
 // a rollup needs the relation it rolls up, the property of the linked pages falls back to their names and the
 // calculation to showing the values as they are

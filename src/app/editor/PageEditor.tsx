@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { MonthPickerPopover } from '../components/MonthPicker';
 import { CropDialog } from './CropDialog';
+import { ButtonBlockSettings, runButtonBlock } from './ButtonBlock';
 import { SearchPicker } from '../components/SearchPicker';
 import { CODE_LANGUAGES, codeLanguageName, setCodeLanguage } from './Extras';
 import { Lightbox, picturesIn } from './Lightbox';
@@ -542,6 +543,8 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
     anchor: HTMLElement;
     language: string;
   } | null>(null);
+  // a button block's gear opens its steps beside it
+  const [buttonSettings, setButtonSettings] = useState<{ pos: number; anchor: HTMLElement } | null>(null);
   const [spellMenu, setSpellMenu] = useState<{
     word: string;
     from: number;
@@ -930,13 +933,22 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
     const linked = (event: Event) =>
       setDatabasePicker((event as CustomEvent<{ pos: number; rect: DOMRect }>).detail);
     dom.addEventListener('morrow:linked-view', linked);
+    // a button block is run, or its steps opened, by the page it is on
+    const runButton = (event: Event) =>
+      runButtonBlock(editor, pageId, (event as CustomEvent<{ pos: number }>).detail.pos);
+    dom.addEventListener('morrow:button-run', runButton);
+    const editButton = (event: Event) =>
+      setButtonSettings((event as CustomEvent<{ pos: number; anchor: HTMLElement }>).detail);
+    dom.addEventListener('morrow:button-edit', editButton);
     return () => {
+      dom.removeEventListener('morrow:button-run', runButton);
+      dom.removeEventListener('morrow:button-edit', editButton);
       dom.removeEventListener('morrow:linked-view', linked);
       dom.removeEventListener('morrow:crop', crop);
       dom.removeEventListener('morrow:lightbox', view);
       dom.removeEventListener('morrow:code-language', language);
     };
-  }, [editor]);
+  }, [editor, pageId]);
 
   // ctrl or cmd f from anywhere on the page opens the find bar, in the side of a split being used
   useEffect(() => {
@@ -1000,6 +1012,15 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
             count: selected.characters.toLocaleString(getLocale()),
           })}
         </div>
+      )}
+      {buttonSettings && editable && (
+        <ButtonBlockSettings
+          editor={editor}
+          pageId={pageId}
+          pos={buttonSettings.pos}
+          anchor={buttonSettings.anchor}
+          onClose={() => setButtonSettings(null)}
+        />
       )}
       {languagePicker && (
         <SearchPicker

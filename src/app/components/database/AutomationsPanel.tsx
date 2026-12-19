@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { MAX_ACTIONS, THIS_PAGE, TODAY } from '../../../core/automations';
 import type { Automation, AutomationAction, AutomationValue } from '../../../core/automations';
 import { TITLE_PROP } from '../../../core/database';
@@ -28,7 +29,7 @@ import type { ActionDraft, AutomationDraft, ValueDraft } from './automationDraft
 import { updateDatabase } from './data';
 import { FilterRuleEditor } from './FilterRuleEditor';
 
-const databaseIn = (state: WorkspaceState) => (id: PageId) => {
+export const databaseIn = (state: WorkspaceState) => (id: PageId) => {
   const page = state.pages[id];
   return page?.kind === 'database' && page.trashedAt === null ? (page.database ?? null) : null;
 };
@@ -330,8 +331,9 @@ function AutomationEditor({
   );
 }
 
-// one action: what it does and to which database, which pages an edit changes, and the values it gives them
-function ActionEditor({
+// one action: what it does and to which database, which pages an edit changes, and the values it gives them.
+// a button puts its own list of what a step can do in place of the automation's
+export function ActionEditor({
   dbId,
   database,
   action,
@@ -339,6 +341,7 @@ function ActionEditor({
   onChange,
   onMove,
   onRemove,
+  kindSelect,
 }: {
   dbId: PageId;
   database: DatabaseDef;
@@ -347,6 +350,7 @@ function ActionEditor({
   onChange: (change: (action: ActionDraft) => ActionDraft) => void;
   onMove: { up: (() => void) | null; down: (() => void) | null } | null;
   onRemove: (() => void) | null;
+  kindSelect?: ReactNode;
 }) {
   const databases = Object.values(state.pages)
     .filter((page) => page.kind === 'database' && page.trashedAt === null && page.database)
@@ -369,21 +373,23 @@ function ActionEditor({
   return (
     <li className="db-automation-action">
       <div className="db-automation-row">
-        <select
-          className="text-input small"
-          aria-label={t('database.autoAction')}
-          value={action.kind}
-          onChange={(event) => {
-            const kind = event.target.value as ActionDraft['kind'];
-            onChange((current) =>
-              actionDraft(() => current.key, kind, kind === 'set' ? '' : current.database || dbId),
-            );
-          }}
-        >
-          <option value="set">{t('database.autoActionSet')}</option>
-          <option value="add">{t('database.autoActionAdd')}</option>
-          <option value="edit">{t('database.autoActionEdit')}</option>
-        </select>
+        {kindSelect ?? (
+          <select
+            className="text-input small"
+            aria-label={t('database.autoAction')}
+            value={action.kind}
+            onChange={(event) => {
+              const kind = event.target.value as ActionDraft['kind'];
+              onChange((current) =>
+                actionDraft(() => current.key, kind, kind === 'set' ? '' : current.database || dbId),
+              );
+            }}
+          >
+            <option value="set">{t('database.autoActionSet')}</option>
+            <option value="add">{t('database.autoActionAdd')}</option>
+            <option value="edit">{t('database.autoActionEdit')}</option>
+          </select>
+        )}
         {action.kind !== 'set' && (
           <select
             className="text-input small"

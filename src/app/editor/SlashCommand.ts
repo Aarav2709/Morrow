@@ -33,8 +33,10 @@ import {
   Table,
   Clapperboard,
   FilePlus,
+  MousePointerClick,
 } from 'lucide-react';
 import { ListLettered } from './icons';
+import { newButtonSource, openNewButtonBlock } from './ButtonBlock';
 import { foldText } from '../../core/search';
 import { t } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -439,6 +441,23 @@ export const BLOCK_ITEMS: BlockItem[] = [
     icon: ListTree,
     keywords: 'toc outline contents headings index',
     run: (e, r) => chain(e, r).insertContent({ type: 'tableOfContents' }).run(),
+  },
+  {
+    id: 'button',
+    title: 'Button',
+    description: 'Runs steps when clicked, like Notion buttons',
+    icon: MousePointerClick,
+    keywords: 'button action automation click insert template webhook',
+    run: (e, r) => {
+      chain(e, r)
+        .insertContent({
+          type: 'codeBlock',
+          attrs: { language: 'button' },
+          content: [{ type: 'text', text: newButtonSource() }],
+        })
+        .run();
+      openNewButtonBlock(e);
+    },
   },
   {
     id: 'base',

@@ -56,6 +56,7 @@ import { defaultStatusOptions, updateDatabase, updateProp, updateView } from './
 import { makeTwoWay, relationTargets, stopTwoWay, unlinkBack } from './relations';
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
 import { RollupFields } from './RollupOptions';
+import { ButtonEditor } from './ButtonEditor';
 import { DraftInput, FormulaCheck } from './PropertyValue';
 import { DateSettings } from './DateProperty';
 import { dateLocale, t } from '../../i18n';
@@ -135,7 +136,7 @@ export function PropertySettings({
       anchor={anchor}
       onClose={onClose}
       label={t('database.propertyAria', { name: prop.name })}
-      className={`db-panel${prop.type === 'formula' ? ' is-wide' : ''}`}
+      className={`db-panel${prop.type === 'formula' || prop.type === 'button' ? ' is-wide' : ''}`}
     >
       <label className="field">
         <span>{t('database.name')}</span>
@@ -304,6 +305,28 @@ export function PropertySettings({
         </p>
       )}
       {prop.type === 'date' && <DateSettings dbId={dbId} prop={prop} />}
+      {prop.type === 'button' && (
+        <div className="field">
+          <span>{t('buttons.steps')}</span>
+          <ButtonEditor
+            key={prop.id}
+            button={prop.button}
+            dbId={dbId}
+            database={database}
+            block={false}
+            labelPlaceholder={prop.name}
+            onSave={(button) => {
+              const saved = updateDatabase(dbId, (current) => ({
+                ...current,
+                properties: current.properties.map((item) =>
+                  item.id === prop.id ? { ...item, button } : item,
+                ),
+              }));
+              if (saved) toast(t('buttons.saved'));
+            }}
+          />
+        </div>
+      )}
       {prop.type === 'formula' && <FormulaField dbId={dbId} prop={prop} database={database} />}
       {prop.type === 'formula' && (
         <>

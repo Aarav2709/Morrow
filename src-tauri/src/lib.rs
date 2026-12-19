@@ -601,6 +601,49 @@ async fn fetch_page_head(url: String) -> Res<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+// a button's webhook step, sent only when the button is clicked. json goes as json, anything else as text,
+// and the answer is never read past its status
+#[tauri::command]
+async fn post_webhook(url: String, body: String) -> Res<u16> {
+    if !webhook_allowed(&url) {
+        return Err("Not allowed.".into());
+    }
+    if body.len() > 256 * 1024 {
+        return Err("Too long.".into());
+    }
+    let json = serde_json::from_str::<serde_json::Value>(&body).is_ok();
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("Morrow/", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .post(&url)
+        .header(
+            "content-type",
+            if json {
+                "application/json"
+            } else {
+                "text/plain; charset=utf-8"
+            },
+        )
+        .body(body)
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("The server answered {}.", status.as_u16()));
+    }
+    Ok(status.as_u16())
+}
+
+fn webhook_allowed(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://")) && url.len() <= 2000
+}
+
 // fetched here rather than in the page, which most image hosts would refuse
 #[tauri::command]
 async fn fetch_image(url: String) -> Res<Response> {
@@ -1925,6 +1968,7 @@ pub fn run() {
             fetch_image,
             fetch_page_head,
             look_up_place,
+            post_webhook,
             allow_frame,
             frame_allowed,
             capture_submit,
@@ -2072,6 +2116,18 @@ mod tests {
         assert!(!is_external_url("file:///etc/passwd"));
         assert!(!is_external_url("javascript:alert(1)"));
         assert!(!is_external_url("C:/Windows/system32/calc.exe"));
+    }
+
+    #[test]
+    fn webhooks_go_only_to_web_addresses() {
+        assert!(webhook_allowed("https://hooks.example.com/abc"));
+        assert!(webhook_allowed("HTTP://localhost:8080/hook"));
+        assert!(!webhook_allowed("file:///etc/passwd"));
+        assert!(!webhook_allowed("javascript:alert(1)"));
+        assert!(!webhook_allowed(&format!(
+            "https://example.com/{}",
+            "a".repeat(2000)
+        )));
     }
 
     #[test]

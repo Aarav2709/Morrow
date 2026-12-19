@@ -21,7 +21,11 @@ export function FilterRuleEditor({
   onRemove: () => void;
   removeLabel: string;
 }) {
-  const names = [{ id: TITLE_PROP, name: database.titleName || t('database.name') }, ...database.properties];
+  // a button holds no value to filter by
+  const names = [
+    { id: TITLE_PROP, name: database.titleName || t('database.name') },
+    ...database.properties.filter((prop) => prop.type !== 'button'),
+  ];
   const type = propType(database, rule.prop) ?? 'text';
   const prop = database.properties.find((candidate) => candidate.id === rule.prop);
   const ops = filterOpsFor(type === 'title' ? 'text' : type);

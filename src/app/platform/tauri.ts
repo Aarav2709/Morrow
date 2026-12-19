@@ -252,6 +252,7 @@ export function tauriBridge(): DesktopBridge | null {
       : {}),
     fetchPageHead: (url) => invoke<string>('fetch_page_head', { url }),
     lookUpPlace: (query, language) => invoke('look_up_place', { query, language }),
+    postWebhook: (url, body) => invoke<number>('post_webhook', { url, body }),
     allowFrame: (url) => invoke<boolean>('allow_frame', { url }),
     frameAllowed: (url) => invoke<boolean>('frame_allowed', { url }),
     ...(['win32', 'darwin', 'linux'].includes(info.platform)

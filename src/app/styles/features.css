@@ -4476,6 +4476,146 @@ span.prop-place-cell {
   border-left: 2px solid var(--border);
 }
 
+/* notion style buttons, a block on a page or a button property's cell, in one of the option colours */
+.button-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.button-chip:hover:not(:disabled) {
+  background: var(--hover);
+}
+.button-chip:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.button-chip[class*='color-'] {
+  border-color: transparent;
+  background: var(--solid);
+  color: var(--on-solid, #fff);
+}
+.button-chip[class*='color-']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--solid) 86%, #000);
+}
+.button-chip.color-gray {
+  --solid: var(--solid-gray);
+}
+.button-chip.color-brown {
+  --solid: var(--solid-brown);
+}
+.button-chip.color-orange {
+  --solid: var(--solid-orange);
+}
+.button-chip.color-yellow {
+  --solid: var(--solid-yellow);
+  --on-solid: #2b2100;
+}
+.button-chip.color-green {
+  --solid: var(--solid-green);
+}
+.button-chip.color-blue {
+  --solid: var(--solid-blue);
+}
+.button-chip.color-purple {
+  --solid: var(--solid-purple);
+}
+.button-chip.color-cyan {
+  --solid: var(--solid-cyan);
+}
+.button-chip.color-indigo {
+  --solid: var(--solid-indigo);
+}
+.button-chip.color-lime {
+  --solid: var(--solid-lime);
+  --on-solid: #1f2a05;
+}
+.button-chip.color-pink {
+  --solid: var(--solid-pink);
+}
+.button-chip.color-red {
+  --solid: var(--solid-red);
+}
+.button-chip-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.button-chip-icon {
+  flex: none;
+}
+.code-block.is-button-block .mermaid-diagram {
+  justify-content: flex-start;
+  padding: 2px 0;
+}
+.button-block {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.button-block.is-error {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.button-block-edit {
+  opacity: 0;
+  transition: opacity 120ms var(--ease);
+}
+.button-block:hover .button-block-edit,
+.button-block-edit:focus-visible,
+.button-block.is-error .button-block-edit {
+  opacity: 1;
+}
+.ProseMirror[contenteditable='false'] .button-block-edit,
+.ProseMirror[contenteditable='false'] .code-block.is-button-block .code-toggle {
+  display: none;
+}
+.button-editor {
+  min-width: min(480px, 100%);
+}
+.button-editor .button-editor-icon {
+  width: 3.2em;
+  text-align: center;
+}
+.button-editor .button-editor-label {
+  flex: 1;
+  max-width: none;
+}
+.button-editor .button-editor-wide,
+.button-editor .button-editor-text {
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+}
+.button-editor .button-editor-text {
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+.button-editor-page {
+  width: auto;
+  max-width: 260px;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.button-editor-popover {
+  padding: 12px;
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+
 /* a task from the tasks calendar in full */
 .task-details {
   width: min(520px, calc(100vw - 32px));

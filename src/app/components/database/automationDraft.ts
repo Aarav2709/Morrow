@@ -183,19 +183,27 @@ export function toDraft(
     trigger: trigger.kind,
     prop: trigger.kind === 'added' ? '' : trigger.prop,
     value: trigger.kind === 'value' ? String(trigger.value) : '',
-    actions: automation.actions.map((action) => {
-      const target = action.kind === 'set' ? database : databaseOf(action.database);
-      return {
-        key: newId(),
-        kind: action.kind,
-        database: action.kind === 'set' ? '' : action.database,
-        via: action.kind === 'edit' ? (action.via ?? '') : '',
-        filters: action.kind === 'edit' ? (action.filters ?? []) : [],
-        values: Object.entries(action.values).map(([propId, entry]) =>
-          valueDraft(newId(), propId, propIn(target, propId), entry),
-        ),
-      };
-    }),
+    actions: automation.actions.map((action) => toActionDraft(action, database, databaseOf, newId)),
+  };
+}
+
+// one action as it is changed, by an automation or a button
+export function toActionDraft(
+  action: AutomationAction,
+  database: DatabaseDef,
+  databaseOf: (id: PageId) => DatabaseDef | null,
+  newId: () => string,
+): ActionDraft {
+  const target = action.kind === 'set' ? database : databaseOf(action.database);
+  return {
+    key: newId(),
+    kind: action.kind,
+    database: action.kind === 'set' ? '' : action.database,
+    via: action.kind === 'edit' ? (action.via ?? '') : '',
+    filters: action.kind === 'edit' ? (action.filters ?? []) : [],
+    values: Object.entries(action.values).map(([propId, entry]) =>
+      valueDraft(newId(), propId, propIn(target, propId), entry),
+    ),
   };
 }
 
@@ -221,33 +229,40 @@ export function fromDraft(
     }
   }
   const actions: AutomationAction[] = [];
-  for (const action of draft.actions) {
-    const target = action.kind === 'set' ? database : databaseOf(action.database);
-    if (!target) return null;
-    const values: Record<string, AutomationValue> = {};
-    for (const item of action.values) {
-      const prop = propIn(target, item.prop);
-      if (!prop && !(item.prop === TITLE_PROP && action.kind === 'add')) return null;
-      const value = draftValue(prop, item);
-      if (!value) return null;
-      values[item.prop] = value;
-    }
-    if (action.kind === 'set') {
-      if (!action.values.length) return null;
-      actions.push({ kind: 'set', values });
-    } else if (action.kind === 'add') actions.push({ kind: 'add', database: action.database, values });
-    else {
-      if (!action.values.length) return null;
-      const filters = action.filters.filter(
-        (rule) => target.properties.some((prop) => prop.id === rule.prop) || rule.prop === TITLE_PROP,
-      );
-      actions.push({
-        kind: 'edit',
-        database: action.database,
-        ...(action.via ? { via: action.via } : filters.length ? { filters } : {}),
-        values,
-      });
-    }
+  for (const draftAction of draft.actions) {
+    const action = fromActionDraft(draftAction, database, databaseOf);
+    if (!action) return null;
+    actions.push(action);
   }
   return actions.length ? { id: draft.id, trigger, actions } : null;
+}
+
+// the action a draft makes, null while a part of it is still missing
+export function fromActionDraft(
+  action: ActionDraft,
+  database: DatabaseDef,
+  databaseOf: (id: PageId) => DatabaseDef | null,
+): AutomationAction | null {
+  const target = action.kind === 'set' ? database : databaseOf(action.database);
+  if (!target) return null;
+  const values: Record<string, AutomationValue> = {};
+  for (const item of action.values) {
+    const prop = propIn(target, item.prop);
+    if (!prop && !(item.prop === TITLE_PROP && action.kind === 'add')) return null;
+    const value = draftValue(prop, item);
+    if (!value) return null;
+    values[item.prop] = value;
+  }
+  if (action.kind === 'set') return action.values.length ? { kind: 'set', values } : null;
+  if (action.kind === 'add') return { kind: 'add', database: action.database, values };
+  if (!action.values.length) return null;
+  const filters = action.filters.filter(
+    (rule) => target.properties.some((prop) => prop.id === rule.prop) || rule.prop === TITLE_PROP,
+  );
+  return {
+    kind: 'edit',
+    database: action.database,
+    ...(action.via ? { via: action.via } : filters.length ? { filters } : {}),
+    values,
+  };
 }
