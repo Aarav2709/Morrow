@@ -897,6 +897,7 @@ pub fn is_synced_path(relative: &str) -> bool {
         relative,
         ".morrow/workspace.json"
             | ".morrow/review.json"
+            | ".morrow/crops.json"
             | ".morrow/property-types.json"
             | ".morrow/tag-colors.json"
             | ".morrow/sidebar-sections.json"
@@ -1374,6 +1375,7 @@ mod tests {
         assert!(!is_hidden(".trash/Old.md"));
         assert!(is_hidden("a/.trash/x"));
         assert!(is_synced_path(".morrow/workspace.json"));
+        assert!(is_synced_path(".morrow/crops.json"));
         assert!(!is_synced_path(".morrow/recent.json"));
         assert!(is_synced_path(".morrow/tag-colors.json"));
         assert!(is_synced_path(".morrow/sidebar-sections.json"));

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import type { FileMeta } from '../../core/model';
+import { originalOf } from '../crops';
 import { areaForRatio, dragArea } from './CropDialog';
 
 describe('cropping a picture', () => {
@@ -14,6 +16,35 @@ describe('cropping a picture', () => {
     expect(dragArea(start, 'move', 0.6, -0.5, null, 1)).toEqual({ x: 0.5, y: 0, w: 0.5, h: 0.5 });
     const wider = dragArea(start, 'e', 0.9, 0, null, 1);
     expect(wider.x + wider.w).toBe(1);
+  });
+
+  it('goes back to the picture it was made from, never to another of the same name', () => {
+    const file = (id: string, size: number, type = 'image/png'): FileMeta => {
+      return { id, name: id.split('/').pop()!, type, size, createdAt: 0 };
+    };
+    const elsewhere = file('attachments/Garden/image.png', 900);
+    const original = file('attachments/Trip/image.png', 500);
+    const cropped = file('attachments/Trip/image-cropped.png', 120);
+    const crops = [{ name: 'image-cropped.png', size: 120, from: 'image.png', fromSize: 500 }];
+    expect(originalOf(cropped, [elsewhere, original, cropped], crops)).toBe(original);
+    // still found when the page and its folder moved, but not when only a picture of its name is left
+    const moved = file('attachments/Travel/image.png', 500);
+    expect(originalOf(cropped, [elsewhere, moved, cropped], crops)).toBe(moved);
+    expect(originalOf(cropped, [elsewhere, cropped], crops)).toBeNull();
+    const reused = file('attachments/Trip/image.png', 777);
+    expect(originalOf(cropped, [elsewhere, reused, cropped], crops)).toBeNull();
+  });
+
+  it('takes a crop made before originals were kept to the picture it was saved next to', () => {
+    const file = (id: string, type = 'image/png'): FileMeta => {
+      return { id, name: id.split('/').pop()!, type, size: 1, createdAt: 0 };
+    };
+    const elsewhere = file('attachments/Garden/image.png');
+    const original = file('attachments/Trip/image.png');
+    const cropped = file('attachments/Trip/image-cropped 2.png');
+    expect(originalOf(cropped, [elsewhere, original, cropped], [])).toBe(original);
+    expect(originalOf(cropped, [elsewhere, cropped], [])).toBeNull();
+    expect(originalOf(original, [elsewhere, original, cropped], [])).toBeNull();
   });
 
   it('holds its shape when a ratio is picked', () => {
