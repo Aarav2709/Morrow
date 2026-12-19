@@ -14,6 +14,7 @@ import { activeRoute, openPage } from '../router';
 import { toast } from '../ui';
 import { getSession, getState, run } from '../workspace';
 import { addPluginAction, addPluginBlock } from './registry';
+import type { PluginBlock } from './registry';
 
 export const PLUGINS_FOLDER = '.morrow/plugins';
 const SETTINGS_FILE = '.morrow/plugins.json';
@@ -140,6 +141,41 @@ const MIME: Record<string, string> = {
   wasm: 'application/wasm',
 };
 
+export interface SlashItem {
+  id: string;
+  title: string;
+  description?: string;
+  keywords?: string;
+  markdown?: string;
+  run?: () => void;
+}
+
+// a plugin's item in the / menu: it takes the place of the typed slash with its markdown, or calls its run
+export function slashBlock(pluginId: string, item: SlashItem): PluginBlock {
+  return {
+    id: `plugin:${pluginId}:${item.id}`,
+    title: String(item.title ?? item.id),
+    ...(item.description ? { description: String(item.description) } : {}),
+    icon: Puzzle,
+    keywords: `${item.keywords ?? ''} plugin ${pluginId}`,
+    run: (editor, range) => {
+      if (typeof item.markdown !== 'string') {
+        editor.chain().focus().deleteRange(range).run();
+        item.run?.();
+        return;
+      }
+      const blocks = markdownToDoc(item.markdown).content ?? [];
+      // a single line joins the line the slash was typed in, more than one become blocks of their own
+      const only = blocks.length === 1 && blocks[0]?.type === 'paragraph' ? blocks[0] : null;
+      const content = only ? (only.content ?? []) : blocks;
+      // placed where the slash was rather than at the cursor, in one step so one undo takes it back. empty
+      // markdown only takes the slash away, tiptap refuses to insert nothing
+      const step = editor.chain().focus().deleteRange(range);
+      (content.length > 0 ? step.insertContentAt(range.from, content) : step).run();
+    },
+  };
+}
+
 // what a plugin is given to work with. everything it adds is taken away again when it is turned off
 function pluginApi(id: string, state: Running) {
   const keep = (cleanup: () => void) => {
@@ -203,34 +239,9 @@ function pluginApi(id: string, state: Running) {
       },
     },
     slash: {
-      add(item: {
-        id: string;
-        title: string;
-        description?: string;
-        keywords?: string;
-        markdown?: string;
-        run?: () => void;
-      }) {
+      add(item: SlashItem) {
         if (typeof item?.id !== 'string') throw new Error('A slash item needs an id.');
-        return keep(
-          addPluginBlock(id, {
-            id: `plugin:${id}:${item.id}`,
-            title: String(item.title ?? item.id),
-            ...(item.description ? { description: String(item.description) } : {}),
-            icon: Puzzle,
-            keywords: `${item.keywords ?? ''} plugin ${id}`,
-            run: (editor, range) => {
-              editor.chain().focus().deleteRange(range).run();
-              if (typeof item.markdown === 'string')
-                editor
-                  .chain()
-                  .focus()
-                  .insertContent(markdownToDoc(item.markdown).content ?? [])
-                  .run();
-              else item.run?.();
-            },
-          }),
-        );
+        return keep(addPluginBlock(id, slashBlock(id, item)));
       },
     },
     pages: {

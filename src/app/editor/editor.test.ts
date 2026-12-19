@@ -810,3 +810,49 @@ describe('a repeating task ticked in the page', () => {
     expect(items[1]).toEqual({ checked: true, date: '2026-11-20' });
   });
 });
+
+describe('a plugin item picked in the / menu', () => {
+  it('puts its markdown where the slash was typed, or calls its run', async () => {
+    const { slashBlock } = await import('../plugins/index');
+    const { addPluginBlock } = await import('../plugins/registry');
+    const { filterBlocks, runSlashItem } = await import('./SlashCommand');
+    let ran = 0;
+    const remove = [
+      addPluginBlock(
+        'test',
+        slashBlock('test', { id: 'sig', title: 'Signature', markdown: '**Best**, Ana' }),
+      ),
+      addPluginBlock('test', slashBlock('test', { id: 'ping', title: 'Ping', run: () => ran++ })),
+      addPluginBlock('test', slashBlock('test', { id: 'card', title: 'Card', markdown: '## Card\n\nBody' })),
+      addPluginBlock('test', slashBlock('test', { id: 'blank', title: 'Blank', markdown: '' })),
+    ];
+    try {
+      expect(filterBlocks('Signature').map((item) => item.id)).toContain('plugin:test:sig');
+      const target = make({ type: 'doc', content: [p('Hi /Signature')] });
+      runSlashItem(target, { from: 4, to: 14 }, 'plugin:test:sig', { createChild: () => null });
+      expect(target.state.doc.textContent).toBe('Hi Best, Ana');
+      expect(target.state.doc.firstChild?.child(1).marks[0]?.type.name).toBe('bold');
+      // one undo brings the typed slash back
+      target.commands.undo();
+      expect(target.state.doc.textContent).toBe('Hi /Signature');
+
+      // empty markdown only takes the slash away
+      target.commands.setContent({ type: 'doc', content: [p('Hi /Blank')] });
+      runSlashItem(target, { from: 4, to: 10 }, 'plugin:test:blank', { createChild: () => null });
+      expect(target.state.doc.textContent).toBe('Hi ');
+
+      target.commands.setContent({ type: 'doc', content: [p('/Ping')] });
+      runSlashItem(target, { from: 1, to: 6 }, 'plugin:test:ping', { createChild: () => null });
+      expect(ran).toBe(1);
+      expect(target.state.doc.textContent).toBe('');
+
+      // several blocks take the place of the line the slash was alone on
+      target.commands.setContent({ type: 'doc', content: [p('Above'), p('/Card')] });
+      runSlashItem(target, { from: 8, to: 13 }, 'plugin:test:card', { createChild: () => null });
+      expect(json(target).content?.map((block) => block.type)).toEqual(['paragraph', 'heading', 'paragraph']);
+      expect(target.state.doc.textContent).toBe('AboveCardBody');
+    } finally {
+      remove.forEach((cleanup) => cleanup());
+    }
+  });
+});

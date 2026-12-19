@@ -619,6 +619,15 @@ export function filterBlocks(query: string): BlockItem[] {
     .map((entry) => entry.item);
 }
 
+// runs what was picked in the menu. plugin items are listed next to the built-in ones, so they are looked
+// up there too, or picking one would leave the typed slash and do nothing
+export function runSlashItem(editor: Editor, range: Range, id: string, options: SlashOptions): void {
+  const item =
+    BLOCK_ITEMS.find((candidate) => candidate.id === id) ??
+    pluginBlocks().find((candidate) => candidate.id === id);
+  item?.run(editor, range, options);
+}
+
 const slashItems = (query: string): MenuItem[] =>
   query.length > 40 || /^\s|\s{2}/.test(query) ? [] : filterBlocks(query).slice(0, 40);
 
@@ -645,10 +654,7 @@ export const SlashCommand = Extension.create<SlashOptions>({
           return slashItems(state.doc.textBetween(range.from + 1, range.to, ' ')).length > 0;
         },
         items: ({ query }) => slashItems(query),
-        command: ({ editor, range, props }) => {
-          const item = BLOCK_ITEMS.find((candidate) => candidate.id === props.id);
-          item?.run(editor, range, options);
-        },
+        command: ({ editor, range, props }) => runSlashItem(editor, range, String(props.id), options),
         render: renderSuggestion(
           () => t('slash.menu.insertBlock'),
           () => t('slash.menu.noMatchingBlocks'),
