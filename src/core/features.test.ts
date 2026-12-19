@@ -514,6 +514,32 @@ describe('relation and formula properties', () => {
     expect(valueOf(row, 'g', database)).toBe('Tea: 10');
     expect(writeProperty(database.properties[2]!, 10)).toBeUndefined();
   });
+
+  it('gives a formula that compares true or false, and filters it as ticked or not', async () => {
+    const { filterOpsFor, matchesFilter, valueOf } = await import('./database');
+    const database = {
+      properties: [
+        { id: 'q', name: 'Count', type: 'number' as const, options: [] },
+        { id: 'f', name: 'Big', type: 'formula' as const, options: [], formula: 'prop("Count") > 2' },
+      ],
+      views: [],
+    };
+    const big = { ...newPageMeta({ id: 'a', parentId: null }), title: 'A', properties: { q: 5 } };
+    const small = { ...newPageMeta({ id: 'b', parentId: null }), title: 'B', properties: { q: 1 } };
+    expect(valueOf(big, 'f', database)).toBe(true);
+    expect(valueOf(small, 'f', database)).toBe(false);
+    expect(filterOpsFor('formula')).toEqual(expect.arrayContaining(['checked', 'unchecked', 'contains']));
+    const ticked = { id: 'x', prop: 'f', op: 'checked' as const, value: null };
+    const unticked = { ...ticked, op: 'unchecked' as const };
+    expect([matchesFilter(big, ticked, database), matchesFilter(small, ticked, database)]).toEqual([
+      true,
+      false,
+    ]);
+    expect([matchesFilter(big, unticked, database), matchesFilter(small, unticked, database)]).toEqual([
+      false,
+      true,
+    ]);
+  });
 });
 
 describe('conflict copies made by sync apps', () => {

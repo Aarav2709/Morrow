@@ -14,7 +14,7 @@ import { Select } from '../Select';
 import { Switch } from '../primitives';
 import { setValues, updateDatabase, updateProp, updateView } from './data';
 import { fillBackRelation } from '../../../core/backRelations';
-import { DraftInput } from './PropertyValue';
+import { DraftInput, FormulaCheck } from './PropertyValue';
 import { t } from '../../i18n';
 import { tr } from '../../i18n/rich';
 import { colorLabel, propLabel } from '../../i18n/labels';
@@ -531,7 +531,12 @@ function FormulaField({ dbId, prop, database }: { dbId: PageId; prop: PropDef; d
       ) : preview && draft.trim() ? (
         <span className="muted small">
           {tr('database.firstRow', {
-            value: <strong>{formatValue(prop, preview.value) || t('database.emptyValue')}</strong>,
+            value:
+              typeof preview.value === 'boolean' ? (
+                <FormulaCheck checked={preview.value} label={prop.name} />
+              ) : (
+                <strong>{formatValue(prop, preview.value) || t('database.emptyValue')}</strong>
+              ),
           })}
         </span>
       ) : null}

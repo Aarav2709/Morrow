@@ -898,6 +898,19 @@ textarea.text-input.small {
 .db-table td.db-col-checkbox .prop-checkbox {
   margin: 0 auto;
 }
+/* a formula's tick box sits in the middle too, its column only knows it is a formula */
+.db-table td > .formula-check {
+  display: block;
+  margin: 0 auto;
+}
+/* nobody can tick a formula's box, so it does not look like it can be clicked */
+.formula-check {
+  cursor: default;
+}
+.formula-field .formula-check {
+  margin: 0 2px;
+  vertical-align: middle;
+}
 .db-table th.db-col-select,
 .db-table td.db-col-select {
   width: 34px;

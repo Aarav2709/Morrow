@@ -49,6 +49,9 @@ export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
     case 'select':
     case 'multiSelect':
       return ['is', 'isNot', 'empty', 'notEmpty'];
+    // a formula can give words, a number or a tick, so it can be filtered as text or as a tick box
+    case 'formula':
+      return ['contains', 'notContains', 'is', 'isNot', 'checked', 'unchecked', 'empty', 'notEmpty'];
     default:
       return ['contains', 'notContains', 'is', 'isNot', 'empty', 'notEmpty'];
   }

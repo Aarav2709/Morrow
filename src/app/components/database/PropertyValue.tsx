@@ -72,6 +72,15 @@ export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropVal
           <Check size={12} /> {prop.name}
         </span>
       );
+    // a formula that gives true is ticked like a checkbox property, false already shows nothing above
+    case 'formula':
+      return value === true ? (
+        <span className="prop-check">
+          <Check size={12} /> {prop.name}
+        </span>
+      ) : (
+        <span className="prop-text">{formatValue(prop, value)}</span>
+      );
     case 'date':
       return <span className="prop-text">{formatDay(String(value))}</span>;
     case 'relation':
@@ -774,6 +783,23 @@ export function NewProperty({
   );
 }
 
+// a formula that gives true or false shows a tick box like a checkbox property, one nobody can tick. it
+// is not disabled, a disabled box loses the accent colour and reads as switched off
+export function FormulaCheck({ checked, label }: { checked: boolean; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      className="prop-checkbox formula-check"
+      aria-label={label}
+      aria-readonly="true"
+      checked={checked}
+      readOnly
+      tabIndex={-1}
+      onClick={(event) => event.preventDefault()}
+    />
+  );
+}
+
 function FormulaCell({ dbId, prop, row }: { dbId: PageId; prop: PropDef; row: PageMeta }) {
   const state = useWorkspace();
   const database = state.pages[dbId]?.database;
@@ -784,6 +810,13 @@ function FormulaCell({ dbId, prop, row }: { dbId: PageId; prop: PropDef; row: Pa
       <span className="formula-error" title={result.error}>
         {t('database.error')}
       </span>
+    );
+  if (typeof result.value === 'boolean')
+    return (
+      <FormulaCheck
+        checked={result.value}
+        label={t('properties.valueOf', { key: prop.name, title: displayTitle(row) })}
+      />
     );
   if (prop.display === 'bar' && typeof result.value === 'number')
     return <ProgressBar value={result.value} max={prop.max} />;
