@@ -4029,6 +4029,47 @@ td:hover .prop-empty,
   width: 18px;
   height: 18px;
 }
+/* the reminders picked, as chips in a field that opens the list to tick them in */
+.reminder-field {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 3px 6px 3px 4px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.reminder-field-empty {
+  padding-left: 4px;
+  color: var(--text-muted);
+}
+.reminder-field-arrow {
+  color: var(--text-faint);
+}
+.popover.reminder-options {
+  min-width: 220px;
+  padding: 4px;
+  gap: 0;
+}
+.reminder-option {
+  cursor: pointer;
+}
+.reminder-option input[type='checkbox'] {
+  flex: none;
+}
+.reminder-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  color: var(--text-muted);
+}
 .task-details-notes {
   width: 100%;
   min-height: 64px;

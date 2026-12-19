@@ -20,6 +20,8 @@ export interface Reminder {
   at: number;
   // a reminder on a repeating date sets the next one when it goes off, see core/repeat
   repeat?: string;
+  // the words of the task it is for, so tasks on the same day keep their own. none for a date's own reminder
+  task?: string;
 }
 // what morrow shows when it opens: today's note, the home page, or where you left off
 export type StartPage = 'today' | 'home' | 'last';
@@ -393,9 +395,11 @@ function read(): Preferences {
                 typeof item.id === 'string' &&
                 typeof item.pageId === 'string' &&
                 typeof item.date === 'string' &&
-                typeof item.at === 'number',
+                typeof item.at === 'number' &&
+                (item.task === undefined || typeof item.task === 'string'),
             )
-            .slice(0, 500)
+            // a task can have several, a day and a week early and when it starts
+            .slice(0, 2000)
         : [],
       trashDays: ([30, 60, 90] as const).find((days) => days === parsed.trashDays) ?? 0,
       attachmentFolder: ATTACHMENT_LAYOUTS.find((layout) => layout === parsed.attachmentFolder) ?? 'beside',

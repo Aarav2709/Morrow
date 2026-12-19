@@ -15,8 +15,32 @@ import { zonedMoment } from './zones';
 
 const CHECK_EVERY_MS = 30_000;
 
-export function remindersFor(pageId: string, date: string): Reminder[] {
-  return getPreferences().reminders.filter((item) => item.pageId === pageId && item.date === date);
+// which task a reminder belongs to: its words as tasks read them. two tasks on one day in one page, as
+// a daily note often has, each keep their own reminders, and a reminder set on a date itself has none
+export function taskReminderKey(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+function belongs(item: Reminder, pageId: string, date: string, task: string | null): boolean {
+  return item.pageId === pageId && item.date === date && (item.task ?? null) === task;
+}
+
+export function remindersFor(pageId: string, date: string, task: string | null = null): Reminder[] {
+  return getPreferences().reminders.filter((item) => belongs(item, pageId, date, task));
+}
+
+// the reminders a task has. ones set before reminders knew their task are kept on the day alone, and the
+// task takes those due by the time it starts. one later in the day was set on the date itself, and an
+// all-day task would move it back to the morning, so it stays the date's
+export function taskReminders(
+  pageId: string,
+  date: string,
+  text: string,
+  start: number,
+): { list: Reminder[]; untold: boolean } {
+  const own = remindersFor(pageId, date, taskReminderKey(text));
+  if (own.length) return { list: own, untold: false };
+  return { list: remindersFor(pageId, date).filter((item) => item.at <= start), untold: true };
 }
 
 // a reminder on the day at the given time. a date that repeats reminds again on each of its days
@@ -31,19 +55,7 @@ export function addReminder(
   if (!day) return;
   // in the time zone picked in settings, or this computer's
   const at = zonedMoment(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
-  const reminders = getPreferences().reminders.filter(
-    (item) => !(item.pageId === pageId && item.date === date),
-  );
-  setPreferences({
-    reminders: [...reminders, { id: newId(), pageId, date, at, ...(repeat ? { repeat } : {}) }],
-  });
-}
-
-// a reminder at a moment of its own, such as an hour before a task starts, kept with the task's day
-export function setReminderAt(pageId: string, date: string, at: number, repeat?: string | null): void {
-  const reminders = getPreferences().reminders.filter(
-    (item) => !(item.pageId === pageId && item.date === date),
-  );
+  const reminders = getPreferences().reminders.filter((item) => !belongs(item, pageId, date, null));
   setPreferences({
     reminders: [...reminders, { id: newId(), pageId, date, at, ...(repeat ? { repeat } : {}) }],
   });
@@ -51,14 +63,25 @@ export function setReminderAt(pageId: string, date: string, at: number, repeat?:
 
 // a task's reminders, as many as it has, such as a week before it and half an hour before. they replace
 // the ones it had
-export function setRemindersAt(pageId: string, date: string, ats: number[], repeat?: string | null): void {
-  const reminders = getPreferences().reminders.filter(
-    (item) => !(item.pageId === pageId && item.date === date),
-  );
+export function setRemindersAt(
+  pageId: string,
+  date: string,
+  ats: number[],
+  repeat?: string | null,
+  task: string | null = null,
+): void {
+  const reminders = getPreferences().reminders.filter((item) => !belongs(item, pageId, date, task));
   // one whose moment has passed, a week early for a task tomorrow, waits for the date's next time if it
   // repeats, and is left out if not
   const added = [...new Set(ats)].flatMap((at): Reminder[] => {
-    let item: Reminder | null = { id: newId(), pageId, date, at, ...(repeat ? { repeat } : {}) };
+    let item: Reminder | null = {
+      id: newId(),
+      pageId,
+      date,
+      at,
+      ...(repeat ? { repeat } : {}),
+      ...(task !== null ? { task } : {}),
+    };
     for (let step = 0; item && item.at <= Date.now() && step < 400; step++) item = nextReminder(item);
     return item && item.at > Date.now() ? [item] : [];
   });
@@ -82,12 +105,19 @@ export function nextReminder(item: Reminder): Reminder | null {
     date: next.date,
     at: item.at + at(day) - at(was),
     repeat: formatRepeat(next.rule),
+    ...(item.task !== undefined ? { task: item.task } : {}),
   };
 }
 
-export function removeReminders(pageId: string, date: string): void {
+export function forgetReminders(ids: string[]): void {
+  if (!ids.length) return;
+  const gone = new Set(ids);
+  setPreferences({ reminders: getPreferences().reminders.filter((item) => !gone.has(item.id)) });
+}
+
+export function removeReminders(pageId: string, date: string, task: string | null = null): void {
   setPreferences({
-    reminders: getPreferences().reminders.filter((item) => !(item.pageId === pageId && item.date === date)),
+    reminders: getPreferences().reminders.filter((item) => !belongs(item, pageId, date, task)),
   });
 }
 
@@ -133,7 +163,8 @@ function remind(now = Date.now()): void {
     const when = day
       ? day.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })
       : item.date;
-    const text = reminderText(getState().docs[page.id], item.date);
+    // a task's reminder says the task, the date's words could be another task's on the same day
+    const text = item.task?.slice(0, 120) || reminderText(getState().docs[page.id], item.date);
     desktop?.notify?.(displayTitle(page), t('reminders.body', { date: text ?? when }), page.id);
   }
 }
