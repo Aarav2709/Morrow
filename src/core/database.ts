@@ -4,6 +4,7 @@ import { AUTO_COLORS, COMPUTED_TYPES, displayTitle } from './model';
 export { TOTALS } from './model';
 import type {
   ColorName,
+  NumberFormat,
   DatabaseDef,
   Total,
   FilterOp,
@@ -343,11 +344,67 @@ export function fileName(path: string): string {
   return path.split('/').pop() || path;
 }
 
-// plain text for searching, sorting and exporting
-export function formatValue(prop: PropDef | undefined, value: PropValue): string {
+const CURRENCIES: Partial<Record<NumberFormat, string>> = {
+  dollar: 'USD',
+  real: 'BRL',
+  euro: 'EUR',
+  pound: 'GBP',
+  yen: 'JPY',
+};
+
+// a number as its property shows it. percent reads 0.5 as 50%, as notion and spreadsheets do. the locale
+// decides the separators and where a currency's sign goes, the runtime's own when not given
+export function formatNumber(
+  value: number,
+  prop?: Pick<PropDef, 'format' | 'decimals'>,
+  locale?: string,
+): string {
+  const format = prop?.format ?? 'number';
+  const decimals = prop?.decimals;
+  if (!Number.isFinite(value)) return String(value);
+  if (format === 'number')
+    return decimals === undefined ? String(Math.round(value * 1e6) / 1e6) : value.toFixed(decimals);
+  const currency = CURRENCIES[format];
+  const options: Intl.NumberFormatOptions = currency
+    ? { style: 'currency', currency }
+    : format === 'percent'
+      ? { style: 'percent', maximumFractionDigits: 2 }
+      : { maximumFractionDigits: 6 };
+  if (decimals !== undefined) {
+    options.minimumFractionDigits = decimals;
+    options.maximumFractionDigits = decimals;
+  }
+  try {
+    return new Intl.NumberFormat(locale, options).format(value);
+  } catch {
+    return String(value);
+  }
+}
+
+// a sum, average, smallest or largest of a column, read the way the column's own numbers are
+export function formatTotal(value: number, prop: PropDef | undefined, locale?: string): string {
+  if (prop && (prop.format || prop.decimals !== undefined)) return formatNumber(value, prop, locale);
+  try {
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+  } catch {
+    return String(value);
+  }
+}
+
+// what a full bar or ring stands for when the property doesn't say, 1 for a percent as that is 100%
+export function progressMax(prop: Pick<PropDef, 'format' | 'max'>): number {
+  return prop.max ?? (prop.format === 'percent' ? 1 : 100);
+}
+
+// plain text for searching, sorting and exporting, with numbers as their property formats them
+export function formatValue(prop: PropDef | undefined, value: PropValue, locale?: string): string {
   if (value === null || value === undefined) return '';
   if (!prop) return Array.isArray(value) ? value.join(', ') : String(value);
   switch (prop.type) {
+    case 'number':
+      return typeof value === 'number' && (prop.format || prop.decimals !== undefined)
+        ? formatNumber(value, prop, locale)
+        : String(value);
     case 'select':
       return prop.options.find((option) => option.id === value)?.name ?? '';
     case 'multiSelect':
@@ -363,7 +420,7 @@ export function formatValue(prop: PropDef | undefined, value: PropValue): string
       return (Array.isArray(value) ? value : [String(value)]).map(fileName).join(', ');
     case 'formula':
       return typeof value === 'number'
-        ? String(Math.round(value * 1e6) / 1e6)
+        ? formatNumber(value, prop, locale)
         : typeof value === 'boolean'
           ? value
             ? 'Yes'
@@ -565,10 +622,15 @@ export function groupRows(rows: PageMeta[], propId: string | null, database: Dat
   return groups;
 }
 
+// a number's own digits rather than its currency or percent, so a changed type keeps the number itself
+function plainText(prop: PropDef, value: PropValue): string {
+  return typeof value === 'number' ? String(value) : formatValue(prop, value);
+}
+
 // keeps what still makes sense when a property changes type
 export function convertValue(from: PropDef, to: PropDef, value: PropValue): PropValue {
   if (value === null || value === undefined) return null;
-  const text = formatValue(from, value);
+  const text = plainText(from, value);
   switch (to.type) {
     case 'number': {
       const match = /-?\d+(?:\.\d+)?/.exec(text.replace(/,/g, ''));
@@ -609,7 +671,7 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
 export function optionsFromValues(from: PropDef, values: PropValue[], newId: () => string): SelectOption[] {
   const names = new Map<string, string>();
   for (const value of values) {
-    for (const part of formatValue(from, value).split(',')) {
+    for (const part of plainText(from, value).split(',')) {
       const name = part.trim();
       if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
     }

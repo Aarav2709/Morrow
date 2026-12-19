@@ -50,6 +50,7 @@ import {
   newView,
   valueOf,
   columnTotal,
+  formatTotal,
   NUMBER_TOTALS,
   TOTALS,
 } from '../../../core/database';
@@ -1545,12 +1546,17 @@ function ColumnTotal({
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const picked = view.totals?.[propId] as Total | undefined;
   const value = picked ? columnTotal(picked, rows, propId, database) : null;
+  // counts are of rows, sums and the like read in the column's own currency or percent
   const shown =
     value === null
       ? '—'
-      : Number.isInteger(value)
-        ? value.toLocaleString()
-        : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+      : formatTotal(
+          value,
+          picked && NUMBER_TOTALS.includes(picked)
+            ? database.properties.find((prop) => prop.id === propId)
+            : undefined,
+          dateLocale(),
+        );
   const set = (total: Total | null) =>
     updateView(dbId, view.id, (current) => {
       const totals = { ...(current.totals ?? {}) };

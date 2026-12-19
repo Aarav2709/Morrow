@@ -1,10 +1,26 @@
 import { Check, EyeOff, GripVertical, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Command } from '../../../core/commands';
-import { convertValue, formatValue, formulaResult, optionsFromValues, rowsOf } from '../../../core/database';
+import {
+  convertValue,
+  formatValue,
+  formatNumber,
+  formulaResult,
+  optionsFromValues,
+  progressMax,
+  rowsOf,
+} from '../../../core/database';
 import { FORMULA_NAMES } from '../../../core/formula';
-import { COLORS, displayTitle, PROP_TYPES } from '../../../core/model';
-import type { ColorName, DatabaseDef, PageId, PropDef, PropType, ViewDef } from '../../../core/model';
+import { COLORS, displayTitle, MAX_DECIMALS, NUMBER_FORMATS, PROP_TYPES } from '../../../core/model';
+import type {
+  ColorName,
+  DatabaseDef,
+  NumberFormat,
+  PageId,
+  PropDef,
+  PropType,
+  ViewDef,
+} from '../../../core/model';
 import { reservedPropertyName } from '../../../core/vault/pageFile';
 import { newId } from '../../platform/files';
 import { toast } from '../../ui';
@@ -16,9 +32,9 @@ import { updateDatabase, updateProp, updateView } from './data';
 import { makeTwoWay, relationTargets, stopTwoWay, unlinkBack } from './relations';
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
 import { DraftInput, FormulaCheck } from './PropertyValue';
-import { t } from '../../i18n';
+import { dateLocale, t } from '../../i18n';
 import { tr } from '../../i18n/rich';
-import { colorLabel, propLabel } from '../../i18n/labels';
+import { colorLabel, numberFormatLabel, propLabel } from '../../i18n/labels';
 
 // rename a property, change its type, options or how it shows. opened from a column, or from a page's
 // properties, where there is no view to sort or hide in
@@ -133,6 +149,7 @@ export function PropertySettings({
               [
                 [undefined, t('database.typeNumber')],
                 ['bar', t('database.progressBar')],
+                ['ring', t('database.progressRing')],
               ] as const
             ).map(([display, label]) => (
               <button
@@ -152,14 +169,14 @@ export function PropertySettings({
               </button>
             ))}
           </div>
-          {prop.display === 'bar' && (
+          {prop.display && (
             <label className="field-inline">
               <span>{t('database.outOf')}</span>
               <DraftInput
                 type="number"
                 label={t('database.outOf')}
                 className="text-input small"
-                value={String(prop.max ?? 100)}
+                value={String(progressMax(prop))}
                 editable
                 onCommit={(text) => {
                   const max = Number(text);
@@ -169,6 +186,63 @@ export function PropertySettings({
               />
             </label>
           )}
+          {prop.display && (
+            <div className="field-inline">
+              <span>{t('database.progressColour')}</span>
+              <Select<ColorName | 'accent'>
+                label={t('database.progressColour')}
+                value={prop.color ?? 'accent'}
+                options={[
+                  { value: 'accent' as const, label: t('database.accentColour') },
+                  ...COLORS.map((color) => ({ value: color, label: colorLabel(color) })),
+                ]}
+                onChange={(color) =>
+                  updateProp(dbId, prop.id, (current) => {
+                    const { color: _old, ...rest } = current;
+                    return color === 'accent' ? rest : { ...rest, color };
+                  })
+                }
+              />
+            </div>
+          )}
+          <div className="field-inline">
+            <span>{t('database.numberFormat')}</span>
+            <Select<NumberFormat>
+              label={t('database.numberFormat')}
+              value={prop.format ?? 'number'}
+              options={NUMBER_FORMATS.map((format) => ({
+                value: format,
+                label: numberFormatLabel(format),
+                detail: formatNumber(1234.5, { format }, dateLocale()),
+              }))}
+              onChange={(format) =>
+                updateProp(dbId, prop.id, (current) => {
+                  const { format: _old, ...rest } = current;
+                  return format === 'number' ? rest : { ...rest, format };
+                })
+              }
+            />
+          </div>
+          <div className="field-inline">
+            <span>{t('database.decimals')}</span>
+            <Select<string>
+              label={t('database.decimals')}
+              value={prop.decimals === undefined ? 'auto' : String(prop.decimals)}
+              options={[
+                { value: 'auto', label: t('database.decimalsAuto') },
+                ...Array.from({ length: MAX_DECIMALS + 1 }, (_, places) => ({
+                  value: String(places),
+                  label: String(places),
+                })),
+              ]}
+              onChange={(places) =>
+                updateProp(dbId, prop.id, (current) => {
+                  const { decimals: _old, ...rest } = current;
+                  return places === 'auto' ? rest : { ...rest, decimals: Number(places) };
+                })
+              }
+            />
+          </div>
         </div>
       )}
       {prop.type === 'text' && (
@@ -533,7 +607,7 @@ function FormulaField({ dbId, prop, database }: { dbId: PageId; prop: PropDef; d
               typeof preview.value === 'boolean' ? (
                 <FormulaCheck checked={preview.value} label={prop.name} />
               ) : (
-                <strong>{formatValue(prop, preview.value) || t('database.emptyValue')}</strong>
+                <strong>{formatValue(prop, preview.value, dateLocale()) || t('database.emptyValue')}</strong>
               ),
           })}
         </span>

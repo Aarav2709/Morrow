@@ -1129,8 +1129,43 @@ td:hover .prop-empty,
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--progress, var(--accent));
   transition: width 200ms var(--ease);
+}
+.prop-ring {
+  width: auto;
+  min-width: 0;
+}
+.prop-ring svg {
+  flex: none;
+}
+.prop-ring-track,
+.prop-ring-fill {
+  fill: none;
+  stroke-width: 3;
+}
+.prop-ring-track {
+  stroke: var(--hover);
+}
+.prop-ring-fill {
+  stroke: var(--progress, var(--accent));
+  stroke-linecap: round;
+  transition: stroke-dasharray 200ms var(--ease);
+}
+/* a formatted number reads as text until it is clicked to edit */
+.prop-number-view {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  cursor: text;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.prop-number-view:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 .prop-progress-label {
   color: var(--text-muted);

@@ -4,7 +4,14 @@ import { Check, ExternalLink, FileText, Image as ImageIcon, Mail, Phone, Plus, X
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import { contactHref, validContact } from '../../../core/contact';
-import { fileName, formatValue, formulaResult, valueOf } from '../../../core/database';
+import {
+  fileName,
+  formatNumber,
+  formatValue,
+  formulaResult,
+  progressMax,
+  valueOf,
+} from '../../../core/database';
 import { displayTitle } from '../../../core/model';
 import { findPagesByTitle, resolveLinkTarget } from '../../../core/search';
 import { openPage } from '../../router';
@@ -40,24 +47,84 @@ export function Chip({ option }: { option: Pick<SelectOption, 'name' | 'color'> 
   return <span className={`chip color-${option.color}`}>{option.name}</span>;
 }
 
-// a value shown on a card or in a list, never editable
+type NumberProp = Pick<PropDef, 'display' | 'max' | 'color' | 'format' | 'decimals'>;
+
+// a number in its property's currency or percent, with separators in the interface's language
+export function numberText(prop: NumberProp, value: number): string {
+  return formatNumber(value, prop, dateLocale());
+}
+
+// how far along a number is, from none to all of the property's maximum
+function shareOf(prop: NumberProp, value: number): number {
+  const max = progressMax(prop);
+  return max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+}
+
+// the fill colour of a bar or ring, picked in the property's settings
+function progressStyle(prop: NumberProp): React.CSSProperties | undefined {
+  return prop.color ? ({ '--progress': `var(--solid-${prop.color})` } as React.CSSProperties) : undefined;
+}
+
+// beside a bar or ring: the number itself in its currency or percent when it has a format, else how far along
+function progressLabel(prop: NumberProp, value: number): string {
+  return prop.format ? numberText(prop, value) : `${Math.round(shareOf(prop, value) * 100)}%`;
+}
+
+function progressTitle(prop: NumberProp, value: number): string {
+  return `${numberText(prop, value)} / ${numberText(prop, progressMax(prop))}`;
+}
+
 // a number shown as how far along it is, out of the property's maximum
-export function ProgressBar({ value, max = 100 }: { value: number; max?: number | undefined }) {
-  const share = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+export function ProgressBar({ prop, value }: { prop: NumberProp; value: number }) {
   return (
-    <span className="prop-progress" title={`${value.toLocaleString()} / ${max.toLocaleString()}`}>
+    <span className="prop-progress" style={progressStyle(prop)} title={progressTitle(prop, value)}>
       <span className="prop-progress-track">
-        <span className="prop-progress-fill" style={{ width: `${share * 100}%` }} />
+        <span className="prop-progress-fill" style={{ width: `${shareOf(prop, value) * 100}%` }} />
       </span>
-      <span className="prop-progress-label">{Math.round(share * 100)}%</span>
+      <span className="prop-progress-label">{progressLabel(prop, value)}</span>
     </span>
   );
 }
 
+const RING_RADIUS = 7;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+// the same as a bar, drawn as a circle that fills clockwise from the top
+export function ProgressRing({ prop, value }: { prop: NumberProp; value: number }) {
+  const share = shareOf(prop, value);
+  return (
+    <span className="prop-progress prop-ring" style={progressStyle(prop)} title={progressTitle(prop, value)}>
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <circle className="prop-ring-track" cx="9" cy="9" r={RING_RADIUS} />
+        {/* the round end of an empty arc would still show as a dot */}
+        {share > 0 && (
+          <circle
+            className="prop-ring-fill"
+            cx="9"
+            cy="9"
+            r={RING_RADIUS}
+            strokeDasharray={`${share * RING_LENGTH} ${RING_LENGTH}`}
+            transform="rotate(-90 9 9)"
+          />
+        )}
+      </svg>
+      <span className="prop-progress-label">{progressLabel(prop, value)}</span>
+    </span>
+  );
+}
+
+// a number as its property shows it: a bar, a ring, or text in its currency or percent
+export function NumberView({ prop, value }: { prop: NumberProp; value: number }) {
+  if (prop.display === 'bar') return <ProgressBar prop={prop} value={value} />;
+  if (prop.display === 'ring') return <ProgressRing prop={prop} value={value} />;
+  return <span className="prop-text prop-number">{numberText(prop, value)}</span>;
+}
+
+// a value shown on a card or in a list, never editable
 export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropValue }) {
   if (value === null || value === undefined || value === '' || value === false) return null;
-  if (prop.display === 'bar' && typeof value === 'number')
-    return <ProgressBar value={value} max={prop.max} />;
+  if ((prop.type === 'number' || prop.type === 'formula') && typeof value === 'number')
+    return <NumberView prop={prop} value={value} />;
   switch (prop.type) {
     case 'select': {
       const option = prop.options.find((candidate) => candidate.id === value);
@@ -423,21 +490,18 @@ export function PropertyInput({
       );
     case 'number': {
       const input = (
-        <DraftInput
-          type="number"
+        <NumberInput
+          prop={prop}
           label={label}
-          value={typeof value === 'number' ? String(value) : ''}
+          value={typeof value === 'number' ? value : null}
           editable={editable}
-          onCommit={(text) => {
-            const number = Number(text);
-            setValue(row.id, prop.id, text.trim() && Number.isFinite(number) ? number : null);
-          }}
+          onCommit={(number) => setValue(row.id, prop.id, number)}
         />
       );
-      if (prop.display !== 'bar') return input;
+      if (!prop.display) return input;
       return (
         <span className="prop-progress-edit">
-          {typeof value === 'number' && <ProgressBar value={value} max={prop.max} />}
+          {typeof value === 'number' && <NumberView prop={prop} value={value} />}
           {input}
         </span>
       );
@@ -606,6 +670,58 @@ export function WrappedText({
       placeholder={placeholder}
       wrap
       multiline={!singleLine}
+    />
+  );
+}
+
+// a number's field. with a currency or percent it reads that way until it is clicked, then shows the plain
+// number to type over, as a spreadsheet's cell does
+function NumberInput({
+  prop,
+  label,
+  value,
+  editable,
+  onCommit,
+}: {
+  prop: PropDef;
+  label: string;
+  value: number | null;
+  editable: boolean;
+  onCommit: (value: number | null) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  // the bar or ring beside the field already shows the value in its format
+  const formatted = !prop.display && (prop.format || prop.decimals !== undefined) && value !== null;
+  if (formatted && !editable)
+    return (
+      <span className="prop-input prop-number-view" aria-label={label}>
+        {numberText(prop, value)}
+      </span>
+    );
+  if (formatted && !editing)
+    return (
+      <button
+        type="button"
+        className="prop-input prop-number-view"
+        aria-label={label}
+        onClick={() => setEditing(true)}
+        onFocus={() => setEditing(true)}
+      >
+        {numberText(prop, value)}
+      </button>
+    );
+  return (
+    <DraftInput
+      type="number"
+      label={label}
+      value={value === null ? '' : String(value)}
+      editable={editable}
+      autoFocus={editing}
+      onDone={() => setEditing(false)}
+      onCommit={(text) => {
+        const number = Number(text);
+        onCommit(text.trim() && Number.isFinite(number) ? number : null);
+      }}
     />
   );
 }
@@ -1023,8 +1139,12 @@ function FormulaCell({ dbId, prop, row }: { dbId: PageId; prop: PropDef; row: Pa
         label={t('properties.valueOf', { key: prop.name, title: displayTitle(row) })}
       />
     );
-  if (prop.display === 'bar' && typeof result.value === 'number')
-    return <ProgressBar value={result.value} max={prop.max} />;
+  if (typeof result.value === 'number')
+    return prop.display ? (
+      <NumberView prop={prop} value={result.value} />
+    ) : (
+      <span className="prop-text formula-value">{numberText(prop, result.value)}</span>
+    );
   return <span className="prop-text formula-value">{formatValue(prop, result.value)}</span>;
 }
 

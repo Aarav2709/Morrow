@@ -50,7 +50,8 @@ function propertyText(
   const lines: string[] = [];
   for (const prop of findDatabaseOf(state, page)?.database?.properties ?? []) {
     const value = properties[prop.id];
-    if (value !== undefined && value !== null) lines.push(`${prop.name}: ${formatValue(prop, value)}`);
+    if (value !== undefined && value !== null)
+      lines.push(`${prop.name}: ${formatValue(prop, value, dateLocale())}`);
   }
   for (const [key, value] of Object.entries(extra))
     lines.push(`${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`);

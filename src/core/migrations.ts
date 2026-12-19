@@ -3,7 +3,9 @@ import { isRecord, validateDoc } from './doc';
 import { normalizeExtra } from './vault/frontmatter';
 import {
   COLORS,
+  MAX_DECIMALS,
   MAX_ICON_LENGTH,
+  NUMBER_FORMATS,
   MAX_TITLE_LENGTH,
   PAGE_KINDS,
   PROP_TYPES,
@@ -18,6 +20,7 @@ import type {
   DatabaseDef,
   DocNode,
   FilterOp,
+  NumberFormat,
   PageId,
   PageKind,
   PageMeta,
@@ -150,6 +153,8 @@ function normalizeProperties(raw: unknown): Record<string, PropValue> {
 
 function normalizeProp(raw: Record<string, unknown>): PropDef | null {
   if (!validId(raw.id) || !PROP_TYPES.includes(raw.type as PropType)) return null;
+  // only numbers and formulas are shown as bars and rings or read as money and percents
+  const numeric = raw.type === 'number' || raw.type === 'formula';
   return {
     id: raw.id,
     name: nameOf(raw.name, ''),
@@ -164,7 +169,18 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
     ...(raw.type === 'formula' && typeof raw.formula === 'string'
       ? { formula: raw.formula.slice(0, 2000) }
       : {}),
-    ...(raw.display === 'bar' ? { display: 'bar' as const } : {}),
+    ...(numeric && (raw.display === 'bar' || raw.display === 'ring') ? { display: raw.display } : {}),
+    ...(numeric && COLORS.includes(raw.color as ColorName) ? { color: raw.color as ColorName } : {}),
+    ...(numeric && raw.format !== 'number' && NUMBER_FORMATS.includes(raw.format as NumberFormat)
+      ? { format: raw.format as NumberFormat }
+      : {}),
+    ...(numeric &&
+    typeof raw.decimals === 'number' &&
+    Number.isInteger(raw.decimals) &&
+    raw.decimals >= 0 &&
+    raw.decimals <= MAX_DECIMALS
+      ? { decimals: raw.decimals }
+      : {}),
     ...(raw.wrap === true && raw.type === 'text' ? { wrap: true } : {}),
     ...(raw.type === 'relation' && validId(raw.relation) ? { relation: raw.relation as string } : {}),
     ...(raw.type === 'relation' && validId(raw.relation) && validId(raw.backProp)
@@ -178,7 +194,9 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
     ...(raw.type === 'formula' && typeof raw.notifyWhen === 'string' && raw.notifyWhen.trim()
       ? { notifyWhen: raw.notifyWhen.slice(0, 100) }
       : {}),
-    ...(typeof raw.max === 'number' && Number.isFinite(raw.max) && raw.max > 0 ? { max: raw.max } : {}),
+    ...(numeric && typeof raw.max === 'number' && Number.isFinite(raw.max) && raw.max > 0
+      ? { max: raw.max }
+      : {}),
   };
 }
 

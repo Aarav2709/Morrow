@@ -5,6 +5,7 @@ import { formatValue, formulaResult, rowsOf } from '../core/database';
 import { displayTitle } from '../core/model';
 import type { FormulaValue } from '../core/formula';
 import type { PropDef, WorkspaceState } from '../core/model';
+import { dateLocale } from './i18n';
 import { desktop } from './platform/desktop';
 import { getState } from './workspace';
 
@@ -41,7 +42,7 @@ export function dueAlerts(
           key: `${row.id}:${prop.id}:${day}`,
           pageId: row.id,
           title: displayTitle(row),
-          body: `${prop.name}: ${formatValue(prop, value)}`,
+          body: `${prop.name}: ${formatValue(prop, value, dateLocale())}`,
         });
       }
     }

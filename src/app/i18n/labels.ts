@@ -1,6 +1,6 @@
 // names the core layer keeps in english, translated where they are shown
 import { VIEW_LABELS } from '../../core/database';
-import type { ColorName, FilterOp, PropType, ViewDef, ViewType } from '../../core/model';
+import type { ColorName, FilterOp, NumberFormat, PropType, ViewDef, ViewType } from '../../core/model';
 import { t } from './index';
 import type { TranslationKey } from './types';
 
@@ -65,7 +65,19 @@ const COLOR: Record<ColorName, TranslationKey> = {
   lime: 'colors.lime',
 };
 
+const NUMBER_FORMAT: Record<NumberFormat, TranslationKey> = {
+  number: 'database.formatNumber',
+  commas: 'database.formatCommas',
+  percent: 'database.formatPercent',
+  dollar: 'database.formatDollar',
+  real: 'database.formatReal',
+  euro: 'database.formatEuro',
+  pound: 'database.formatPound',
+  yen: 'database.formatYen',
+};
+
 export const propLabel = (type: PropType): string => t(PROP[type]);
+export const numberFormatLabel = (format: NumberFormat): string => t(NUMBER_FORMAT[format]);
 export const viewLabel = (type: ViewType): string => t(VIEW[type]);
 export const filterLabel = (op: FilterOp): string => t(FILTER[op]);
 export const colorLabel = (color: ColorName): string => t(COLOR[color]);

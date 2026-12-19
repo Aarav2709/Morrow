@@ -80,6 +80,20 @@ export type ColorName = (typeof COLORS)[number];
 // so a tag or an option keeps the colour it had before they came
 export const AUTO_COLORS: readonly ColorName[] = COLORS.slice(0, 9);
 
+// how a number reads: as typed, with its thousands set apart, as a percent of 1, or as money in a currency
+export const NUMBER_FORMATS = [
+  'number',
+  'commas',
+  'percent',
+  'dollar',
+  'real',
+  'euro',
+  'pound',
+  'yen',
+] as const;
+export type NumberFormat = (typeof NUMBER_FORMATS)[number];
+export const MAX_DECIMALS = 8;
+
 export interface SelectOption {
   id: string;
   name: string;
@@ -93,9 +107,15 @@ export interface PropDef {
   options: SelectOption[];
   // the expression a formula property computes, see core/formula
   formula?: string;
-  // a number or formula shown as a progress bar filled to value out of max, 100 when not set
-  display?: 'bar';
+  // a number or formula shown as a bar or a ring filled to value out of max, see progressMax for the default
+  display?: 'bar' | 'ring';
   max?: number;
+  // the colour the bar or ring fills with, the accent colour when not set
+  color?: ColorName;
+  // how a number or a formula's number reads, as typed when not set
+  format?: NumberFormat;
+  // how many places after the decimal point a number keeps when it is shown
+  decimals?: number;
   // a text property shown in full over as many lines as it takes, rather than cut off at the cell's edge
   wrap?: boolean;
   // a relation to the rows of one database, by its id, rather than to any page
