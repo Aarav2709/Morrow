@@ -10,11 +10,13 @@ import {
   optionsFromValues,
   progressMax,
   rowsOf,
+  valueOf,
 } from '../../../core/database';
 import { FORMULA_NAMES } from '../../../core/formula';
 import {
   COLORS,
   displayTitle,
+  isRowTime,
   MAX_DECIMALS,
   NUMBER_FORMATS,
   PROP_TYPES,
@@ -25,8 +27,10 @@ import type {
   DatabaseDef,
   NumberFormat,
   PageId,
+  PageMeta,
   PropDef,
   PropType,
+  PropValue,
   SelectOption,
   ViewDef,
 } from '../../../core/model';
@@ -92,14 +96,14 @@ export function PropertySettings({
   const changeType = (type: PropType) => {
     if (type === prop.type) return;
     const rows = rowsOf(state, dbId);
+    // a created or edited time has no value of its own in the row, it turns into the time it shows, so a
+    // created time made a date keeps the day each row was made
+    const before = (row: PageMeta): PropValue =>
+      isRowTime(prop.type) ? valueOf(row, prop.id, database) : (row.properties[prop.id] ?? null);
     // options carry over between the types that have them, or are made from the values the rows have. a
     // status with nothing to make them from starts with one in each stage
     const options = optionsForType(prop, type, () => {
-      const made = optionsFromValues(
-        prop,
-        rows.map((row) => row.properties[prop.id] ?? null),
-        newId,
-      );
+      const made = optionsFromValues(prop, rows.map(before), newId);
       return made.length || type !== 'status' ? made : defaultStatusOptions();
     });
     const next: PropDef = { ...prop, type, options };
@@ -117,7 +121,7 @@ export function PropertySettings({
         type: 'page.setProperties',
         id: row.id,
         now: Date.now(),
-        values: { [prop.id]: convertValue(prop, next, row.properties[prop.id] ?? null) },
+        values: { [prop.id]: convertValue(prop, next, before(row)) },
       })),
     ];
     runAll(commands);
@@ -282,6 +286,11 @@ export function PropertySettings({
         </label>
       )}
       {prop.type === 'uniqueId' && <UniqueIdFields dbId={dbId} prop={prop} />}
+      {isRowTime(prop.type) && (
+        <p className="muted small">
+          {t(prop.type === 'createdTime' ? 'database.createdTimeHint' : 'database.editedTimeHint')}
+        </p>
+      )}
       {prop.type === 'formula' && <FormulaField dbId={dbId} prop={prop} database={database} />}
       {prop.type === 'formula' && (
         <>

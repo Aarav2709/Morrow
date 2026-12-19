@@ -2266,6 +2266,10 @@ export const pt: TranslationSchema = {
     idNextTooLow: 'O próximo número só pode subir, para {number} ou mais.',
     idHint:
       'A próxima linha será {example}. Um número nunca é dado duas vezes, nem depois que sua linha é excluída.',
+    createdTimeHint:
+      'O Morrow preenche com o dia e a hora em que cada linha foi criada. Não pode ser alterado à mão.',
+    editedTimeHint:
+      'O Morrow mantém atualizado com o dia e a hora da última alteração de cada linha. Não pode ser alterado à mão.',
     statusTodo: 'A fazer',
     statusDoing: 'Em andamento',
     statusDone: 'Concluído',
@@ -2354,6 +2358,8 @@ export const pt: TranslationSchema = {
     filterNotEmpty: 'não está vazio',
     filterGt: 'é maior que',
     filterLt: 'é menor que',
+    filterAfter: 'é depois de',
+    filterBefore: 'é antes de',
     filterChecked: 'está marcada',
     filterUnchecked: 'não está marcada',
     views: 'Visualizações',

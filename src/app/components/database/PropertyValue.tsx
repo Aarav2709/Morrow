@@ -160,6 +160,9 @@ export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropVal
       );
     case 'date':
       return <span className="prop-text">{formatDay(String(value))}</span>;
+    case 'createdTime':
+    case 'editedTime':
+      return typeof value === 'number' ? <RowTime time={value} /> : null;
     case 'relation':
       return <RelationChips targets={Array.isArray(value) ? value : [String(value)]} prop={prop} />;
     case 'files':
@@ -290,6 +293,18 @@ export function formatDay(key: string): string {
   return date.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+// when a row was made or last changed, with the day and time in the interface's language. morrow keeps
+// these itself, so they are only ever shown
+export function RowTime({ time, cell }: { time: number; cell?: boolean }) {
+  const date = new Date(time);
+  if (Number.isNaN(date.getTime())) return null;
+  return (
+    <time className={`prop-text prop-time${cell ? ' is-cell' : ''}`} dateTime={date.toISOString()}>
+      {date.toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })}
+    </time>
+  );
+}
+
 // the editor for one value of one row, used in table cells and on row pages. wrap shows text over as many
 // lines as it needs, for a view that wraps all its columns
 export function PropertyInput({
@@ -315,6 +330,10 @@ export function PropertyInput({
     // given by the database when the row is made, nobody types one
     case 'uniqueId':
       return <span className="prop-text prop-unique-id">{formatValue(prop, value)}</span>;
+    case 'createdTime':
+      return <RowTime time={row.createdAt} cell />;
+    case 'editedTime':
+      return <RowTime time={row.updatedAt} cell />;
     case 'relation': {
       const targets = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
       return (

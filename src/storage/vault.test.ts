@@ -447,6 +447,45 @@ describe('databases and journals in files', () => {
     await reopened.close();
   });
 
+  it('keeps created and edited times out of row files, leaving a key of the same name alone', async () => {
+    const vault = new MemoryVault();
+    const session = await open(vault);
+    await run(session, {
+      type: 'page.create',
+      id: 'db',
+      parentId: null,
+      now: 1,
+      title: 'Bugs',
+      kind: 'database',
+      database: {
+        properties: [
+          { id: 'made', name: 'Created', type: 'createdTime', options: [] },
+          { id: 'changed', name: 'Edited', type: 'editedTime', options: [] },
+          { id: 'notes', name: 'Notes', type: 'text', options: [] },
+        ],
+        views: [],
+      },
+    });
+    await run(session, { type: 'page.create', id: 'a', parentId: 'db', now: 2, title: 'Crash' });
+    await run(session, { type: 'page.setProperties', id: 'a', values: { notes: 'hi' }, now: 3 });
+    expect(vault.text('Bugs/Crash.md')).toBe('---\nNotes: hi\n---\n');
+    expect(vault.text('Bugs.md')).toContain('type: createdTime');
+    expect(vault.text('Bugs.md')).toContain('type: editedTime');
+    await session.close();
+
+    // another app wrote a key called Created, it stays as it was when the row is edited in morrow
+    vault.external({ 'Bugs/Crash.md': '---\nCreated: 2020-01-01\nNotes: hi\n---\n' });
+    const reopened = await open(vault);
+    const database = reopened.getState().pages.db!.database!;
+    expect(database.properties.map((prop) => prop.type)).toEqual(['createdTime', 'editedTime', 'text']);
+    // the created time is still the one morrow kept, not the key or the file's
+    expect(reopened.getState().pages.a!.createdAt).toBe(2);
+    await run(reopened, { type: 'page.setProperties', id: 'a', values: { notes: 'bye' }, now: 9 });
+    expect(vault.text('Bugs/Crash.md')).toBe('---\nCreated: 2020-01-01\nNotes: bye\n---\n');
+    expect(reopened.getState().pages.a!.updatedAt).toBe(9);
+    await reopened.close();
+  });
+
   it('names daily notes by date and titles them in words', async () => {
     const vault = new MemoryVault({
       'Journal.md': '---\nkind: journal\n---\n',

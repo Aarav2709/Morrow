@@ -2261,6 +2261,9 @@ export const ru: TranslationSchema = {
     idNextTooLow: 'Следующий номер может только расти: {number} или больше.',
     idHint:
       'Следующая строка получит {example}. Номер никогда не выдаётся дважды, даже после удаления строки.',
+    createdTimeHint: 'Morrow сам записывает день и время создания каждой строки. Изменить вручную нельзя.',
+    editedTimeHint:
+      'Morrow сам обновляет день и время последнего изменения каждой строки. Изменить вручную нельзя.',
     statusTodo: 'К выполнению',
     statusDoing: 'В работе',
     statusDone: 'Завершено',
@@ -2350,6 +2353,8 @@ export const ru: TranslationSchema = {
     filterNotEmpty: 'не пусто',
     filterGt: 'больше',
     filterLt: 'меньше',
+    filterAfter: 'позже',
+    filterBefore: 'раньше',
     filterChecked: 'отмечено',
     filterUnchecked: 'не отмечено',
     views: 'Представления',

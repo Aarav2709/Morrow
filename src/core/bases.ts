@@ -391,6 +391,9 @@ class Note {
     const property = parent?.database?.properties.find(
       (item) => item.name.toLowerCase() === name.toLowerCase(),
     );
+    // a row's created and edited times are the page's own, as file.ctime and file.mtime are
+    if (property?.type === 'createdTime') return { date: this.page.createdAt };
+    if (property?.type === 'editedTime') return { date: this.page.updatedAt };
     if (property) return fromUnknown(this.page.properties[property.id]);
     return null;
   }

@@ -2268,6 +2268,10 @@ export const es: TranslationSchema = {
     idNextTooLow: 'El siguiente número solo puede subir, a {number} o más.',
     idHint:
       'La siguiente fila será {example}. Un número nunca se da dos veces, ni siquiera después de eliminar su fila.',
+    createdTimeHint:
+      'Morrow lo rellena con el día y la hora en que se creó cada fila. No se puede cambiar a mano.',
+    editedTimeHint:
+      'Morrow lo mantiene al día con el día y la hora del último cambio de cada fila. No se puede cambiar a mano.',
     statusTodo: 'Por hacer',
     statusDoing: 'En curso',
     statusDone: 'Completado',
@@ -2357,6 +2361,8 @@ export const es: TranslationSchema = {
     filterNotEmpty: 'no está vacío',
     filterGt: 'es mayor que',
     filterLt: 'es menor que',
+    filterAfter: 'es posterior a',
+    filterBefore: 'es anterior a',
     filterChecked: 'está marcada',
     filterUnchecked: 'no está marcada',
     views: 'Vistas',

@@ -1,7 +1,7 @@
 import { Check, Columns2, Pencil, Plus, Square, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatTotal, groupRows, rowsByMonth, widgetNumber } from '../../../core/database';
-import { hasOptions, WIDGET_KINDS } from '../../../core/model';
+import { hasOptions, isRowTime, WIDGET_KINDS } from '../../../core/model';
 import type {
   DatabaseDef,
   PageId,
@@ -24,7 +24,8 @@ function propsFor(kind: WidgetKind, database: DatabaseDef) {
   if (kind === 'count') return [];
   if (NUMBER_KINDS.includes(kind))
     return database.properties.filter((prop) => prop.type === 'number' || prop.type === 'formula');
-  if (kind === 'line') return database.properties.filter((prop) => prop.type === 'date');
+  if (kind === 'line')
+    return database.properties.filter((prop) => prop.type === 'date' || isRowTime(prop.type));
   return database.properties.filter((prop) => hasOptions(prop.type) || prop.type === 'checkbox');
 }
 
@@ -172,7 +173,8 @@ function WidgetBody({ widget, database, rows }: { widget: Widget; database: Data
         )}
       </p>
     );
-  if (widget.kind === 'line') return <LineChart points={rowsByMonth(rows, widget.prop)} />;
+  if (widget.kind === 'line')
+    return <LineChart points={rowsByMonth(rows, widget.prop, new Date(), database)} />;
   if (!CHART_KINDS.includes(widget.kind)) return null;
   const prop = database.properties.find((item) => item.id === widget.prop);
   if (!prop) return <p className="muted small">{t('database.widgetPick')}</p>;

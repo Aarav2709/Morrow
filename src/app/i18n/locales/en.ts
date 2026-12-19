@@ -2247,6 +2247,10 @@ export const en = {
     idNext: 'Next number',
     idNextTooLow: 'The next number can only go up, to {number} or more.',
     idHint: 'The next row is {example}. A number is never given twice, even after its row is deleted.',
+    createdTimeHint:
+      'Filled in by Morrow with the day and time each row was made. It can not be changed by hand.',
+    editedTimeHint:
+      'Kept up to date by Morrow with the day and time each row last changed. It can not be changed by hand.',
     statusTodo: 'To-do',
     statusDoing: 'In progress',
     statusDone: 'Complete',
@@ -2334,6 +2338,8 @@ export const en = {
     filterNotEmpty: 'is not empty',
     filterGt: 'is greater than',
     filterLt: 'is less than',
+    filterAfter: 'is after',
+    filterBefore: 'is before',
     filterChecked: 'is checked',
     filterUnchecked: 'is not checked',
     views: 'Views',

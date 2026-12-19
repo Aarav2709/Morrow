@@ -225,11 +225,14 @@ function dispatch(state: WorkspaceState, command: Command): Result<Applied> {
         else return fail('Invalid property value.');
       }
       // a row that has no number yet, such as one written in another app, gets one when it is edited
+      const kept = keepUniqueIds(page.value, parentDatabase(state, page.value), properties);
       return withUniqueIds(
         updatePage(state, {
           ...page.value,
-          properties: keepUniqueIds(page.value, parentDatabase(state, page.value), properties),
-          updatedAt: command.now,
+          properties: kept,
+          // setting the values a row already has, such as when a property changes type, is not an edit, so
+          // its last edited time stays
+          updatedAt: sameValues(page.value.properties, kept) ? page.value.updatedAt : command.now,
         }),
         [command.id],
       );
@@ -249,6 +252,13 @@ function dispatch(state: WorkspaceState, command: Command): Result<Applied> {
         next.properties = keepUniqueIds(page.value, parentDatabase(state, page.value), properties);
       }
       if (command.extra !== undefined) next.extra = normalizeExtra(command.extra);
+      // putting back what a row already has, such as undoing a type change that kept every value, is not an
+      // edit either, so its last edited time stays
+      if (
+        sameValues(page.value.properties, next.properties) &&
+        JSON.stringify(page.value.extra) === JSON.stringify(next.extra)
+      )
+        next.updatedAt = page.value.updatedAt;
       return updatePage(state, next);
     }
     case 'database.set': {
@@ -476,6 +486,14 @@ function withUniqueIds(
 
 function updatePage(state: WorkspaceState, page: PageMeta): Result<Applied> {
   return ok(withChanges(state, { pages: [page] }));
+}
+
+function sameValues(a: Record<string, PropValue>, b: Record<string, PropValue>): boolean {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => key in b && JSON.stringify(a[key]) === JSON.stringify(b[key]))
+  );
 }
 
 function unchanged(state: WorkspaceState): Result<Applied> {

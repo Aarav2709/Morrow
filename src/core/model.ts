@@ -55,6 +55,8 @@ export const PROP_TYPES: readonly PropType[] = [
   'relation',
   'formula',
   'uniqueId',
+  'createdTime',
+  'editedTime',
 ];
 // properties whose value is worked out from the row or its database rather than kept in the row's file
 export const COMPUTED_TYPES: ReadonlySet<PropType> = new Set<PropType>([
@@ -67,6 +69,10 @@ export const COMPUTED_TYPES: ReadonlySet<PropType> = new Set<PropType>([
 // properties whose values morrow gives itself, so nobody types one in a form, a bulk edit or an automation
 export function isAutomatic(type: PropType): boolean {
   return COMPUTED_TYPES.has(type) || type === 'uniqueId';
+}
+// the times every row has without being given them, when it was made and when it last changed
+export function isRowTime(type: PropType | undefined): boolean {
+  return type === 'createdTime' || type === 'editedTime';
 }
 export const COLORS = [
   'gray',

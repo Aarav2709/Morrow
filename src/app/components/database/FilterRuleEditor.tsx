@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { filterNeedsValue, filterOpsFor, propType, TITLE_PROP } from '../../../core/database';
 import type { DatabaseDef, FilterOp, FilterRule } from '../../../core/model';
-import { hasOptions, STATUS_GROUPS } from '../../../core/model';
+import { hasOptions, isRowTime, STATUS_GROUPS } from '../../../core/model';
 import { groupValueOf, orderedOptions } from '../../../core/status';
 import { t } from '../../i18n';
 import { filterLabel, statusGroupLabel } from '../../i18n/labels';
@@ -54,7 +54,7 @@ export function FilterRuleEditor({
       >
         {ops.map((op) => (
           <option key={op} value={op}>
-            {filterLabel(op)}
+            {filterLabel(op, type)}
           </option>
         ))}
       </select>
@@ -84,7 +84,13 @@ export function FilterRuleEditor({
           <input
             className="text-input small"
             aria-label={t('database.value')}
-            type={prop?.type === 'number' ? 'number' : prop?.type === 'date' ? 'date' : 'text'}
+            type={
+              prop?.type === 'number'
+                ? 'number'
+                : prop?.type === 'date' || isRowTime(prop?.type)
+                  ? 'date'
+                  : 'text'
+            }
             value={rule.value === null ? '' : String(rule.value)}
             onChange={(event) =>
               onChange({

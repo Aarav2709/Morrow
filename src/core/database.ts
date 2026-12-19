@@ -1,7 +1,7 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
 import { contactType } from './contact';
 import { looksLikePlaces, placeText } from './place';
-import { AUTO_COLORS, displayTitle, hasOptions, TOTALS } from './model';
+import { AUTO_COLORS, displayTitle, hasOptions, isRowTime, TOTALS } from './model';
 export { TOTALS } from './model';
 import type {
   ColorName,
@@ -25,6 +25,7 @@ import type {
 } from './model';
 import { computeFormula } from './formula';
 import type { FormulaValue } from './formula';
+import { dateKey } from './daily';
 import { childrenOf } from './tree';
 import { formatUniqueId, parseUniqueId } from './uniqueId';
 import { orderedOptions, statusGroupFromValue, statusGroupOf, statusOptions } from './status';
@@ -50,6 +51,10 @@ export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
     case 'number':
     case 'date':
       return ['is', 'isNot', 'gt', 'lt', 'empty', 'notEmpty'];
+    // every row has both times, so asking for an empty one finds nothing
+    case 'createdTime':
+    case 'editedTime':
+      return ['is', 'isNot', 'gt', 'lt'];
     // a unique id is found by its number or by the text it shows, such as TASK-12
     case 'uniqueId':
       return ['is', 'isNot', 'gt', 'lt', 'contains', 'notContains', 'empty', 'notEmpty'];
@@ -280,23 +285,22 @@ export function rowsByMonth(
   rows: PageMeta[],
   prop: string | null,
   today = new Date(),
+  database?: DatabaseDef,
 ): Array<{ month: string; count: number }> {
+  const timed = isRowTime(database?.properties.find((candidate) => candidate.id === prop)?.type);
   const months: Array<{ month: string; count: number }> = [];
   for (let back = 11; back >= 0; back--) {
     const at = new Date(today.getFullYear(), today.getMonth() - back, 1);
     months.push({ month: `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`, count: 0 });
   }
   for (const row of rows) {
-    const value = prop ? row.properties[prop] : null;
+    const value = !prop ? row.createdAt : timed ? valueOf(row, prop, database) : row.properties[prop];
     const key =
       typeof value === 'string' && /^\d{4}-\d{2}/.test(value)
         ? value.slice(0, 7)
-        : prop
-          ? null
-          : (() => {
-              const made = new Date(row.createdAt);
-              return `${made.getFullYear()}-${String(made.getMonth() + 1).padStart(2, '0')}`;
-            })();
+        : typeof value === 'number' && (!prop || timed)
+          ? dateKey(new Date(value)).slice(0, 7)
+          : null;
     const month = months.find((item) => item.month === key);
     if (month) month.count++;
   }
@@ -335,6 +339,9 @@ export function valueOf(page: PageMeta, propId: string, database?: DatabaseDef):
   if (propId === UPDATED_PROP) return page.updatedAt;
   const prop = database?.properties.find((candidate) => candidate.id === propId);
   if (prop?.type === 'formula') return formulaResult(page, prop, database!).value;
+  // kept for every page rather than in the row's file, so they always have a value and change by themselves
+  if (prop?.type === 'createdTime') return page.createdAt;
+  if (prop?.type === 'editedTime') return page.updatedAt;
   return page.properties[propId] ?? null;
 }
 
@@ -436,7 +443,7 @@ export function formulaResult(
       if (target.type === 'status' && stages)
         return statusGroupOf(target, other.properties[target.id]) === 'done';
       if (target.type === 'formula') return formulaResult(other, target, otherDatabase!, depth + 1).value;
-      const value = other.properties[target.id] ?? null;
+      const value = valueOf(other, target.id, otherDatabase ?? undefined);
       if (target.type === 'checkbox') return value === true;
       if (target.type === 'number' || typeof value === 'boolean') return value as FormulaValue;
       if (target.type === 'uniqueId' && !target.prefix && typeof value === 'number') return value;
@@ -457,7 +464,8 @@ export function formulaResult(
         return null;
       }
       if (other.type === 'formula') return formulaResult(page, other, database, depth + 1).value;
-      const value = page.properties[other.id] ?? null;
+      // a created or edited time reads as yyyy-mm-dd hh:mm below, which the date functions take
+      const value = valueOf(page, other.id, database);
       if (other.type === 'checkbox') return value === true;
       // a property holding several things is a list, as in notion, so prop("Tags").length() counts them
       if (other.type === 'multiSelect')
@@ -591,6 +599,9 @@ export function formatValue(prop: PropDef | undefined, value: PropValue, locale?
       const number = parseUniqueId(value);
       return number === null ? '' : formatUniqueId(prop, number);
     }
+    case 'createdTime':
+    case 'editedTime':
+      return typeof value === 'number' ? timeText(value) : String(value);
     case 'checkbox':
       return value === true ? 'Yes' : 'No';
     case 'relation':
@@ -611,6 +622,14 @@ export function formatValue(prop: PropDef | undefined, value: PropValue, locale?
     default:
       return String(value);
   }
+}
+
+// a time as local yyyy-mm-dd hh:mm, the same in every language, so it sorts, searches and reads in formulas
+export function timeText(time: number): string {
+  const date = new Date(time);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${dateKey(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function isEmpty(value: PropValue): boolean {
@@ -640,6 +659,21 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
   const value = valueOf(page, rule.prop, database);
   const text = formatValue(prop, value).toLowerCase();
   const wanted = rule.value;
+  const day = timeDay(page, rule, prop);
+  // a created or edited time is filtered by the day it falls on, the way a date is
+  if (day !== null && typeof wanted === 'string' && DAY.test(wanted)) {
+    const asked = wanted.slice(0, 10);
+    switch (rule.op) {
+      case 'is':
+        return day === asked;
+      case 'isNot':
+        return day !== asked;
+      case 'gt':
+        return day > asked;
+      case 'lt':
+        return day < asked;
+    }
+  }
   switch (rule.op) {
     case 'empty':
       return isEmpty(value);
@@ -684,6 +718,16 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
     default:
       return true;
   }
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}/;
+
+// the day a row's created or edited time falls on, for its own properties and the created and updated ones
+// every row has, null for any other property
+function timeDay(page: PageMeta, rule: FilterRule, prop: PropDef | undefined): string | null {
+  if (rule.prop === CREATED_PROP || prop?.type === 'createdTime') return dateKey(new Date(page.createdAt));
+  if (rule.prop === UPDATED_PROP || prop?.type === 'editedTime') return dateKey(new Date(page.updatedAt));
+  return null;
 }
 
 // the number a filter asks for, read from TASK-12 as well as 12 for a unique id
@@ -867,7 +911,9 @@ export function groupRows(rows: PageMeta[], propId: string | null, database: Dat
 // a number's own digits rather than its currency or percent, so a changed type keeps the number itself. a
 // unique id keeps its prefix, TASK-12 is what it was
 function plainText(prop: PropDef, value: PropValue): string {
-  return typeof value === 'number' && prop.type !== 'uniqueId' ? String(value) : formatValue(prop, value);
+  return typeof value === 'number' && prop.type !== 'uniqueId' && !isRowTime(prop.type)
+    ? String(value)
+    : formatValue(prop, value);
 }
 
 // keeps what still makes sense when a property changes type
@@ -903,10 +949,13 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
             .map((name) => name.trim())
             .filter(Boolean)
         : null;
-    // a unique id's numbers are given out by the database itself, see core/uniqueId
+    // a unique id's numbers are given out by the database itself, see core/uniqueId, and every row has its
+    // own created and edited times
     case 'formula':
     case 'files':
     case 'uniqueId':
+    case 'createdTime':
+    case 'editedTime':
       return null;
     default:
       return text || null;

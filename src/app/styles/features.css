@@ -1315,6 +1315,15 @@ span.prop-place-cell {
   white-space: nowrap;
   cursor: default;
 }
+.prop-time {
+  white-space: nowrap;
+}
+/* a created or edited time in a cell or on a row's page, kept by morrow, so quiet text nobody can edit */
+.prop-time.is-cell {
+  display: inline-block;
+  padding: 0 8px;
+  cursor: default;
+}
 .prop-number-view:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;

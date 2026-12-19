@@ -94,7 +94,11 @@ export const propLabel = (type: PropType): string => t(PROP[type]);
 export const statusGroupLabel = (group: StatusGroup): string => t(STATUS_GROUP[group]);
 export const numberFormatLabel = (format: NumberFormat): string => t(NUMBER_FORMAT[format]);
 export const viewLabel = (type: ViewType): string => t(VIEW[type]);
-export const filterLabel = (op: FilterOp): string => t(FILTER[op]);
+// a date or a row's created or edited time comes after or before a day rather than being greater or less
+export const filterLabel = (op: FilterOp, type?: PropType | 'title'): string =>
+  (op === 'gt' || op === 'lt') && (type === 'date' || type === 'createdTime' || type === 'editedTime')
+    ? t(op === 'gt' ? 'database.filterAfter' : 'database.filterBefore')
+    : t(FILTER[op]);
 export const colorLabel = (color: ColorName): string => t(COLOR[color]);
 
 // a view still called by its english default shows that name translated, a name someone typed stays as typed
