@@ -541,6 +541,52 @@ describe('where new pictures and files go', () => {
     await session.close();
   });
 
+  it('keeps the files of a files property in a row working when their folder is renamed with its page', async () => {
+    const vault = new MemoryVault({
+      'Recipes.md': 'All recipes\n',
+      'Recipes/attachments/x.png': 'PNG',
+      'Recipes/attachments/menu.pdf': 'PDF',
+    });
+    const session = await open(vault);
+    const database = {
+      properties: [{ id: 'files', name: 'Files', type: 'files' as const, options: [] }],
+      views: [],
+    };
+    await run(session, {
+      type: 'page.create',
+      id: 'db',
+      parentId: null,
+      now: 1,
+      title: 'Dishes',
+      kind: 'database',
+    });
+    await run(session, { type: 'database.set', id: 'db', database, now: 2 });
+    await run(session, { type: 'page.create', id: 'row', parentId: 'db', now: 3, title: 'Tart' });
+    // put in with the pdf first, and kept in that order
+    await run(session, {
+      type: 'page.setProperties',
+      id: 'row',
+      values: { files: ['Recipes/attachments/menu.pdf', 'Recipes/attachments/x.png'] },
+      now: 4,
+    });
+    expect(vault.text('Dishes/Tart.md')).toBe(
+      '---\nFiles:\n  - "[[Recipes/attachments/menu.pdf]]"\n  - "[[Recipes/attachments/x.png]]"\n---\n',
+    );
+    await run(session, { type: 'page.rename', id: idOf(session, 'Recipes'), title: 'Cooking', now: 5 });
+    expect(vault.text('Cooking/attachments/x.png')).toBe('PNG');
+    // the row points at where its files went, still in its order
+    expect(vault.text('Dishes/Tart.md')).toBe(
+      '---\nFiles:\n  - "[[Cooking/attachments/menu.pdf]]"\n  - "[[Cooking/attachments/x.png]]"\n---\n',
+    );
+    const reopened = await open(vault);
+    expect(reopened.getState().pages.row!.properties.files).toEqual([
+      'Cooking/attachments/menu.pdf',
+      'Cooking/attachments/x.png',
+    ]);
+    await session.close();
+    await reopened.close();
+  });
+
   it('never makes a page of a folder of pictures beside notes, even an empty one', async () => {
     const vault = new MemoryVault({ 'Recipes.md': 'r\n', 'Recipes/Quince.md': 'q\n' });
     vault.dirs.add('Recipes/attachments');

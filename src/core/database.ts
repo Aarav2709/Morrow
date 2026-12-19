@@ -538,6 +538,37 @@ export function progressMax(prop: Pick<PropDef, 'format' | 'max'>): number {
   return prop.max ?? (prop.format === 'percent' ? 1 : 100);
 }
 
+// the files of a files property in their order, a single path written by hand counts as a list of one
+export function fileList(value: PropValue | undefined): string[] {
+  return (Array.isArray(value) ? value : typeof value === 'string' ? [value] : []).filter(Boolean);
+}
+
+// the files a row holds in its files properties, so they count as used and links to them follow a move
+export function fileIdsInProperties(
+  properties: Record<string, PropValue> | undefined,
+  database: DatabaseDef | null | undefined,
+): string[] {
+  if (!properties || !database) return [];
+  return database.properties.flatMap((prop) => (prop.type === 'files' ? fileList(properties[prop.id]) : []));
+}
+
+// a row with the files of its files properties where they are now, for writing it after a folder moved
+export function withFilesAt(
+  page: PageMeta,
+  database: DatabaseDef | null,
+  at: (path: string) => string,
+): PageMeta {
+  if (!database) return page;
+  let properties = page.properties;
+  for (const prop of database.properties) {
+    const value = page.properties[prop.id];
+    if (prop.type !== 'files' || !Array.isArray(value)) continue;
+    const moved = value.map(at);
+    if (moved.some((path, index) => path !== value[index])) properties = { ...properties, [prop.id]: moved };
+  }
+  return properties === page.properties ? page : { ...page, properties };
+}
+
 // plain text for searching, sorting and exporting, with numbers as their property formats them
 export function formatValue(prop: PropDef | undefined, value: PropValue, locale?: string): string {
   if (value === null || value === undefined) return '';
@@ -1085,6 +1116,15 @@ export function placeColumn(view: ViewDef, props: PropDef[], key: string, index:
 // board or gallery wraps unless it is turned off, and a table or list keeps each value to one line
 export function wrapsValues(view: ViewDef): boolean {
   return view.wrap ?? (view.type === 'board' || view.type === 'gallery');
+}
+// a key moved one place earlier or later, left where it is at either end
+export function stepKey(keys: string[], key: string, by: -1 | 1): string[] {
+  const at = keys.indexOf(key);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= keys.length) return keys;
+  const next = keys.filter((item) => item !== key);
+  next.splice(to, 0, key);
+  return next;
 }
 
 // moves one key before another in a list of keys, for dragging columns and views

@@ -31,6 +31,8 @@ export interface PdfNotes {
 export function pdfNotes(changed: () => void): PdfNotes {
   const dialog = document.createElement('div');
   dialog.className = 'pdf-note-dialog popover';
+  // escape closes the note, not a dialog the pdf is shown in
+  dialog.dataset.ownEscape = '';
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-label', t('editor.pdf.noteTitle'));
   dialog.hidden = true;

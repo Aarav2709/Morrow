@@ -62,8 +62,9 @@ export function Dialog({
     const onKey = (event: KeyboardEvent) => {
       // a dialog open over this one, a question asked from settings, takes the keys first
       if (openDialogs[openDialogs.length - 1] !== element) return;
-      // a menu or dropdown open over the dialog closes first
-      if ((event.target as HTMLElement | null)?.closest?.('.floating-layer')) return;
+      // a menu or dropdown open over the dialog closes first, and a box of its own, such as a note being
+      // written on a pdf shown in the dialog, takes escape for itself
+      if ((event.target as HTMLElement | null)?.closest?.('.floating-layer, [data-own-escape]')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();

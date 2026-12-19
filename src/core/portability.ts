@@ -1,6 +1,7 @@
 import { canvasFromDoc } from './canvas';
 import { cloneDoc, fileIdsInDoc, isRecord } from './doc';
 import { findDailyNote, findJournal } from './daily';
+import { fileIdsInProperties, findDatabaseOf, withFilesAt } from './database';
 import { readImportedFile } from './importer';
 import { refreshLinkLabels } from './links';
 import { pageToMarkdown } from './markdown/serialize';
@@ -56,14 +57,18 @@ export function createBackup(state: WorkspaceState, now: Date, files: BackupFile
 }
 
 // every file referenced by any page, including pages in the trash
-// the files pages use: images and attachments in them, their covers, and pictures placed on a canvas
+// the files pages use: images and attachments in them, their covers, pictures placed on a canvas and the
+// files a database row holds in its files properties
 export function referencedFileIds(state: WorkspaceState): Set<FileId> {
   const ids = new Set<FileId>();
   for (const doc of Object.values(state.docs)) {
     for (const id of fileIdsInDoc(doc)) ids.add(id);
     for (const node of canvasFromDoc(doc).nodes) if (node.type === 'file') ids.add(node.file);
   }
-  for (const page of Object.values(state.pages)) if (page.cover) ids.add(page.cover);
+  for (const page of Object.values(state.pages)) {
+    if (page.cover) ids.add(page.cover);
+    for (const id of fileIdsInProperties(page.properties, findDatabaseOf(state, page)?.database)) ids.add(id);
+  }
   return ids;
 }
 
@@ -148,6 +153,23 @@ export function planRestore(state: WorkspaceState, backup: ParsedBackup, newId: 
     if (doc) docs[id] = remapLinks(doc, mapId);
   }
   return { pages, docs, skipped: skip.size, problems: backup.problems };
+}
+
+// the pages of a backup with their covers and the files of their files properties where those files were
+// saved, a file restored into a vault that had no copy of it is saved under a name of its own
+export function withRestoredFiles(
+  pages: PageMeta[],
+  state: WorkspaceState,
+  ids: Map<FileId, FileId>,
+): PageMeta[] {
+  if (ids.size === 0) return pages;
+  const incoming = new Map(pages.map((page) => [page.id, page]));
+  const at = (path: string) => ids.get(path) ?? path;
+  return pages.map((page) => {
+    const parent = page.parentId ? (incoming.get(page.parentId) ?? state.pages[page.parentId]) : undefined;
+    const moved = withFilesAt(page, parent?.kind === 'database' ? (parent.database ?? null) : null, at);
+    return moved.cover && ids.has(moved.cover) ? { ...moved, cover: at(moved.cover) } : moved;
+  });
 }
 
 function remapLinks(doc: DocNode, mapId: (id: PageId) => PageId): DocNode {

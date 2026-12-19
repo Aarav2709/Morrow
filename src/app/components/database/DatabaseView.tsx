@@ -52,6 +52,7 @@ import {
   valueOf,
   columnTotal,
   totalsFor,
+  fileIdsInProperties,
 } from '../../../core/database';
 import type { RowTint } from '../../../core/database';
 import type { PropType, Total } from '../../../core/model';
@@ -101,6 +102,7 @@ import {
   PropertyInput,
   WrappedText,
 } from './PropertyValue';
+import { isPicture } from './FilesProperty';
 import { PropertySettings } from './PropertySettings';
 import { dateLocale, t, tp } from '../../i18n';
 import { propLabel, viewLabel, viewName } from '../../i18n/labels';
@@ -2038,8 +2040,10 @@ function Card({
     const node = doc?.content?.find(
       (child) => child.type === 'image' && typeof child.attrs?.fileId === 'string',
     );
-    return node ? String(node.attrs!.fileId) : null;
-  }, [cover, state.docs, row.id]);
+    if (node) return String(node.attrs!.fileId);
+    // a row with no picture in its words shows the first one put in its files and media
+    return fileIdsInProperties(row.properties, database).find(isPicture) ?? null;
+  }, [cover, state.docs, row.id, row.properties, database]);
   const progress = useMemo(() => taskProgress(state.docs[row.id]), [state.docs, row.id]);
   useEffect(() => {
     let live = true;

@@ -16,7 +16,7 @@ import { parseCsv, planArchiveImport } from '../core/importer';
 import type { ArchiveEntry } from '../core/importer';
 import { canvasDoc, emptyCanvas } from '../core/canvas';
 import type { Command } from '../core/commands';
-import { defaultDatabase, tableIntoDatabase } from '../core/database';
+import { defaultDatabase, fileIdsInProperties, findDatabaseOf, tableIntoDatabase } from '../core/database';
 import { displayTitle } from '../core/model';
 import type { FileId, FileMeta, PageId, PageKind, PropValue, Snapshot } from '../core/model';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
@@ -45,6 +45,7 @@ import {
   planRestore,
   referencedFileIds,
   safeFileName,
+  withRestoredFiles,
   workspaceMarkdownFiles,
 } from '../core/portability';
 import type { BackupFile } from '../core/portability';
@@ -634,10 +635,19 @@ export function emptyTrash(count: number): void {
   });
 }
 
-// the images and files the pages hold
+// the images and files the pages hold, in their words and in a row's files properties
 function filesOf(ids: PageId[]): Set<FileId> {
-  const docs = getState().docs;
-  return new Set(ids.flatMap((id) => (docs[id] ? fileIdsInDoc(docs[id]) : [])));
+  const state = getState();
+  return new Set(
+    ids.flatMap((id) => {
+      const page = state.pages[id];
+      const doc = state.docs[id];
+      return [
+        ...(doc ? fileIdsInDoc(doc) : []),
+        ...(page ? fileIdsInProperties(page.properties, findDatabaseOf(state, page)?.database) : []),
+      ];
+    }),
+  );
 }
 
 // once pages are deleted for good, the files only they used are deleted from the attachments folder too.
@@ -662,8 +672,12 @@ async function removeFilesLeftBehind(files: Set<FileId>): Promise<void> {
 async function usedFileIds(): Promise<Set<FileId>> {
   const session = getSession();
   const used = new Set([...referencedFileIds(getState())].map((id) => session.currentFileId(id)));
+  const state = getState();
   for (const snapshot of await session.allSnapshots()) {
-    for (const id of fileIdsInDoc(snapshot.doc)) used.add(session.currentFileId(id));
+    const page = state.pages[snapshot.pageId];
+    const database = page ? findDatabaseOf(state, page)?.database : null;
+    for (const id of [...fileIdsInDoc(snapshot.doc), ...fileIdsInProperties(snapshot.properties, database)])
+      used.add(session.currentFileId(id));
   }
   return used;
 }
@@ -898,9 +912,16 @@ export async function exportPagePdf(id: PageId): Promise<void> {
 
 async function backupFiles(includeAttachments = true): Promise<BackupFile[]> {
   if (!includeAttachments) return [];
-  const ids = referencedFileIds(getState());
+  const state = getState();
+  const ids = referencedFileIds(state);
   for (const snapshot of await getSession().allSnapshots()) {
-    for (const fileId of fileIdsInDoc(snapshot.doc)) ids.add(fileId);
+    const page = state.pages[snapshot.pageId];
+    const database = page ? findDatabaseOf(state, page)?.database : null;
+    for (const fileId of [
+      ...fileIdsInDoc(snapshot.doc),
+      ...fileIdsInProperties(snapshot.properties, database),
+    ])
+      ids.add(fileId);
   }
   const files: BackupFile[] = [];
   for (const id of ids) {
@@ -1152,7 +1173,8 @@ export async function restoreBackup(): Promise<void> {
       const docs = Object.fromEntries(
         Object.entries(plan.docs).map(([id, doc]) => [id, remapFileIds(doc, fileIds)]),
       );
-      const result = run({ type: 'pages.insert', pages: plan.pages, docs });
+      const pages = withRestoredFiles(plan.pages, getState(), fileIds);
+      const result = run({ type: 'pages.insert', pages, docs });
       if (!result.ok) return;
     }
     const notes = [

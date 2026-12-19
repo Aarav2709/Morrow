@@ -5063,6 +5063,7 @@ button.calendar-chip {
   opacity: 1;
 }
 .file-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -5079,21 +5080,35 @@ button.calendar-chip {
   gap: 4px;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text);
   cursor: pointer;
 }
-.file-chip-name:hover {
+.file-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-chip-name:hover .file-chip-label {
   text-decoration: underline;
 }
 .file-chip-name svg {
   flex: none;
   color: var(--muted);
 }
-.file-chip-remove {
+/* a picture shows itself in its chip, small enough that a cell of many stays one line high */
+.file-chip-thumb {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  object-fit: cover;
+  background: var(--surface);
+}
+.file-chip-button {
   display: grid;
   place-items: center;
+  flex: none;
   width: 16px;
   height: 16px;
   padding: 0;
@@ -5103,7 +5118,7 @@ button.calendar-chip {
   color: var(--muted);
   cursor: pointer;
 }
-.file-chip-remove:hover {
+.file-chip-button:hover {
   background: var(--hover-strong, var(--hover));
   color: var(--text);
 }
@@ -5172,4 +5187,51 @@ button.calendar-chip {
 }
 .notification-row .tree-icon {
   color: var(--text-faint);
+}
+/* the menu button only shows on the chip being pointed at or worked with, so a cell of files stays quiet */
+.file-chip .file-chip-more {
+  display: none;
+}
+.file-chip:hover .file-chip-more,
+.file-chip:focus-within .file-chip-more {
+  display: grid;
+}
+.file-chip[draggable='true'] {
+  cursor: grab;
+}
+.file-chip.is-dragging {
+  opacity: 0.45;
+}
+/* where a dragged chip will go, a line before or after the chip under the pointer */
+.file-chip.is-drop-before {
+  box-shadow: -2px 0 0 var(--accent);
+}
+.file-chip.is-drop-after {
+  box-shadow: 2px 0 0 var(--accent);
+}
+.file-chips-layer {
+  display: contents;
+}
+/* a pdf, a sound or a video of a files property shown in a dialog, the pdf in the height of the window */
+.dialog.file-preview {
+  max-width: min(960px, 100%);
+}
+.file-preview .media-block {
+  margin: 0;
+}
+.file-preview .media-pdf .pdf-frame {
+  height: 62vh;
+}
+/* the dialog is already the pdf's own window, so the pdf has no full view of its own here */
+.file-preview .pdf-full-button {
+  display: none;
+}
+.file-preview-player {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  border-radius: var(--radius);
+}
+video.file-preview-player {
+  background: #000;
 }
