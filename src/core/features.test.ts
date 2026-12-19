@@ -257,6 +257,74 @@ describe('notion and folder imports', () => {
   });
 });
 
+describe("notion exports that leave the id off a page's folder", () => {
+  const id = (n: number) => String(n).repeat(32).slice(0, 32);
+  const importing = (files: Record<string, string>) => {
+    let n = 0;
+    const entries = Object.entries(files).map(([path, text]) => ({ path, data: encode(text) }));
+    const plan = planArchiveImport(emptyWorkspace(), entries, null, () => `p${n++}`, 5);
+    const titleOf = (pageId: string | null) => plan.pages.find((page) => page.id === pageId)?.title ?? null;
+    return { plan, tree: plan.pages.map((page) => [page.title, titleOf(page.parentId)]).sort() };
+  };
+
+  it('puts the pages in a folder under the page of its name, however deep they go', () => {
+    const { plan, tree } = importing({
+      [`Trip ${id(1)}.md`]: `# Trip\n\n[Packing](Trip/Packing%20${id(2)}.md)`,
+      [`Trip/Packing ${id(2)}.md`]: '# Packing\n\nSocks',
+      [`Trip/Packing/Shoes ${id(3)}.md`]: '# Shoes',
+      [`Trip/Packing/Shoes/Boots ${id(4)}.md`]: '# Boots',
+      'Plain.md': '# Plain',
+      'Plain/Inside.md': '# Inside',
+      'Loose/Note.md': '# Note',
+    });
+    expect(tree).toEqual([
+      ['Boots', 'Shoes'],
+      ['Inside', 'Plain'],
+      ['Loose', null],
+      ['Note', 'Loose'],
+      ['Packing', 'Trip'],
+      ['Plain', null],
+      ['Shoes', 'Packing'],
+      ['Trip', null],
+    ]);
+    // the text of the page is still there, no empty page stands in for its folder
+    const packing = plan.pages.find((page) => page.title === 'Packing')!;
+    expect(plan.docs[packing.id]!.content![0]!.content![0]!.text).toBe('Socks');
+  });
+
+  it('gives a database in a page its own rows', () => {
+    const { plan, tree } = importing({
+      [`Work ${id(1)}.md`]: '# Work',
+      [`Work/Tasks ${id(2)}.csv`]: 'Name,Hours\nPaint,3\nSand,2',
+      [`Work/Tasks/Paint ${id(3)}.md`]: '# Paint\n\nHours: 3\n\nTwo coats',
+      [`Work/Tasks/Paint/Colours ${id(4)}.md`]: '# Colours',
+    });
+    expect(tree).toEqual([
+      ['Colours', 'Paint'],
+      ['Paint', 'Tasks'],
+      ['Sand', 'Tasks'],
+      ['Tasks', 'Work'],
+      ['Work', null],
+    ]);
+    const hours = plan.pages.find((page) => page.title === 'Tasks')!.database!.properties[0]!;
+    expect(plan.pages.find((page) => page.title === 'Paint')!.properties).toEqual({ [hours.id]: 3 });
+  });
+
+  it('tells two pages of one name apart by which links to the subpage', () => {
+    const { plan } = importing({
+      [`Notes ${id(1)}.md`]: `# Notes\n\n[One](Notes/One%20${id(3)}.md)`,
+      [`Notes ${id(2)}.md`]: `# Notes\n\n[Two](Notes/Two%20${id(4)}.md)`,
+      [`Notes/One ${id(3)}.md`]: '# One',
+      [`Notes/Two ${id(4)}.md`]: '# Two',
+    });
+    const parent = (title: string) => plan.pages.find((page) => page.title === title)!.parentId;
+    const links = (pageId: string | null) => plan.docs[pageId!]!.content![0]!.content![0]!.attrs!.label;
+    expect(parent('One')).not.toBe(parent('Two'));
+    expect(links(parent('One'))).toBe('One');
+    expect(links(parent('Two'))).toBe('Two');
+  });
+});
+
 describe('archived pages', () => {
   it('leaves archived pages and what is inside them out of the pages in use', () => {
     let state = emptyWorkspace();

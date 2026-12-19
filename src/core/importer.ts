@@ -237,14 +237,26 @@ export function planArchiveImport(
     const key = stripExtension(entry.path).replace(/_all$/, '');
     if (!keys.has(key)) keys.set(key, { id: newId(), title: cleanName(key) });
   }
+  const ownersOf = folderOwners([...keys.keys()]);
   const folders = new Map<string, { id: PageId; title: string }>();
   for (const key of [...keys.keys()]) {
     for (let dir = dirname(key); dir; dir = dirname(dir)) {
-      if (keys.has(dir) || folders.has(dir)) continue;
+      if (ownersOf(dir).length || folders.has(dir)) continue;
       folders.set(dir, { id: newId(), title: cleanName(dir) });
     }
   }
-  const pageAt = (key: string) => keys.get(key) ?? folders.get(key);
+  // the pages each page links to and the rows of each table, which tell two pages called the same apart when
+  // the folder of their name holds the subpages of both
+  const claims = new Map<string, Set<string>>();
+  const claim = (key: string, child: string) =>
+    void (claims.get(key) ?? claims.set(key, new Set()).get(key)!).add(child);
+  const parentOf = (key: string): PageId | null => {
+    const dir = dirname(key);
+    if (!dir) return parentId;
+    const owners = ownersOf(dir);
+    const owner = owners.find((other) => claims.get(other)?.has(key)) ?? owners[0];
+    return (owner === undefined ? folders.get(dir) : keys.get(owner))?.id ?? parentId;
+  };
 
   const referenced = new Map<string, FileMeta>();
   const extras = new Map<PageId, Partial<PageMeta>>();
@@ -262,7 +274,10 @@ export function planArchiveImport(
       // a link to another page of the export, notion's html export links its pages as .html files
       resolveLink: (href) => {
         const target = resolveHref(base, href);
-        return target ? (keys.get(stripExtension(target.replace(/\.html?$/i, '.md')))?.id ?? null) : null;
+        const linked = target ? stripExtension(target.replace(/\.html?$/i, '.md')) : null;
+        if (linked === null || !keys.has(linked)) return null;
+        claim(key, linked);
+        return keys.get(linked)!.id;
       },
       resolveFile: (href) => {
         const target = resolveHref(base, href);
@@ -295,7 +310,7 @@ export function planArchiveImport(
     const database = databaseFromTable(header!, body, newId);
     merge(page.id, { kind: 'database', database });
     docs[page.id] ??= emptyDoc();
-    const rowPages = [...keys.entries()].filter(([rowKey]) => dirname(rowKey) === key);
+    const rowPages = [...keys.entries()].filter(([rowKey]) => ownersOf(dirname(rowKey)).includes(key));
     const claimed = new Set<PageId>();
     body.forEach((cells, index) => {
       const title = (cells[0] ?? '').trim() || 'Untitled';
@@ -309,6 +324,7 @@ export function planArchiveImport(
       );
       if (match) {
         claimed.add(match[1].id);
+        claim(key, match[0]);
         merge(match[1].id, { properties: values });
         const doc = docs[match[1].id];
         if (doc) docs[match[1].id] = withoutPropertyLines(doc, header!.slice(1));
@@ -327,7 +343,7 @@ export function planArchiveImport(
   const counters = new Map<PageId | null, number>();
   const base = childrenOf(state.pages, parentId).length;
   const pages: PageMeta[] = all.map(([key, page]) => {
-    const parent = pageAt(dirname(key))?.id ?? parentId;
+    const parent = parentOf(key);
     const order = counters.get(parent) ?? (parent === parentId ? base : 0);
     counters.set(parent, order + 1);
     return newPageMeta({
@@ -352,6 +368,18 @@ export function planArchiveImport(
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^(\.\/|\/)+/, '');
+}
+
+// the pages a folder holds the subpages of. it is named after its page's file, and notion leaves the id off
+// the folder while the file keeps it, so the subpages of Trip 0123….md are in Trip/. two pages called the
+// same share one folder that way
+function folderOwners(keys: string[]): (dir: string) => string[] {
+  const known = new Set(keys);
+  const named = (path: string) =>
+    `${dirname(path)}/${cleanName(path).normalize('NFC').replace(/\s+/g, ' ').toLowerCase()}`;
+  const byName = new Map<string, string[]>();
+  for (const key of keys) byName.set(named(key), [...(byName.get(named(key)) ?? []), key]);
+  return (dir) => (!dir ? [] : known.has(dir) ? [dir] : (byName.get(named(dir)) ?? []));
 }
 
 // a single folder wrapping everything, like notion's export folder, is not a page
