@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core';
 import { t } from '../i18n';
+import { Slice } from '@tiptap/pm/model';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { dropPoint } from '@tiptap/pm/transform';
@@ -176,6 +177,90 @@ function firstTextMiddle(block: HTMLElement): number | null {
   return null;
 }
 
+// blocks whose children a drop can go between: the page, the items of a list, the lines of one item, the
+// lines in a toggle, a tab, a column, a quote or a callout. a line dropped over an item stays with that item
+// rather than going past the whole list, however long it is
+const DROP_PARENTS = new Set([
+  'doc',
+  'bulletList',
+  'orderedList',
+  'taskList',
+  'listItem',
+  'taskItem',
+  'detailsContent',
+  'column',
+  'tab',
+  'blockquote',
+  'callout',
+]);
+
+const LISTS = new Set(['bulletList', 'orderedList', 'taskList']);
+
+// where blocks dropped under the last block of the page or of a container go in, end being the end of its
+// content: there, or at the end of the list it ends with for items of a list, which would otherwise start
+// a list of their own under it
+function endPoint(doc: PMNode, end: number, slice: Slice): number | null {
+  let content = slice.content;
+  for (let i = 0; i < slice.openStart; i++) content = content.firstChild?.content ?? content;
+  const parent = doc.resolve(end).parent;
+  if (parent.canReplace(parent.childCount, parent.childCount, content)) return end;
+  const last = parent.lastChild;
+  if (last && LISTS.has(last.type.name) && last.canReplace(last.childCount, last.childCount, content))
+    return end - 1;
+  return dropPoint(doc, end, slice) === end ? end : null;
+}
+
+function rectOf(view: EditorView, pos: number): DOMRect | null {
+  const dom = view.nodeDOM(pos);
+  return dom instanceof HTMLElement ? dom.getBoundingClientRect() : null;
+}
+
+// where blocks dropped at height y go in: above the innermost block under the pointer when it is over that
+// block's upper half and below it over the lower half, the way notion has it. the position of the pointer in
+// the text can't tell, it sits at the start of a line wherever the pointer is on that line, which put a drop
+// over the last block always above it
+function dropEdge(
+  view: EditorView,
+  at: { pos: number; inside: number },
+  y: number,
+  slice: Slice,
+): number | null {
+  const { doc } = view.state;
+  const starts: number[] = [];
+  const $at = doc.resolve(at.inside >= 0 ? at.inside : at.pos);
+  if (at.inside >= 0) starts.push(at.inside);
+  for (let depth = $at.depth; depth > 0; depth--) starts.push($at.before(depth));
+  for (const start of starts) {
+    const node = doc.nodeAt(start);
+    if (!node) continue;
+    // under the last block of a column, a toggle or a tab that is shorter than the room it has
+    if (DROP_PARENTS.has(node.type.name) && node.lastChild) {
+      const last = rectOf(view, start + node.nodeSize - 1 - node.lastChild.nodeSize);
+      const end = start + node.nodeSize - 1;
+      const at = last && y > last.bottom ? endPoint(doc, end, slice) : null;
+      if (at !== null) return at;
+    }
+    if (!DROP_PARENTS.has(doc.resolve(start).parent.type.name)) continue;
+    const rect = rectOf(view, start);
+    if (!rect) continue;
+    const edge = y < rect.top + rect.height / 2 ? start : start + node.nodeSize;
+    if (dropPoint(doc, edge, slice) === edge) return edge;
+  }
+  return null;
+}
+
+// the blocks being moved, in the schema of the page they go into. each page in a split has a schema of its
+// own, and blocks of one don't fit the other as they are. null when the other page can't hold them
+function sliceFor(target: EditorView, source: EditorView, from: number, to: number): Slice | null {
+  const slice = source.state.doc.slice(from, to);
+  if (target === source) return slice;
+  try {
+    return Slice.fromJSON(target.state.schema, slice.toJSON());
+  } catch {
+    return null;
+  }
+}
+
 // the blocks the selected words run across, when they run across more than one: the items of a list, the
 // lines in a toggle, or blocks on the page
 export function selectedTextBlocks(state: EditorState): { from: number; to: number } | null {
@@ -295,7 +380,15 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
       let dragged = false;
 
       const editorAt = (x: number, y: number): EditorView | null => {
-        const element = document.elementFromPoint(x, y)?.closest('.ProseMirror') as
+        const hit = document.elementFromPoint(x, y);
+        // the room a page keeps under its last line belongs to that page, in either half of a split
+        const scroller = hit?.closest('.page-scroll');
+        const below = scroller
+          ? Array.from(scroller.querySelectorAll('.ProseMirror')).find(
+              (candidate) => !candidate.parentElement?.closest('.ProseMirror'),
+            )
+          : null;
+        const element = (hit?.closest('.ProseMirror') ?? below ?? null) as
           (HTMLElement & { editor?: { view: EditorView; isEditable: boolean } }) | null;
         const other = element?.editor;
         if (element === view.dom || !other) return element === view.dom ? view : null;
@@ -305,13 +398,23 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
       const dropTarget = (x: number, y: number): { view: EditorView; pos: number } | null => {
         if (!drag) return null;
         const over = editorAt(x, y) ?? view;
-        const box = over.dom.getBoundingClientRect();
-        // beside the text, in the margin, still drops on the line at that height
-        const left = Math.min(Math.max(x, box.left + 4), box.right - 4);
-        const at = over.posAtCoords({ left, top: y });
-        if (!at) return null;
-        const slice = view.state.doc.slice(drag.from, drag.to);
-        const pos = dropPoint(over.state.doc, at.pos, slice);
+        const { doc } = over.state;
+        const slice = sliceFor(over, view, drag.from, drag.to);
+        if (!slice) return null;
+        let pos: number | null = null;
+        // below the last block, in the room under the page, goes in at the end of the page
+        const last = doc.lastChild ? rectOf(over, doc.content.size - doc.lastChild.nodeSize) : null;
+        if (last && y > last.bottom) pos = endPoint(doc, doc.content.size, slice);
+        if (pos === null) {
+          const box = over.dom.getBoundingClientRect();
+          // beside the text, in the margin, still drops on the line at that height, and above or below the
+          // text on the first or last line
+          const left = Math.min(Math.max(x, box.left + 4), box.right - 4);
+          const top = Math.min(Math.max(y, box.top + 1), box.bottom - 1);
+          const at = over.posAtCoords({ left, top });
+          if (!at) return null;
+          pos = dropEdge(over, at, y, slice) ?? dropPoint(doc, at.pos, slice);
+        }
         if (pos === null) return null;
         // the blocks dropped on themselves stay where they are
         if (over === view && pos >= drag.from && pos <= drag.to) return null;
@@ -418,7 +521,8 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         window.removeEventListener('pointercancel', onPointerCancel, true);
         window.removeEventListener('keydown', onDragKey, true);
         if (!target) return;
-        const slice = view.state.doc.slice(state.from, state.to);
+        const slice = sliceFor(target.view, view, state.from, state.to);
+        if (!slice) return;
         if (target.view === view) {
           const tr = view.state.tr.delete(state.from, state.to);
           const at = tr.mapping.map(target.pos);

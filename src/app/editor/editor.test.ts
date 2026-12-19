@@ -856,3 +856,172 @@ describe('a plugin item picked in the / menu', () => {
     }
   });
 });
+
+describe('dropping a dragged block', () => {
+  const rect = (top: number, bottom: number) => new DOMRect(0, top, 600, bottom - top);
+
+  // a page laid out by hand, there is no layout here: each block from top to bottom, given by its position
+  function page(content: unknown[], places: Array<[number, number, number]>) {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const target = new Editor({
+      element: host,
+      extensions: createExtensions({
+        onBlockMenu: () => {},
+        resolvePage: () => null,
+        openTag: () => {},
+        createChild: () => null,
+        openDate: () => {},
+        pages: () => [],
+        findPages: () => [],
+        createPage: () => null,
+        renderEmbed: () => {},
+      } as never),
+      content: { type: 'doc', content } as never,
+    });
+    editor = target;
+    for (const [pos, top, bottom] of places) {
+      const dom = target.view.nodeDOM(pos) as HTMLElement;
+      dom.getBoundingClientRect = () => rect(top, bottom);
+    }
+    const bottom = Math.max(...places.map(([, , end]) => end));
+    target.view.dom.getBoundingClientRect = () => rect(0, bottom);
+    return { host, target };
+  }
+
+  // drags the first block by its handle and lets go at height y
+  async function dragFirst(host: HTMLElement, y: number) {
+    host.firstElementChild!.dispatchEvent(
+      new MouseEvent('mousemove', { clientX: 10, clientY: 5, bubbles: true }),
+    );
+    const handle = host.querySelector<HTMLElement>('.block-handle')!;
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { button: 0, clientX: 0, clientY: 5, bubbles: true }),
+    );
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: y, bubbles: true }));
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 40, clientY: y, bubbles: true }));
+    host.remove();
+  }
+
+  const texts = (target: Editor) => json(target).content!.map((node) => node.content![0]!.text);
+
+  // one, two and three are 20 pixels each, three starts at position 10 and its text at 11
+  const lines = (): [unknown[], Array<[number, number, number]>] => [
+    [p('One'), p('Two'), p('Three')],
+    [
+      [0, 0, 20],
+      [5, 20, 40],
+      [10, 40, 60],
+    ],
+  ];
+
+  it('goes in below the last block when let go under it, outside the text', async () => {
+    const { host, target } = page(...lines());
+    // the text has no position for a point outside it
+    target.view.posAtCoords = () => null;
+    await dragFirst(host, 200);
+    expect(texts(target)).toEqual(['Two', 'Three', 'One']);
+  });
+
+  it('goes below a block let go over its lower half and above it over its upper half', async () => {
+    const lower = page(...lines());
+    lower.target.view.posAtCoords = () => ({ pos: 11, inside: 10 });
+    await dragFirst(lower.host, 55);
+    expect(texts(lower.target)).toEqual(['Two', 'Three', 'One']);
+    lower.target.destroy();
+
+    const upper = page(...lines());
+    upper.target.view.posAtCoords = () => ({ pos: 11, inside: 10 });
+    await dragFirst(upper.host, 45);
+    expect(texts(upper.target)).toEqual(['Two', 'One', 'Three']);
+  });
+
+  it('goes in at the end of the page in the other half of a split, let go under its text', async () => {
+    const source = page(...lines());
+    const other = page(...lines());
+    // the other page sits in its own scrolling half, and the pointer is in the room under its text
+    const scroller = document.createElement('div');
+    scroller.className = 'page-scroll';
+    document.body.append(scroller);
+    scroller.append(other.host);
+    other.target.view.posAtCoords = () => null;
+    const elementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = () => scroller;
+    try {
+      await dragFirst(source.host, 200);
+    } finally {
+      document.elementFromPoint = elementFromPoint;
+      scroller.remove();
+    }
+    expect(texts(source.target)).toEqual(['Two', 'Three']);
+    expect(texts(other.target)).toEqual(['One', 'Two', 'Three', 'One']);
+    other.target.destroy();
+  });
+
+  it('goes in under the last block of a column shorter than the one beside it', async () => {
+    const column = (...lines: string[]) => ({ type: 'column', content: lines.map(p) });
+    const { host, target } = page(
+      [p('X'), { type: 'columns', content: [column('A', 'B'), column('C')] }],
+      [
+        [0, 0, 20],
+        [3, 20, 60],
+        [4, 20, 60],
+        [5, 20, 40],
+        [8, 40, 60],
+        [12, 20, 60],
+        [13, 20, 40],
+      ],
+    );
+    // the point under C is in the second column, after its text
+    target.view.posAtCoords = () => ({ pos: 16, inside: 12 });
+    await dragFirst(host, 50);
+    const columns = json(target).content!;
+    expect(columns).toHaveLength(1);
+    expect(columns[0]!.content!.map((part) => part.content!.map((line) => line.content![0]!.text))).toEqual([
+      ['A', 'B'],
+      ['C', 'X'],
+    ]);
+  });
+
+  const item = (text: string) => ({ type: 'listItem', content: [p(text)] });
+  const items = (target: Editor, at = 0) =>
+    json(target).content![at]!.content!.map((li) => li.content!.map((line) => line.content![0]!.text));
+  // a, b and c are items of a list 20 pixels each, at positions 1, 6 and 11, their lines one further on
+  const list = (before: unknown[] = []): Array<[number, number, number]> => {
+    const shift = before.length ? 3 : 0;
+    const top = shift ? 20 : 0;
+    return [
+      ...(shift ? ([[0, 0, 20]] as Array<[number, number, number]>) : []),
+      [shift, top, top + 60],
+      ...[1, 6, 11].flatMap((pos, index): Array<[number, number, number]> => [
+        [shift + pos, top + index * 20, top + index * 20 + 20],
+        [shift + pos + 1, top + index * 20, top + index * 20 + 20],
+      ]),
+    ];
+  };
+
+  it('puts an item of a list let go under the list that ends the page at the end of that list', async () => {
+    const { host, target } = page(
+      [{ type: 'bulletList', content: [item('a'), item('b'), item('c')] }],
+      list(),
+    );
+    target.view.posAtCoords = () => null;
+    await dragFirst(host, 200);
+    expect(json(target).content).toHaveLength(1);
+    expect(items(target)).toEqual([['b'], ['c'], ['a']]);
+  });
+
+  it('keeps a line let go over an item of a list with that item', async () => {
+    const lines = [p('X')];
+    const { host, target } = page(
+      [...lines, { type: 'bulletList', content: [item('a'), item('b'), item('c')] }],
+      list(lines),
+    );
+    // over the lower half of b, whose line starts at position 10
+    target.view.posAtCoords = () => ({ pos: 11, inside: 10 });
+    await dragFirst(host, 55);
+    expect(json(target).content).toHaveLength(1);
+    expect(items(target)).toEqual([['a'], ['b', 'X'], ['c']]);
+  });
+});
