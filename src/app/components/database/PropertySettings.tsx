@@ -2,6 +2,7 @@ import { Check, EyeOff, GripVertical, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Command } from '../../../core/commands';
 import {
+  colorRulesWithout,
   convertValue,
   formatValue,
   formatNumber,
@@ -445,6 +446,7 @@ export function PropertySettings({
                 hidden: item.hidden.filter((id) => id !== prop.id),
                 groupBy: item.groupBy === prop.id ? null : item.groupBy,
                 dateProp: item.dateProp === prop.id ? null : item.dateProp,
+                colorRules: colorRulesWithout(item.colorRules, prop.id),
               })),
             }));
             onClose();

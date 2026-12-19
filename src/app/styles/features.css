@@ -972,6 +972,55 @@ textarea.text-input.small {
 .db-table tr.is-selected {
   background: var(--accent-soft);
 }
+/* a row or a cell coloured by the view's colour rules. the colour is laid over the cell's own background, so a
+   frozen cell still hides what scrolls under it and a selected row still shows through */
+.db-table tr.has-tint > td,
+.db-table tr > td.has-tint,
+.has-frozen-rows .db-table tr.is-pinned.has-tint > td,
+.has-frozen-rows .db-table tr.is-pinned > td.has-tint {
+  background-image: linear-gradient(var(--db-tint), var(--db-tint));
+}
+.db-card.has-tint {
+  background-image: linear-gradient(var(--db-tint), var(--db-tint));
+  border-color: color-mix(in srgb, var(--db-tint-text) 30%, var(--border));
+}
+.db-list .link-row.has-tint {
+  background: var(--db-tint);
+}
+.db-list .link-row.has-tint:hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--db-tint);
+}
+/* a single value on a card or a list row coloured by its column's rule, a value that is empty shows nothing */
+.db-cell-tint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--db-tint);
+  color: var(--db-tint-text);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.db-cell-tint:empty {
+  display: none;
+}
+/* a name stays text that wraps, or is cut off where its line ends */
+.db-card-title > .db-cell-tint {
+  display: inline;
+}
+.link-row-title > .db-cell-tint {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-event.has-tint {
+  background: var(--db-tint);
+  color: var(--db-tint-text);
+}
 .db-bulk-bar {
   display: flex;
   flex-wrap: wrap;
@@ -4110,6 +4159,10 @@ span.prop-place-cell {
   user-select: none;
   touch-action: none;
 }
+.db-timeline-item.has-tint {
+  background: var(--db-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--db-tint-text) 40%, transparent);
+}
 .db-timeline-item.is-dragging {
   cursor: grabbing;
   opacity: 0.85;
@@ -5053,4 +5106,44 @@ button.calendar-chip {
 .file-chip-remove:hover {
   background: var(--hover-strong, var(--hover));
   color: var(--text);
+}
+
+/* the colour rules of a view, each in a box of its own colour */
+.db-color-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.db-color-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--db-tint);
+}
+.db-color-rule-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.db-color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-right: auto;
+}
+.db-color-swatch {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+.db-color-swatch:hover {
+  background: var(--hover);
+}
+.db-color-swatch.is-picked {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }

@@ -152,7 +152,7 @@ export function stepStatusOption(options: SelectOption[], id: string, by: -1 | 1
   return options;
 }
 
-// filters, automations and column totals that go by a stage mean nothing once the property is no longer a
+// filters, colour rules, automations and column totals that go by a stage mean nothing once the property is no longer a
 // status, and a filter left on one would hide every row, so they go with the type
 export function withoutStages(database: DatabaseDef, propId: string): DatabaseDef {
   const staged = (prop: string, value: PropValue) => prop === propId && statusGroupFromValue(value) !== null;
@@ -162,8 +162,21 @@ export function withoutStages(database: DatabaseDef, propId: string): DatabaseDe
       const filters = view.filters.filter((rule) => !staged(rule.prop, rule.value));
       const total = view.totals?.[propId];
       const stale = total === 'complete' || total === 'percentComplete';
-      if (filters.length === view.filters.length && !stale) return view;
+      // a colour rule loses its conditions on a stage, and goes when it has none left
+      const colorRules = view.colorRules?.flatMap((rule) => {
+        const conditions = rule.conditions.filter((condition) => !staged(condition.prop, condition.value));
+        if (conditions.length === rule.conditions.length) return [rule];
+        return conditions.length ? [{ ...rule, conditions }] : [];
+      });
+      const recoloured =
+        colorRules?.some((rule, index) => rule !== view.colorRules![index]) ||
+        colorRules?.length !== view.colorRules?.length;
+      if (filters.length === view.filters.length && !stale && !recoloured) return view;
       const next: ViewDef = { ...view, filters };
+      if (recoloured) {
+        if (colorRules?.length) next.colorRules = colorRules;
+        else delete next.colorRules;
+      }
       if (stale) {
         const { [propId]: _gone, ...totals } = view.totals!;
         if (Object.keys(totals).length) next.totals = totals;

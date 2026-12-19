@@ -5,6 +5,7 @@ import { AUTO_COLORS, COMPUTED_TYPES, displayTitle, hasOptions, TOTALS } from '.
 export { TOTALS } from './model';
 import type {
   ColorName,
+  ColorRule,
   NumberFormat,
   DatabaseDef,
   Total,
@@ -66,6 +67,12 @@ export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
     default:
       return ['contains', 'notContains', 'is', 'isNot', 'empty', 'notEmpty'];
   }
+}
+
+// conditions that test a row alone, the others compare it with a value
+const VALUELESS_OPS: ReadonlySet<FilterOp> = new Set<FilterOp>(['empty', 'notEmpty', 'checked', 'unchecked']);
+export function filterNeedsValue(op: FilterOp): boolean {
+  return !VALUELESS_OPS.has(op);
 }
 
 export function newOption(name: string, index: number, newId: () => string): SelectOption {
@@ -659,6 +666,52 @@ export function sortRows(rows: PageMeta[], sorts: SortRule[], database: Database
 export function visibleRows(rows: PageMeta[], view: ViewDef, database: DatabaseDef): PageMeta[] {
   const filtered = rows.filter((row) => view.filters.every((rule) => matchesFilter(row, rule, database)));
   return sortRows(filtered, view.sorts, database);
+}
+
+// the colour a row takes as a whole and the colours of single cells of it, by column key
+export interface RowTint {
+  row: ColorName | null;
+  cells: Record<string, ColorName>;
+}
+
+export const NO_TINT: RowTint = { row: null, cells: {} };
+
+// whether a row meets a colour rule's conditions. a condition still waiting for its value is left out, and a
+// rule with no condition left colours nothing, so a rule being made doesn't paint every row before it says
+// which ones
+export function matchesColorRule(row: PageMeta, rule: ColorRule, database: DatabaseDef): boolean {
+  const ready = rule.conditions.filter(
+    (condition) => !filterNeedsValue(condition.op) || (condition.value !== null && condition.value !== ''),
+  );
+  if (ready.length === 0) return false;
+  const test = (condition: FilterRule) => matchesFilter(row, condition, database);
+  return rule.match === 'any' ? ready.some(test) : ready.every(test);
+}
+
+// the colours a view's rules give a row, the first rule that matches the row or a cell of it wins
+export function rowTint(row: PageMeta, rules: ColorRule[] | undefined, database: DatabaseDef): RowTint {
+  if (!rules?.length) return NO_TINT;
+  let tint: ColorName | null = null;
+  const cells: Record<string, ColorName> = {};
+  for (const rule of rules) {
+    const taken = rule.cell === undefined ? tint !== null : Object.hasOwn(cells, rule.cell);
+    if (taken || !matchesColorRule(row, rule, database)) continue;
+    if (rule.cell === undefined) tint = rule.color;
+    else cells[rule.cell] = rule.color;
+  }
+  return tint === null && Object.keys(cells).length === 0 ? NO_TINT : { row: tint, cells };
+}
+
+// the colour rules left when a property is deleted: the conditions on it go, and so do the rules that
+// coloured its cells or have no condition left
+export function colorRulesWithout(rules: ColorRule[] | undefined, propId: string): ColorRule[] | undefined {
+  if (!rules) return rules;
+  return rules.flatMap((rule) => {
+    if (rule.cell === propId) return [];
+    const conditions = rule.conditions.filter((condition) => condition.prop !== propId);
+    if (conditions.length === rule.conditions.length) return [rule];
+    return conditions.length ? [{ ...rule, conditions }] : [];
+  });
 }
 
 export interface RowGroup {

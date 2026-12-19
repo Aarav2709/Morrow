@@ -18,9 +18,11 @@ import {
 } from './model';
 import type {
   ColorName,
+  ColorRule,
   DatabaseDef,
   DocNode,
   FilterOp,
+  FilterRule,
   GroupCalc,
   NumberFormat,
   PageId,
@@ -213,20 +215,20 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
   };
 }
 
+// a property a view refers to by id, or title, created or updated
+const propRef = (value: unknown) => (typeof value === 'string' && value.length <= 64 ? value : null);
+
+// how many colour rules a view keeps, and how many conditions each one tests
+export const MAX_COLOR_RULES = 50;
+export const MAX_COLOR_CONDITIONS = 20;
+
 function normalizeView(raw: Record<string, unknown>): ViewDef | null {
   if (!validId(raw.id) || !VIEW_TYPES.includes(raw.type as ViewType)) return null;
-  const propRef = (value: unknown) => (typeof value === 'string' && value.length <= 64 ? value : null);
   return {
     id: raw.id,
     name: nameOf(raw.name, ''),
     type: raw.type as ViewType,
-    filters: records(raw.filters).flatMap((filter) => {
-      const prop = propRef(filter.prop);
-      const value = normalizeValue(filter.value);
-      if (!validId(filter.id) || !prop || !FILTER_OPS.has(filter.op as FilterOp) || value === undefined)
-        return [];
-      return [{ id: filter.id, prop, op: filter.op as FilterOp, value }];
-    }),
+    filters: normalizeFilters(raw.filters),
     sorts: records(raw.sorts).flatMap((sort) => {
       const prop = propRef(sort.prop);
       return prop ? [{ prop, dir: sort.dir === 'desc' ? ('desc' as const) : ('asc' as const) }] : [];
@@ -262,7 +264,39 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
       : {}),
     ...(typeof raw.wrap === 'boolean' ? { wrap: raw.wrap } : {}),
     ...(isRecord(raw.groupCalc) ? normalizeGroupCalc(raw.groupCalc) : {}),
+    ...(Array.isArray(raw.colorRules) ? normalizeColorRules(raw.colorRules) : {}),
   };
+}
+
+// the conditions of a view's filters or of its colour rules, only the ones morrow can test
+function normalizeFilters(raw: unknown): FilterRule[] {
+  return records(raw).flatMap((filter) => {
+    const prop = propRef(filter.prop);
+    const value = normalizeValue(filter.value);
+    if (!validId(filter.id) || !prop || !FILTER_OPS.has(filter.op as FilterOp) || value === undefined)
+      return [];
+    return [{ id: filter.id, prop, op: filter.op as FilterOp, value }];
+  });
+}
+
+// the colours a view gives rows or cells by conditions, a rule with a colour morrow doesn't have is dropped
+function normalizeColorRules(raw: unknown[]): { colorRules?: ColorRule[] } {
+  const colorRules = records(raw)
+    .slice(0, MAX_COLOR_RULES)
+    .flatMap((rule): ColorRule[] => {
+      if (!validId(rule.id) || !COLORS.includes(rule.color as ColorName)) return [];
+      const cell = propRef(rule.cell);
+      return [
+        {
+          id: rule.id,
+          color: rule.color as ColorName,
+          ...(cell ? { cell } : {}),
+          match: rule.match === 'any' ? 'any' : 'all',
+          conditions: normalizeFilters(rule.conditions).slice(0, MAX_COLOR_CONDITIONS),
+        },
+      ];
+    });
+  return colorRules.length ? { colorRules } : {};
 }
 
 // what the head of each group works out, only a kind morrow knows. a count is what a group shows anyway, and

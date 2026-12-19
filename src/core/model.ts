@@ -155,6 +155,17 @@ export interface FilterRule {
   value: PropValue;
 }
 
+// colours a row, or one of its cells, while it matches every condition, or any one of them when match is any.
+// the first rule that matches a row or a cell gives it its colour
+export interface ColorRule {
+  id: string;
+  color: ColorName;
+  // the column whose cells it colours, a property id or title, missing for the whole row
+  cell?: string;
+  match: 'all' | 'any';
+  conditions: FilterRule[];
+}
+
 export interface SortRule {
   // a property id, or title, created or updated
   prop: string;
@@ -262,6 +273,8 @@ export interface ViewDef {
   wrap?: boolean;
   // what the head of each group works out, see core/database groupSummary
   groupCalc?: GroupCalc;
+  // the colours rows, or single cells of them, take when they match conditions, see core/database rowTint
+  colorRules?: ColorRule[];
 }
 
 export interface DatabaseDef {

@@ -996,6 +996,11 @@ html.is-printing body {
 .prose .inline-database .db-table td:last-child {
   border-right: 0;
 }
+/* the colours the view's rules give rows and cells still show, see .db-table tr.has-tint */
+.prose .inline-database .db-table tr.has-tint > td,
+.prose .inline-database .db-table tr > td.has-tint {
+  background-image: linear-gradient(var(--db-tint), var(--db-tint));
+}
 .prose .inline-database .db-table th {
   padding: 0 8px;
   font-weight: 500;

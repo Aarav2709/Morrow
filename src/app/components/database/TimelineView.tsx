@@ -6,6 +6,7 @@ import type { DatabaseDef, PageId, PageMeta, ViewDef } from '../../../core/model
 import { dateLocale, t } from '../../i18n';
 import { openPage } from '../../router';
 import { run } from '../../workspace';
+import { titleTint, tintStyle, useRowTints } from './ColorRules';
 
 const DAY = 86_400_000;
 export type TimelineScale = 'week' | 'month' | 'quarter';
@@ -75,6 +76,7 @@ export function TimelineView({
   const startProp = database.properties.find((prop) => prop.id === view.dateProp && prop.type === 'date');
   const endProp = database.properties.find((prop) => prop.id === view.endProp && prop.type === 'date');
   const width = DAY_WIDTH[scale];
+  const tints = useRowTints(rows, view, database);
 
   const placed = useMemo(
     () =>
@@ -221,6 +223,7 @@ export function TimelineView({
             const moving = drag?.id === row.id ? shiftSpan(span, drag.part, drag.days) : span;
             const left = daysBetween(origin, moving.start) * width;
             const length = (daysBetween(moving.start, moving.end) + 1) * width;
+            const tint = titleTint(tints.get(row.id));
             return (
               <div key={row.id} className="db-timeline-row">
                 <button type="button" className="db-timeline-title" onClick={() => openPage(row.id)}>
@@ -231,8 +234,8 @@ export function TimelineView({
                     <span className="db-timeline-today" style={{ left: todayIndex * width + width / 2 }} />
                   )}
                   <div
-                    className={`db-timeline-item${drag?.id === row.id ? ' is-dragging' : ''}`}
-                    style={{ left, width: Math.max(length, 6) }}
+                    className={`db-timeline-item${drag?.id === row.id ? ' is-dragging' : ''}${tint ? ' has-tint' : ''}`}
+                    style={{ left, width: Math.max(length, 6), ...tintStyle(tint) }}
                     title={`${displayTitle(row)} · ${moving.start.toLocaleDateString(dateLocale())}${
                       endProp ? ` – ${moving.end.toLocaleDateString(dateLocale())}` : ''
                     }`}

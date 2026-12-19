@@ -357,6 +357,17 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
             },
           }
         : {}),
+      ...(view.colorRules?.length
+        ? {
+            colorRules: view.colorRules.map((rule) => ({
+              id: rule.id,
+              color: rule.color,
+              ...(rule.cell ? { cell: rule.cell } : {}),
+              ...(rule.match === 'any' ? { match: 'any' } : {}),
+              conditions: rule.conditions.map((condition) => ({ ...condition })),
+            })),
+          }
+        : {}),
     })),
     ...(database.automations?.length
       ? {
