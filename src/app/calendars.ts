@@ -3,6 +3,15 @@
 import { useSyncExternalStore } from 'react';
 import { parseIcs } from '../core/ics';
 import type { CalendarEvent } from '../core/ics';
+import {
+  emptyReminderRules,
+  feedKey,
+  readReminderRules,
+  withEventReminders,
+  withFeedReminders,
+  withoutFeed,
+} from '../core/icsReminders';
+import type { CalendarReminderRules } from '../core/icsReminders';
 import { desktop } from './platform/desktop';
 import { newId } from './platform/files';
 
@@ -63,6 +72,10 @@ export function loadCalendars(): Promise<void> {
   return loaded;
 }
 
+export function getCalendars(): ExternalCalendar[] {
+  return calendars;
+}
+
 export function useCalendars(): ExternalCalendar[] {
   void loadCalendars();
   return useSyncExternalStore(
@@ -116,8 +129,17 @@ export async function followCalendar(url: string): Promise<number> {
   return events.length;
 }
 
-export function removeCalendar(id: string): Promise<void> {
-  return save(calendars.filter((calendar) => calendar.id !== id));
+export async function removeCalendar(id: string): Promise<void> {
+  await loadCalendars();
+  const gone = calendars.find((calendar) => calendar.id === id);
+  const rest = calendars.filter((calendar) => calendar.id !== id);
+  await save(rest);
+  // its reminders go with it, unless the same address is still followed under another name. one that had
+  // none leaves the file of reminders as it was, or never makes one
+  if (gone && !rest.some((calendar) => feedKey(calendar) === feedKey(gone))) {
+    await loadCalendarReminders();
+    if (rules.feeds[feedKey(gone)]) await saveRules(withoutFeed(rules, gone));
+  }
 }
 
 // followed calendars that are an hour old or more are fetched again, one that can't be reached keeps what
@@ -141,18 +163,81 @@ export async function refreshCalendars(force = false): Promise<void> {
   if (changed) await save(next);
 }
 
+// an event as the tasks calendar shows it, with the calendar it is from
+export type DayEvent = CalendarEvent & { calendar: string; calendarId: string };
+
 // every event on each day, from all the calendars
-export function eventsByDay(
-  list: ExternalCalendar[],
-): Map<string, Array<CalendarEvent & { calendar: string }>> {
-  const days = new Map<string, Array<CalendarEvent & { calendar: string }>>();
+export function eventsByDay(list: ExternalCalendar[]): Map<string, DayEvent[]> {
+  const days = new Map<string, DayEvent[]>();
   for (const calendar of list)
     for (const event of calendar.events) {
-      const entry = { ...event, calendar: calendar.name };
+      const entry = { ...event, calendar: calendar.name, calendarId: calendar.id };
       const day = days.get(event.date);
       if (day) day.push(entry);
       else days.set(event.date, [entry]);
     }
   for (const day of days.values()) day.sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
   return days;
+}
+
+// reminders for the events, kept in a file of their own so fetching a calendar again, which replaces its
+// events, never touches them and the events stay as the calendar sent them
+const RULES_FILE = '.morrow/calendar-reminders.json';
+let rules: CalendarReminderRules = emptyReminderRules();
+let rulesLoaded: Promise<void> | null = null;
+const ruleListeners = new Set<() => void>();
+
+function publishRules(next: CalendarReminderRules): void {
+  rules = next;
+  ruleListeners.forEach((listener) => listener());
+}
+
+export function loadCalendarReminders(): Promise<void> {
+  rulesLoaded ??= (async () => {
+    try {
+      const text = await desktop?.vault?.readText(RULES_FILE);
+      publishRules(text ? readReminderRules(JSON.parse(text)) : emptyReminderRules());
+    } catch {
+      // no reminders set for calendars yet
+    }
+  })();
+  return rulesLoaded;
+}
+
+export function getCalendarReminders(): CalendarReminderRules {
+  return rules;
+}
+
+export function useCalendarReminders(): CalendarReminderRules {
+  void loadCalendarReminders();
+  return useSyncExternalStore(
+    (listener) => {
+      ruleListeners.add(listener);
+      return () => ruleListeners.delete(listener);
+    },
+    () => rules,
+  );
+}
+
+async function saveRules(next: CalendarReminderRules): Promise<void> {
+  publishRules(next);
+  await desktop?.vault?.apply([
+    { op: 'write', path: RULES_FILE, text: `${JSON.stringify(next, null, 2)}\n` },
+  ]);
+}
+
+// the reminders every event of a calendar has, as minutes before each starts
+export async function setFeedReminders(calendar: ExternalCalendar, minutes: number[]): Promise<void> {
+  await loadCalendarReminders();
+  await saveRules(withFeedReminders(rules, calendar, minutes));
+}
+
+// an event's own reminders, which win over its calendar's. null gives it the calendar's again
+export async function setEventReminders(
+  calendar: ExternalCalendar,
+  event: CalendarEvent,
+  minutes: number[] | null,
+): Promise<void> {
+  await loadCalendarReminders();
+  await saveRules(withEventReminders(rules, calendar, event, minutes));
 }

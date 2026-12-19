@@ -65,6 +65,10 @@ export function Popover({
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // a picker opened from inside this panel, the reminders of a calendar, closes alone and leaves
+      // this one open
+      const layer = (event.target as HTMLElement | null)?.closest?.('.floating-layer');
+      if (layer && layer !== ref.current) return;
       event.stopPropagation();
       closeRef.current();
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });

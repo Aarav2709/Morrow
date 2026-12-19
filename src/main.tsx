@@ -17,6 +17,7 @@ import { emptyOldTrash } from './app/operations';
 import { startRecurring } from './app/recurring';
 import { startReminders } from './app/reminders';
 import { startFormulaAlerts } from './app/formulaAlerts';
+import { startCalendarReminders } from './app/calendarReminders';
 import { WorkspaceSession } from './storage/session';
 import { VaultRepository } from './storage/vaultRepository';
 import { App } from './app/App';
@@ -84,6 +85,7 @@ async function openWorkspace(): Promise<BootState> {
   emptyOldTrash();
   startReminders();
   startFormulaAlerts();
+  startCalendarReminders();
   void startPlugins();
   setInterval(() => emptyOldTrash(), 6 * 60 * 60 * 1000);
   if (session.problems.length > 0) {

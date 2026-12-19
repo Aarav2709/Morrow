@@ -3485,6 +3485,12 @@ td:hover .prop-empty,
   background: var(--c-blue);
   color: var(--c-blue-text);
 }
+.calendar-chip-bell {
+  flex: none;
+  margin-right: 3px;
+  vertical-align: -1px;
+  opacity: 0.8;
+}
 .calendar-chip-time {
   margin-right: 4px;
   font-variant-numeric: tabular-nums;
@@ -3519,6 +3525,57 @@ td:hover .prop-empty,
 .tasks-agenda-event {
   display: flex;
   gap: 8px;
+}
+.tasks-agenda-event-button {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.tasks-agenda-event-button:hover .tasks-agenda-text > span:first-child {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.tasks-agenda-event-button .calendar-chip-bell {
+  margin: 0 0 0 4px;
+  color: var(--text-muted);
+}
+/* an event from a calendar brought in, read only, with the reminders morrow keeps for it */
+.popover.event-reminders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 300px;
+  padding: 12px;
+}
+.event-reminders-title {
+  overflow-wrap: anywhere;
+}
+.event-reminders-description {
+  max-height: 120px;
+  margin: 0;
+  overflow: auto;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.event-reminders-label {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.event-reminders p {
+  margin: 0;
+}
+.event-reminders-reset {
+  align-self: flex-start;
 }
 .tasks-agenda-time {
   flex: none;
@@ -3556,10 +3613,24 @@ td:hover .prop-empty,
 }
 .calendars-list li {
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+.calendars-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 0;
+}
+/* the reminders every event of a calendar has, under its name */
+.calendars-reminders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 .calendars-name {
   display: flex;

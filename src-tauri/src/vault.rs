@@ -853,8 +853,8 @@ pub fn is_synced_path(relative: &str) -> bool {
         return false;
     }
     // what the vault keeps about itself goes to the other computers too: page order, flashcard progress,
-    // the types picked for properties, tag colours, the sidebar's own sections and the calendars shown with
-    // the tasks
+    // the types picked for properties, tag colours, the sidebar's own sections, the calendars shown with
+    // the tasks and the reminders set for their events
     if matches!(
         relative,
         ".morrow/workspace.json"
@@ -863,6 +863,7 @@ pub fn is_synced_path(relative: &str) -> bool {
             | ".morrow/tag-colors.json"
             | ".morrow/sidebar-sections.json"
             | ".morrow/calendars.json"
+            | ".morrow/calendar-reminders.json"
     ) || relative.starts_with(".morrow/emoji/")
     {
         return true;
@@ -1324,6 +1325,7 @@ mod tests {
         assert!(is_synced_path(".morrow/tag-colors.json"));
         assert!(is_synced_path(".morrow/sidebar-sections.json"));
         assert!(is_synced_path(".morrow/calendars.json"));
+        assert!(is_synced_path(".morrow/calendar-reminders.json"));
         assert!(is_synced_path(".morrow/emoji/party_cat.png"));
         assert!(is_synced_path("Notes/Page.md"));
     }

@@ -1,14 +1,18 @@
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Bell, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { dateKey, parseDateKey } from '../../core/daily';
+import { eventOffsets } from '../../core/icsReminders';
 import { displayTitle } from '../../core/model';
 import type { WorkspaceState } from '../../core/model';
 import { tasksByDay } from '../../core/tasks';
 import type { TaskRef } from '../../core/tasks';
-import { eventsByDay, useCalendars } from '../calendars';
+import { eventsByDay, setEventReminders, useCalendarReminders, useCalendars } from '../calendars';
+import type { DayEvent, ExternalCalendar } from '../calendars';
 import { describeTime } from '../editor/Structure';
 import { dateLocale, t } from '../i18n';
 import { captureToToday } from '../operations';
+import { Popover } from './Popover';
+import { ReminderOffsets } from './ReminderOffsets';
 import { TaskDetails } from './TaskDetails';
 import { usePreferences } from '../platform/preferences';
 import { run } from '../workspace';
@@ -42,6 +46,15 @@ export function TasksCalendar({
   const byDay = useMemo(() => tasksByDay(state, tasks), [state, tasks]);
   const [details, setDetails] = useState<TaskRef | null>(null);
   const events = useMemo(() => eventsByDay(calendars), [calendars]);
+  const rules = useCalendarReminders();
+  const calendarOf = (event: DayEvent) => calendars.find((calendar) => calendar.id === event.calendarId);
+  const [eventMenu, setEventMenu] = useState<{ anchor: HTMLElement; event: DayEvent } | null>(null);
+  const openEvent = (anchor: HTMLElement, event: DayEvent) =>
+    setEventMenu(eventMenu?.anchor === anchor ? null : { anchor, event });
+  const reminded = (event: DayEvent) => {
+    const calendar = calendarOf(event);
+    return !!calendar && eventOffsets(rules, calendar, event).minutes.length > 0;
+  };
 
   const days = useMemo(() => {
     if (mode === 'week') {
@@ -121,6 +134,8 @@ export function TasksCalendar({
                 className={`tasks-calendar-day${outside ? ' is-outside' : ''}${key === todayKey ? ' is-today' : ''}${key === selected ? ' is-selected' : ''}`}
                 onClick={() => setSelected(key)}
                 onKeyDown={(event) => {
+                  // a chip inside the day takes its own keys, or enter would pick the day and not open it
+                  if (event.target !== event.currentTarget) return;
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
                     setSelected(key);
@@ -129,10 +144,27 @@ export function TasksCalendar({
               >
                 <span className="tasks-calendar-date">{day.getDate()}</span>
                 {dayEvents.slice(0, limit).map((event) => (
-                  <span key={`e${event.uid}`} className="calendar-chip is-event" title={event.calendar}>
+                  <button
+                    type="button"
+                    key={`e${event.calendarId}:${event.uid}`}
+                    className="calendar-chip is-event"
+                    title={event.calendar}
+                    aria-haspopup="dialog"
+                    onClick={(click) => {
+                      click.stopPropagation();
+                      openEvent(click.currentTarget, event);
+                    }}
+                  >
+                    {reminded(event) && (
+                      <Bell
+                        size={10}
+                        className="calendar-chip-bell"
+                        aria-label={t('tasks.eventHasReminders')}
+                      />
+                    )}
                     {event.time && <span className="calendar-chip-time">{describeTime(event.time)}</span>}
                     {event.title || t('tasks.untitledEvent')}
-                  </span>
+                  </button>
                 ))}
                 {dayTasks.slice(0, Math.max(0, limit - dayEvents.length)).map((task) => (
                   <button
@@ -162,7 +194,18 @@ export function TasksCalendar({
         events={events.get(selected) ?? []}
         state={state}
         onDetails={setDetails}
+        onEvent={openEvent}
+        reminded={reminded}
       />
+      {eventMenu && (
+        <EventReminders
+          key={`${eventMenu.event.calendarId}:${eventMenu.event.uid}:${eventMenu.event.date}`}
+          anchor={eventMenu.anchor}
+          event={eventMenu.event}
+          calendar={calendarOf(eventMenu.event)}
+          onClose={() => setEventMenu(null)}
+        />
+      )}
       {details && (
         <TaskDetails
           key={`${details.pageId}:${details.index}`}
@@ -180,12 +223,16 @@ function DayAgenda({
   events,
   state,
   onDetails,
+  onEvent,
+  reminded,
 }: {
   dayKey: string;
   tasks: TaskRef[];
-  events: ReturnType<typeof eventsByDay> extends Map<string, infer V> ? V : never;
+  events: DayEvent[];
   state: WorkspaceState;
   onDetails: (task: TaskRef) => void;
+  onEvent: (anchor: HTMLElement, event: DayEvent) => void;
+  reminded: (event: DayEvent) => boolean;
 }) {
   const [draft, setDraft] = useState('');
   const date = parseDateKey(dayKey) ?? new Date();
@@ -203,14 +250,30 @@ function DayAgenda({
       {events.length > 0 && (
         <ul className="tasks-agenda-list">
           {events.map((event) => (
-            <li key={event.uid} className="tasks-agenda-event">
-              <span className="tasks-agenda-time">
-                {event.time ? describeTime(event.time) : t('tasks.allDay')}
-              </span>
-              <span className="tasks-agenda-text">
-                {event.title || t('tasks.untitledEvent')}
-                <span className="link-row-path">{event.calendar}</span>
-              </span>
+            <li key={`${event.calendarId}:${event.uid}`} className="tasks-agenda-event">
+              <button
+                type="button"
+                className="tasks-agenda-event-button"
+                aria-haspopup="dialog"
+                onClick={(click) => onEvent(click.currentTarget, event)}
+              >
+                <span className="tasks-agenda-time">
+                  {event.time ? describeTime(event.time) : t('tasks.allDay')}
+                </span>
+                <span className="tasks-agenda-text">
+                  <span>
+                    {event.title || t('tasks.untitledEvent')}
+                    {reminded(event) && (
+                      <Bell
+                        size={12}
+                        className="calendar-chip-bell"
+                        aria-label={t('tasks.eventHasReminders')}
+                      />
+                    )}
+                  </span>
+                  <span className="link-row-path">{event.calendar}</span>
+                </span>
+              </button>
             </li>
           ))}
         </ul>
@@ -273,5 +336,66 @@ function DayAgenda({
         </button>
       </form>
     </aside>
+  );
+}
+
+// an event from a calendar brought in, as the calendar has it: its title, day and notes can only change
+// there. what morrow adds is when to be reminded of it, kept apart so the calendar's events stay as sent
+function EventReminders({
+  anchor,
+  event,
+  calendar,
+  onClose,
+}: {
+  anchor: HTMLElement;
+  event: DayEvent;
+  calendar: ExternalCalendar | undefined;
+  onClose: () => void;
+}) {
+  const rules = useCalendarReminders();
+  // a calendar removed while its event is open leaves nothing to set reminders on
+  if (!calendar) return null;
+  const { minutes, own } = eventOffsets(rules, calendar, event);
+  const day = parseDateKey(event.date);
+  return (
+    <Popover anchor={anchor} onClose={onClose} label={t('tasks.eventReminders')} className="event-reminders">
+      <strong className="event-reminders-title">{event.title || t('tasks.untitledEvent')}</strong>
+      <span className="muted small">
+        {day
+          ? day.toLocaleDateString(dateLocale(), {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            })
+          : event.date}
+        {' · '}
+        {event.time ? describeTime(event.time) : t('tasks.allDay')}
+      </span>
+      <span className="muted small">{t('tasks.eventFrom', { calendar: calendar.name })}</span>
+      {event.description && <p className="event-reminders-description">{event.description}</p>}
+      <span className="event-reminders-label">{t('tasks.remindMe')}</span>
+      <ReminderOffsets
+        value={minutes}
+        onChange={(next) => void setEventReminders(calendar, event, next)}
+        allDay={!event.time}
+      />
+      {own ? (
+        <button
+          type="button"
+          className="button small event-reminders-reset"
+          onClick={() => void setEventReminders(calendar, event, null)}
+        >
+          {t('tasks.useCalendarDefault')}
+        </button>
+      ) : (
+        minutes.length > 0 && <span className="muted small">{t('tasks.eventUsesCalendar')}</span>
+      )}
+      {/* reminders follow the event's name, so they carry over to next year's date and to others named alike */}
+      {event.title.trim() && (
+        <p className="muted small">{t('tasks.eventReminderScope', { title: event.title.trim() })}</p>
+      )}
+      <p className="muted small">{t('tasks.eventLocked')}</p>
+    </Popover>
   );
 }
