@@ -43,7 +43,7 @@ import { Popover } from './Popover';
 import { ReminderOffsets } from './ReminderOffsets';
 import { TasksCalendar } from './TasksCalendar';
 import { describeDate, describeTime } from '../editor/Structure';
-import type { CalendarMode } from './TasksCalendar';
+import type { CalendarFocus, CalendarMode } from './TasksCalendar';
 
 function pathOf(state: WorkspaceState, id: PageId): string {
   return ancestorsOf(state.pages, id)
@@ -143,10 +143,14 @@ function readLayout(): TaskLayout {
   }
 }
 
-export function TasksView() {
+// focus opens the calendar on a day, from a notification of an event on it
+export function TasksView({ focus = null }: { focus?: CalendarFocus | null }) {
   const state = useWorkspace();
   const [filter, setFilter] = useState<TaskFilter>('open');
-  const [layout, setLayoutState] = useState<TaskLayout>(readLayout);
+  const [layout, setLayoutState] = useState<TaskLayout>(() => {
+    const saved = readLayout();
+    return focus && saved === 'list' ? 'month' : saved;
+  });
   const [calendarsMenu, setCalendarsMenu] = useState<HTMLElement | null>(null);
   const all = useMemo(() => collectTasks(state), [state]);
   const shown = all.filter((task) =>
@@ -233,7 +237,7 @@ export function TasksView() {
             </Popover>
           )}
           {layout !== 'list' ? (
-            <TasksCalendar mode={layout} tasks={all} state={state} />
+            <TasksCalendar mode={layout} tasks={all} state={state} focus={focus} />
           ) : shown.length === 0 ? (
             <div className="empty-state compact">
               <CheckSquare size={24} strokeWidth={1.5} />

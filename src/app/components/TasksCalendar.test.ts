@@ -18,7 +18,7 @@ afterEach(() => {
 const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 // the tasks calendar of a vault that follows a calendar of holidays, with one today
-async function mount() {
+async function mount(focus: { day: string; event: string | null } | null = null) {
   vi.resetModules();
   const today = dateKey(new Date());
   files.clear();
@@ -48,7 +48,9 @@ async function mount() {
   const host = document.createElement('main');
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(createElement(TasksCalendar, { mode: 'week', tasks: [], state: emptyWorkspace() })));
+  act(() =>
+    root!.render(createElement(TasksCalendar, { mode: 'week', tasks: [], state: emptyWorkspace(), focus })),
+  );
   await flush();
   return host;
 }
@@ -94,6 +96,12 @@ describe('an event from a followed calendar', () => {
     act(() => document.querySelector<HTMLButtonElement>('.event-reminders-reset')!.click());
     await flush();
     expect(JSON.parse(files.get('.morrow/calendar-reminders.json')!)).toEqual({ feeds: {} });
+  });
+
+  it('opens by itself on its day when a notification of it was clicked', async () => {
+    await mount({ day: dateKey(new Date()), event: 'h/c' });
+    const panel = document.querySelector('.event-reminders');
+    expect(panel?.textContent).toContain('Carnival');
   });
 
   it('opens from the day picked as well', async () => {

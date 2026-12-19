@@ -837,6 +837,16 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
     const fileId = anchor.startsWith('file:') ? anchor.slice(5) : null;
     // task:n opens at the page's nth checklist item, from Tasks and the tasks calendar
     const taskIndex = /^task:(\d+)$/.exec(anchor)?.[1];
+    // date:yyyy-mm-dd opens at the line with that date, from a reminder set on it
+    const dateAt = /^date:(\d{4}-\d{2}-\d{2})$/.exec(anchor)?.[1];
+    const hasDate = (node: ProseNode): boolean => {
+      let found = false;
+      node.descendants((child) => {
+        if (child.type.name === 'dateMention' && child.attrs.date === dateAt) found = true;
+        return !found;
+      });
+      return found;
+    };
     let tasksSeen = 0;
     const usesFile = (node: ProseNode): boolean =>
       ['image', 'fileAttachment'].includes(node.type.name) && node.attrs.fileId === fileId;
@@ -844,11 +854,13 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
       if (target !== null) return false;
       const hit = taskIndex
         ? node.type.name === 'taskItem' && tasksSeen++ === Number(taskIndex)
-        : fileId
-          ? usesFile(node)
-          : isBlockAnchor(anchor)
-            ? node.attrs.blockId === anchor.slice(1)
-            : node.type.name === 'heading' && foldText(node.textContent.trim()) === foldText(anchor.trim());
+        : dateAt
+          ? node.isTextblock && hasDate(node)
+          : fileId
+            ? usesFile(node)
+            : isBlockAnchor(anchor)
+              ? node.attrs.blockId === anchor.slice(1)
+              : node.type.name === 'heading' && foldText(node.textContent.trim()) === foldText(anchor.trim());
       if (hit) target = pos;
       return !hit;
     });

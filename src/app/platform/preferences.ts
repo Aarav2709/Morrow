@@ -45,6 +45,7 @@ export const SIDEBAR_MODULES = [
   'import',
   'archive',
   'trash',
+  'notifications',
 ] as const;
 export type SidebarModule = (typeof SIDEBAR_MODULES)[number];
 // everything in the sidebar in the order it is shown, in three groups: the links at the top, the sections
@@ -52,7 +53,7 @@ export type SidebarModule = (typeof SIDEBAR_MODULES)[number];
 export const SIDEBAR_GROUPS = {
   top: ['search', 'home', 'daily', 'tasks', 'templates', 'review', 'tags', 'graph', 'files', 'assistant'],
   sections: ['favorites', 'custom', 'pages'],
-  bottom: ['import', 'archive', 'trash', 'settings'],
+  bottom: ['import', 'archive', 'trash', 'notifications', 'settings'],
 } as const;
 export type SidebarItem =
   | (typeof SIDEBAR_GROUPS.top)[number]
@@ -128,7 +129,8 @@ export interface Preferences {
   // where new pictures and files go: beside the note they were added to, in a folder of the note's own, or in
   // the vault's one attachments folder
   attachmentFolder: AttachmentLayout;
-  // reminders set on dates in pages, shown by this computer when they are due
+  // reminders from before they were kept with their vault in .morrow/reminders.json. each moves there when
+  // its vault opens, the ones of other vaults wait here for theirs
   reminders: Reminder[];
   // how much of a split tab the first side takes
   splitShare: number;
@@ -315,6 +317,24 @@ function readCanvasSizes(raw: unknown): Record<string, CanvasSize> {
   return sizes;
 }
 
+// reminders as kept, any that is not one is let go. a task can have several, a day and a week early and when
+// it starts
+export function readReminderList(raw: unknown): Reminder[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (item: Partial<Reminder> | null): item is Reminder =>
+        !!item &&
+        typeof item.id === 'string' &&
+        typeof item.pageId === 'string' &&
+        typeof item.date === 'string' &&
+        typeof item.at === 'number' &&
+        (item.repeat === undefined || typeof item.repeat === 'string') &&
+        (item.task === undefined || typeof item.task === 'string'),
+    )
+    .slice(0, 2000);
+}
+
 // an order saved before an item existed gets it in its usual place
 function readSidebarOrder(raw: unknown): SidebarItem[] {
   const all = [...SIDEBAR_GROUPS.top, ...SIDEBAR_GROUPS.sections, ...SIDEBAR_GROUPS.bottom] as SidebarItem[];
@@ -387,20 +407,7 @@ function read(): Preferences {
         ? parsed.expanded.filter((id) => typeof id === 'string').slice(0, 2000)
         : [],
       canvasSizes: readCanvasSizes(parsed.canvasSizes),
-      reminders: Array.isArray(parsed.reminders)
-        ? parsed.reminders
-            .filter(
-              (item) =>
-                item &&
-                typeof item.id === 'string' &&
-                typeof item.pageId === 'string' &&
-                typeof item.date === 'string' &&
-                typeof item.at === 'number' &&
-                (item.task === undefined || typeof item.task === 'string'),
-            )
-            // a task can have several, a day and a week early and when it starts
-            .slice(0, 2000)
-        : [],
+      reminders: readReminderList(parsed.reminders),
       trashDays: ([30, 60, 90] as const).find((days) => days === parsed.trashDays) ?? 0,
       attachmentFolder: ATTACHMENT_LAYOUTS.find((layout) => layout === parsed.attachmentFolder) ?? 'beside',
       outlines: parsed.outlines !== false,

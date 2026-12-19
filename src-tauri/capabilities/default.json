@@ -11,6 +11,8 @@
     "core:window:allow-close",
     "core:window:allow-is-maximized",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-set-badge-count",
+    "core:window:allow-set-overlay-icon",
     "notification:default"
   ]
 }

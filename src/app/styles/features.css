@@ -5147,3 +5147,29 @@ button.calendar-chip {
 .db-color-swatch.is-picked {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+/* notifications, laid out like the archive: what it is about, when it was due, and what to do with it */
+.notification-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: transparent;
+}
+.notification-row.is-unread .notification-dot {
+  background: var(--accent);
+}
+.notification-row.is-unread .link-row-title {
+  font-weight: 600;
+}
+.notification-row.is-unread .link-row-meta {
+  color: var(--text-muted, var(--text-faint));
+}
+.notification-row.is-snoozed .link-row {
+  opacity: 0.6;
+}
+.notification-row .link-row-path {
+  font-weight: 400;
+}
+.notification-row .tree-icon {
+  color: var(--text-faint);
+}

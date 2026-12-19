@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Archive,
+  Bell,
   CalendarDays,
   CheckSquare,
   ChevronDown,
@@ -54,6 +55,7 @@ import {
   useSidebarSections,
 } from '../sidebarSections';
 import { useReviewLog } from '../review';
+import { useUnreadCount } from '../notifications';
 import { formatShortcut, runAction } from '../actions';
 import { t, useTranslation } from '../i18n';
 import { canOpenFolders, desktop } from '../platform/desktop';
@@ -130,6 +132,7 @@ function NavItem({
   onClick,
   hint,
   count,
+  badge,
 }: {
   icon: LucideIcon;
   label: string;
@@ -137,6 +140,8 @@ function NavItem({
   onClick: () => void;
   hint?: string;
   count?: number;
+  // a count that asks to be looked at, such as unread notifications, in the accent rather than muted
+  badge?: { count: number; label: string };
 }) {
   return (
     <button
@@ -148,13 +153,18 @@ function NavItem({
       <Icon size={16} strokeWidth={1.75} />
       <span className="nav-label">{label}</span>
       {count !== undefined && count > 0 && <span className="nav-count">{count}</span>}
+      {badge && badge.count > 0 && (
+        <span className="nav-badge" aria-label={badge.label}>
+          {badge.count > 99 ? '99+' : badge.count}
+        </span>
+      )}
       {hint && <kbd className="nav-hint">{hint}</kbd>}
     </button>
   );
 }
 
 export function Sidebar() {
-  const { t } = useTranslation();
+  const { t, tp } = useTranslation();
   // the sidebar catches up just after typing, so its counts and tree never hold up a keystroke
   const state = useDeferredValue(useWorkspace());
   const route = useActiveRoute();
@@ -192,6 +202,7 @@ export function Sidebar() {
   const reviewLog = useReviewLog();
   const cards = useMemo(() => collectCards(state), [state]);
   const dueCount = useMemo(() => dueCards(cards, reviewLog, new Date()).length, [cards, reviewLog]);
+  const unread = useUnreadCount();
   const [newMenu, setNewMenu] = useState<HTMLElement | null>(null);
   const [vaultMenu, setVaultMenu] = useState<{
     anchor: HTMLElement;
@@ -501,6 +512,15 @@ export function Sidebar() {
         active={route.name === 'trash'}
         count={trashCount}
         onClick={go(() => navigate({ name: 'trash' }))}
+      />
+    ),
+    notifications: shown('notifications') && (
+      <NavItem
+        icon={Bell}
+        label={t('sidebar.notifications')}
+        active={route.name === 'notifications'}
+        badge={{ count: unread, label: tp('notifications.unread', unread, { count: unread }) }}
+        onClick={go(() => navigate({ name: 'notifications' }))}
       />
     ),
     settings: (

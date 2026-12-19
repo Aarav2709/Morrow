@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Archive,
   ArrowLeft,
+  Bell,
   ArrowRight,
   ArrowRightLeft,
   Bot,
@@ -534,6 +535,14 @@ export const ACTIONS: Action[] = [
     icon: Archive,
     keywords: 'archived old pages',
     run: () => navigate({ name: 'archive' }),
+  },
+  {
+    id: 'go.notifications',
+    label: 'Go to notifications',
+    group: 'General',
+    icon: Bell,
+    keywords: 'reminders alerts unread missed inbox',
+    run: () => navigate({ name: 'notifications' }),
   },
   {
     id: 'page.find',

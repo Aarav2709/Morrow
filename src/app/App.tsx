@@ -13,6 +13,8 @@ import { SearchView } from './components/SearchView';
 import { Sidebar } from './components/Sidebar';
 import { HomeView } from './components/Home';
 import { ArchiveView, TasksView, TrashView } from './components/Views';
+import { NotificationsView } from './components/NotificationsView';
+import { flushNotifications } from './notifications';
 import { TemplatesView } from './components/TemplatesView';
 import { JournalView } from './components/JournalView';
 import { FilesView } from './components/FilesView';
@@ -261,6 +263,7 @@ function useLifecycle() {
         commitEditors();
         flushPlaces();
         await session.flush();
+        await flushNotifications();
         await writeAutoBackup();
         return;
       }
@@ -316,7 +319,14 @@ function viewFor(route: Route) {
     case 'page':
       return <PageView key={route.id} id={route.id} find={route.find} anchor={route.anchor ?? null} />;
     case 'tasks':
-      return <TasksView />;
+      return (
+        <TasksView
+          key={route.day ? `${route.day}|${route.event ?? ''}` : ''}
+          focus={route.day ? { day: route.day, event: route.event ?? null } : null}
+        />
+      );
+    case 'notifications':
+      return <NotificationsView />;
     case 'templates':
       return <TemplatesView />;
     case 'journal':

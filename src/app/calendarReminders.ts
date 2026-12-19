@@ -4,7 +4,7 @@ import { dueEventReminders, eventStart } from '../core/icsReminders';
 import type { DueEventReminder } from '../core/icsReminders';
 import { getCalendarReminders, getCalendars, loadCalendarReminders, loadCalendars } from './calendars';
 import { dateLocale, t } from './i18n';
-import { desktop } from './platform/desktop';
+import { logNotifications, whileAwake } from './notifications';
 
 const KEY = 'morrow.calendarReminders';
 const CHECK_EVERY_MS = 30_000;
@@ -64,8 +64,16 @@ export async function checkCalendarReminders(now = Date.now()): Promise<void> {
   const fresh = dueEventReminders(getCalendars(), getCalendarReminders(), since, now).filter(
     (item) => !told.keys.includes(item.key),
   );
-  for (const item of fresh)
-    desktop?.notify?.(item.event.title || t('tasks.untitledEvent'), eventReminderBody(item), null);
+  logNotifications(
+    fresh.map((item) => ({
+      kind: 'event' as const,
+      title: item.event.title || t('tasks.untitledEvent'),
+      body: eventReminderBody(item),
+      at: item.at,
+      target: { calendarId: item.feed.id, uid: item.event.uid, date: item.event.date },
+    })),
+    now,
+  );
   writeTold({
     checkedAt: Math.max(now, told.checkedAt),
     keys: [...told.keys, ...fresh.map((item) => item.key)],
@@ -73,8 +81,5 @@ export async function checkCalendarReminders(now = Date.now()): Promise<void> {
 }
 
 export function startCalendarReminders(): () => void {
-  const check = () => void checkCalendarReminders().catch(() => undefined);
-  check();
-  const timer = setInterval(check, CHECK_EVERY_MS);
-  return () => clearInterval(timer);
+  return whileAwake(() => void checkCalendarReminders().catch(() => undefined), CHECK_EVERY_MS);
 }

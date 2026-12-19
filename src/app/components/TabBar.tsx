@@ -1,5 +1,6 @@
 import {
   Archive,
+  Bell,
   Bot,
   CalendarCheck,
   Columns2,
@@ -50,6 +51,7 @@ const VIEW_ICONS: Record<string, LucideIcon> = {
   tasks: CalendarCheck,
   trash: Trash2,
   archive: Archive,
+  notifications: Bell,
   files: Paperclip,
   tags: Hash,
   review: GraduationCap,
@@ -70,6 +72,8 @@ function getViewTitle(name: string): string {
       return t('sidebar.trash');
     case 'archive':
       return t('sidebar.archive');
+    case 'notifications':
+      return t('sidebar.notifications');
     case 'files':
       return t('files.title');
     case 'tags':

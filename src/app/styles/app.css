@@ -404,6 +404,21 @@ kbd,
   font-variant-numeric: tabular-nums;
 }
 
+/* unread notifications ask to be seen, unlike the quiet counts of the trash and archive */
+.nav-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .nav-hint {
   opacity: 0;
   transition: opacity 120ms var(--ease);

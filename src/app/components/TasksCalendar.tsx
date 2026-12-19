@@ -1,5 +1,5 @@
 import { Bell, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { dateKey, parseDateKey } from '../../core/daily';
 import { eventOffsets } from '../../core/icsReminders';
 import { displayTitle } from '../../core/model';
@@ -18,6 +18,14 @@ import { usePreferences } from '../platform/preferences';
 import { run } from '../workspace';
 
 export type CalendarMode = 'month' | 'week';
+// a day to open the calendar on, and an event on it to open as well, its calendar's id and its own
+export interface CalendarFocus {
+  day: string;
+  event: string | null;
+}
+
+export const eventFocusKey = (event: Pick<DayEvent, 'calendarId' | 'uid'>) =>
+  `${event.calendarId}/${event.uid}`;
 
 const addDays = (date: Date, days: number) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
@@ -33,16 +41,18 @@ export function TasksCalendar({
   mode,
   tasks,
   state,
+  focus = null,
 }: {
   mode: CalendarMode;
   tasks: TaskRef[];
   state: WorkspaceState;
+  focus?: CalendarFocus | null;
 }) {
   const { weekStart } = usePreferences();
   const calendars = useCalendars();
   const todayKey = dateKey(new Date());
-  const [cursor, setCursor] = useState(() => new Date());
-  const [selected, setSelected] = useState(todayKey);
+  const [cursor, setCursor] = useState(() => (focus && parseDateKey(focus.day)) || new Date());
+  const [selected, setSelected] = useState(focus && parseDateKey(focus.day) ? focus.day : todayKey);
   const byDay = useMemo(() => tasksByDay(state, tasks), [state, tasks]);
   const [details, setDetails] = useState<TaskRef | null>(null);
   const events = useMemo(() => eventsByDay(calendars), [calendars]);
@@ -51,6 +61,13 @@ export function TasksCalendar({
   const [eventMenu, setEventMenu] = useState<{ anchor: HTMLElement; event: DayEvent } | null>(null);
   const openEvent = (anchor: HTMLElement, event: DayEvent) =>
     setEventMenu(eventMenu?.anchor === anchor ? null : { anchor, event });
+  // the event a notification led to opens once it is shown, which waits for the calendars to be read
+  const pending = useRef(focus?.event ?? null);
+  const shownEvent = (element: HTMLElement | null, event: DayEvent) => {
+    if (!element || pending.current !== eventFocusKey(event)) return;
+    pending.current = null;
+    setEventMenu({ anchor: element, event });
+  };
   const reminded = (event: DayEvent) => {
     const calendar = calendarOf(event);
     return !!calendar && eventOffsets(rules, calendar, event).minutes.length > 0;
@@ -195,6 +212,7 @@ export function TasksCalendar({
         state={state}
         onDetails={setDetails}
         onEvent={openEvent}
+        onShown={shownEvent}
         reminded={reminded}
       />
       {eventMenu && (
@@ -224,6 +242,7 @@ function DayAgenda({
   state,
   onDetails,
   onEvent,
+  onShown,
   reminded,
 }: {
   dayKey: string;
@@ -232,6 +251,7 @@ function DayAgenda({
   state: WorkspaceState;
   onDetails: (task: TaskRef) => void;
   onEvent: (anchor: HTMLElement, event: DayEvent) => void;
+  onShown: (element: HTMLElement | null, event: DayEvent) => void;
   reminded: (event: DayEvent) => boolean;
 }) {
   const [draft, setDraft] = useState('');
@@ -255,6 +275,7 @@ function DayAgenda({
                 type="button"
                 className="tasks-agenda-event-button"
                 aria-haspopup="dialog"
+                ref={(element) => onShown(element, event)}
                 onClick={(click) => onEvent(click.currentTarget, event)}
               >
                 <span className="tasks-agenda-time">

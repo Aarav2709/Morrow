@@ -382,6 +382,8 @@ export interface DesktopBridge {
   writeAutoBackup(json: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
   showBackupsFolder(): Promise<void>;
   notify?(title: string, body: string, pageId: string | null): void;
+  // the number of unread notifications on morrow's taskbar button or dock icon, 0 takes it away
+  setBadge?(count: number): void;
   exportPdf(name: string): Promise<{ ok: true; path: string } | { ok: false; error: string | null }>;
   exportPng?(
     name: string,
