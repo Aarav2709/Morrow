@@ -801,6 +801,21 @@ textarea.text-input.small {
   flex: 1;
   min-width: 0;
 }
+.db-option-list li.is-hidden .db-prop-name {
+  color: var(--text-muted);
+}
+/* show all and hide all above the properties of a view */
+.db-prop-all {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.db-prop-all .link-button:disabled {
+  color: var(--text-faint);
+  text-decoration: none;
+  cursor: default;
+}
 .db-hint {
   padding: 24px 0;
 }
@@ -996,6 +1011,15 @@ textarea.text-input.small {
 }
 .db-title-input:focus {
   outline: none;
+}
+/* a name in a view that wraps shows all of it, over as many lines as it needs */
+.db-title-input.db-title-wrap {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
 }
 .db-open {
   opacity: 0;
@@ -1207,6 +1231,31 @@ td:hover .prop-empty,
 }
 .db-list .db-card-props {
   margin-left: auto;
+}
+/* a card that does not wrap keeps each value to one line, a list that does not keeps its values to one line
+   beside the name, and one that wraps shows the name and values whole */
+.db-card.is-clipped .db-card-props .prop-text,
+.db-list:not(.is-wrapped) .db-card-props .prop-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.db-list:not(.is-wrapped) .db-card-props {
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+}
+.db-list.is-wrapped .link-row-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.db-list.is-wrapped .db-card-props {
+  justify-content: flex-end;
+  max-width: 60%;
 }
 .db-calendar-head {
   display: flex;

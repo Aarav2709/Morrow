@@ -13,6 +13,7 @@ import {
   Filter,
   GalleryVerticalEnd,
   GanttChart,
+  GripVertical,
   LayoutDashboard,
   LayoutList,
   LayoutTemplate,
@@ -41,7 +42,9 @@ import {
   rowsOf,
   TITLE_PROP,
   moveKey,
+  placeColumn,
   viewColumns,
+  wrapsValues,
   VIEW_LABELS,
   visibleRows,
   newView,
@@ -86,7 +89,7 @@ import { AutomationsPanel } from './AutomationsPanel';
 import { DashboardView } from './DashboardView';
 import { FormView } from './FormView';
 import { TimelineView } from './TimelineView';
-import { Chip, DraftInput, NewProperty, PropertyDisplay, PropertyInput } from './PropertyValue';
+import { Chip, DraftInput, NewProperty, PropertyDisplay, PropertyInput, WrappedText } from './PropertyValue';
 import { PropertySettings } from './PropertySettings';
 import { dateLocale, t, tp } from '../../i18n';
 import { filterLabel, propLabel, viewLabel, viewName } from '../../i18n/labels';
@@ -323,9 +326,9 @@ export function DatabaseView({
                 onToggleAll={toggleAllRows}
               />
             ) : view.type === 'list' ? (
-              <ListView rows={shown} props={visible} database={database} />
+              <ListView rows={shown} props={visible} database={database} wrap={wrapsValues(view)} />
             ) : (
-              <GalleryView rows={shown} props={visible} database={database} />
+              <GalleryView rows={shown} props={visible} database={database} wrap={wrapsValues(view)} />
             );
           const grouped = !!view.groupBy && database.properties.some((prop) => prop.id === view.groupBy);
           return grouped ? (
@@ -1089,37 +1092,7 @@ function Toolbar({
           label={t('database.properties')}
           className="db-panel"
         >
-          <ul className="db-prop-list">
-            {database.properties.map((prop) => {
-              const hidden = view.hidden.includes(prop.id);
-              return (
-                <li key={prop.id}>
-                  <span className="db-prop-name">{prop.name}</span>
-                  <span className="muted small">{propLabel(prop.type)}</span>
-                  <button
-                    type="button"
-                    className="icon-button tiny"
-                    aria-label={
-                      hidden
-                        ? t('database.showProp', { name: prop.name })
-                        : t('database.hideProp', { name: prop.name })
-                    }
-                    disabled={!editable}
-                    onClick={() =>
-                      updateView(dbId, view.id, (current) => ({
-                        ...current,
-                        hidden: hidden
-                          ? current.hidden.filter((id) => id !== prop.id)
-                          : [...current.hidden, prop.id],
-                      }))
-                    }
-                  >
-                    {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <ViewProperties dbId={dbId} database={database} view={view} editable={editable} />
           {editable && <NewProperty dbId={dbId} database={database} />}
           {editable && unclaimed.length > 0 && (
             <>
@@ -1154,6 +1127,158 @@ function Toolbar({
         </Popover>
       )}
     </div>
+  );
+}
+
+// the properties a view shows, in the order it shows them: each can be hidden or dragged to another place,
+// all at once shown or hidden, and a table, list, board or gallery can wrap long values over more lines
+function ViewProperties({
+  dbId,
+  database,
+  view,
+  editable,
+}: {
+  dbId: PageId;
+  database: DatabaseDef;
+  view: ViewDef;
+  editable: boolean;
+}) {
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const listed = viewColumns(view, database.properties).filter(
+    (column): column is PropDef => column !== TITLE_PROP,
+  );
+  const move = (key: string, index: number) =>
+    index >= 0 &&
+    index < listed.length &&
+    updateView(dbId, view.id, (current) => ({
+      ...current,
+      columns: placeColumn(current, database.properties, key, index),
+    }));
+  const allShown = listed.every((prop) => !view.hidden.includes(prop.id));
+  const allHidden = listed.every((prop) => view.hidden.includes(prop.id));
+  // only these show the properties of their rows in order, the others place rows by a date or ask for values
+  const laidOut =
+    view.type === 'table' || view.type === 'list' || view.type === 'board' || view.type === 'gallery';
+  const wrapLabel =
+    view.type === 'table' || view.type === 'list'
+      ? t('database.wrapAllColumns')
+      : t('database.wrapAllProperties');
+  return (
+    <>
+      {editable && listed.length > 1 && (
+        <div className="db-prop-all">
+          <button
+            type="button"
+            className="link-button small"
+            disabled={allShown}
+            onClick={() => updateView(dbId, view.id, (current) => ({ ...current, hidden: [] }))}
+          >
+            {t('database.showAllProps')}
+          </button>
+          <button
+            type="button"
+            className="link-button small"
+            disabled={allHidden}
+            onClick={() =>
+              updateView(dbId, view.id, (current) => ({
+                ...current,
+                hidden: database.properties.map((prop) => prop.id),
+              }))
+            }
+          >
+            {t('database.hideAllProps')}
+          </button>
+        </div>
+      )}
+      <ul className="db-prop-list db-option-list">
+        {listed.map((prop, index) => {
+          const hidden = view.hidden.includes(prop.id);
+          return (
+            <li
+              key={prop.id}
+              className={`${dragging === prop.id ? 'is-dragging' : ''}${over === prop.id && dragging !== prop.id ? ' is-over' : ''}${hidden ? ' is-hidden' : ''}`}
+              onDragOver={(event) => {
+                if (!dragging) return;
+                event.preventDefault();
+                setOver(prop.id);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (dragging) move(dragging, index);
+                setDragging(null);
+                setOver(null);
+              }}
+            >
+              {editable && laidOut && (
+                <button
+                  type="button"
+                  className="icon-button tiny drag-grip"
+                  draggable
+                  aria-label={t('database.moveOptionAria', { name: prop.name })}
+                  title={t('database.moveOptionHint')}
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', prop.id);
+                    setDragging(prop.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragging(null);
+                    setOver(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                    event.preventDefault();
+                    move(prop.id, index + (event.key === 'ArrowUp' ? -1 : 1));
+                  }}
+                >
+                  <GripVertical size={13} />
+                </button>
+              )}
+              <span className="db-prop-name">{prop.name}</span>
+              <span className="muted small">{propLabel(prop.type)}</span>
+              <button
+                type="button"
+                className="icon-button tiny"
+                aria-label={
+                  hidden
+                    ? t('database.showProp', { name: prop.name })
+                    : t('database.hideProp', { name: prop.name })
+                }
+                disabled={!editable}
+                onClick={() =>
+                  updateView(dbId, view.id, (current) => ({
+                    ...current,
+                    hidden: hidden
+                      ? current.hidden.filter((id) => id !== prop.id)
+                      : [...current.hidden, prop.id],
+                  }))
+                }
+              >
+                {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {laidOut && (
+        <label className="field-inline">
+          <span>{wrapLabel}</span>
+          <Switch
+            label={wrapLabel}
+            checked={wrapsValues(view)}
+            disabled={!editable}
+            onChange={(wrap) =>
+              updateView(dbId, view.id, (current) => {
+                const { wrap: _old, ...rest } = current;
+                // the layout's own way is not written down, so the file only says so when it differs
+                return wrap === wrapsValues(rest) ? rest : { ...rest, wrap };
+              })
+            }
+          />
+        </label>
+      )}
+    </>
   );
 }
 
@@ -1262,21 +1387,44 @@ interface ViewProps {
   editable: boolean;
 }
 
-function RowTitle({ row, editable, autoFocus }: { row: PageMeta; editable: boolean; autoFocus?: boolean }) {
+function RowTitle({
+  row,
+  editable,
+  autoFocus,
+  wrap = false,
+}: {
+  row: PageMeta;
+  editable: boolean;
+  autoFocus?: boolean;
+  wrap?: boolean;
+}) {
+  const rename = (title: string) => run({ type: 'page.rename', id: row.id, title, now: Date.now() });
   return (
     <div className="db-title">
       <span className="tree-icon">
         <PageIcon page={row} />
       </span>
-      <DraftInput
-        type="text"
-        label={t('database.name')}
-        className="db-title-input"
-        value={row.title}
-        placeholder={t('page.untitled')}
-        editable={editable}
-        onCommit={(title) => run({ type: 'page.rename', id: row.id, title, now: Date.now() })}
-      />
+      {wrap ? (
+        <WrappedText
+          label={t('database.name')}
+          className="db-title-input db-title-wrap"
+          value={row.title}
+          placeholder={t('page.untitled')}
+          editable={editable}
+          singleLine
+          onCommit={rename}
+        />
+      ) : (
+        <DraftInput
+          type="text"
+          label={t('database.name')}
+          className="db-title-input"
+          value={row.title}
+          placeholder={t('page.untitled')}
+          editable={editable}
+          onCommit={rename}
+        />
+      )}
       {autoFocus && <FocusLast />}
       <button
         type="button"
@@ -1489,6 +1637,7 @@ function TableView({
   }, [frozenRowCount, rows.length]);
   const columns = viewColumns(view, props);
   const keyOf = (column: (typeof columns)[number]) => (column === TITLE_PROP ? TITLE_PROP : column.id);
+  const wrap = wrapsValues(view);
   const moveColumn = (key: string, before: string) =>
     updateView(dbId, view.id, (current) => ({
       ...current,
@@ -1550,7 +1699,10 @@ function TableView({
       ref={wrapRef}
       data-frozen-rows={frozenRows || undefined}
     >
-      <table className={`db-table${editable ? ' is-filled' : ''}`} style={{ width: total }}>
+      <table
+        className={`db-table${editable ? ' is-filled' : ''}${wrap ? ' is-wrapped' : ''}`}
+        style={{ width: total }}
+      >
         <colgroup>
           {editable && <col className="db-col-select" style={{ width: SELECT_WIDTH }} />}
           {columns.map((column) => (
@@ -1699,7 +1851,7 @@ function TableView({
                 {columns.map((column, index) =>
                   column === TITLE_PROP ? (
                     <td key={TITLE_PROP} className={`db-col-title${stuckClass(index)}`} style={stuck(index)}>
-                      <RowTitle row={row} editable={editable} autoFocus={focusNew === row.id} />
+                      <RowTitle row={row} editable={editable} autoFocus={focusNew === row.id} wrap={wrap} />
                     </td>
                   ) : (
                     <td
@@ -1711,7 +1863,7 @@ function TableView({
                       }
                       style={stuck(index)}
                     >
-                      <PropertyInput dbId={dbId} prop={column} row={row} editable={editable} />
+                      <PropertyInput dbId={dbId} prop={column} row={row} editable={editable} wrap={wrap} />
                     </td>
                   ),
                 )}
@@ -1818,11 +1970,13 @@ function Card({
   props,
   database,
   cover,
+  wrap = true,
 }: {
   row: PageMeta;
   props: PropDef[];
   database: DatabaseDef;
   cover?: boolean;
+  wrap?: boolean;
 }) {
   const state = useWorkspace();
   const [image, setImage] = useState<string | null>(null);
@@ -1843,7 +1997,7 @@ function Card({
     };
   }, [firstImage]);
   return (
-    <button type="button" className="db-card" onClick={() => openPage(row.id)}>
+    <button type="button" className={`db-card${wrap ? '' : ' is-clipped'}`} onClick={() => openPage(row.id)}>
       {cover && (
         <span className="db-cover">
           {image ? <img src={image} alt="" /> : <span className="db-cover-empty" />}
@@ -1951,7 +2105,7 @@ function BoardView({ dbId, database, view, rows, props, editable }: ViewProps) {
                   event.dataTransfer.effectAllowed = 'move';
                 }}
               >
-                <Card row={row} props={shown} database={database} />
+                <Card row={row} props={shown} database={database} wrap={wrapsValues(view)} />
               </div>
             ))}
             {editable && (
@@ -2117,9 +2271,19 @@ function CalendarView({ dbId, database, view, rows, editable }: Omit<ViewProps, 
   );
 }
 
-function ListView({ rows, props, database }: { rows: PageMeta[]; props: PropDef[]; database: DatabaseDef }) {
+function ListView({
+  rows,
+  props,
+  database,
+  wrap,
+}: {
+  rows: PageMeta[];
+  props: PropDef[];
+  database: DatabaseDef;
+  wrap: boolean;
+}) {
   return (
-    <ul className="link-list db-list">
+    <ul className={`link-list db-list${wrap ? ' is-wrapped' : ''}`}>
       {rows.map((row) => (
         <li key={row.id}>
           <button type="button" className="link-row" onClick={() => openPage(row.id)}>
@@ -2143,15 +2307,17 @@ function GalleryView({
   rows,
   props,
   database,
+  wrap,
 }: {
   rows: PageMeta[];
   props: PropDef[];
   database: DatabaseDef;
+  wrap: boolean;
 }) {
   return (
     <div className="db-gallery">
       {rows.map((row) => (
-        <Card key={row.id} row={row} props={props} database={database} cover />
+        <Card key={row.id} row={row} props={props} database={database} cover wrap={wrap} />
       ))}
     </div>
   );

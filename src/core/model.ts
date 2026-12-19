@@ -197,6 +197,9 @@ export interface ViewDef {
   frozenRows?: number;
   // the tiles of a dashboard view, in order
   widgets?: Widget[];
+  // whether long values show over as many lines as they need, missing for the layout's own way, see
+  // core/database wrapsValues
+  wrap?: boolean;
 }
 
 export interface DatabaseDef {

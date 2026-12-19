@@ -225,6 +225,7 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
             .slice(0, 200),
         }
       : {}),
+    ...(typeof raw.wrap === 'boolean' ? { wrap: raw.wrap } : {}),
   };
 }
 

@@ -209,6 +209,31 @@ describe('frontmatter from other apps', () => {
     });
     await session.close();
   });
+  it("keeps each view's wrapping in the database file next to keys it does not know", async () => {
+    const vault = new MemoryVault({
+      'Tasks.md':
+        '---\nkind: database\nowner: Ursula\ndatabase:\n  properties: []\n  views:\n    - id: t\n      name: Table\n      type: table\n    - id: g\n      name: Gallery\n      type: gallery\n      wrap: false\n---\n',
+    });
+    const session = await open(vault);
+    const tasks = idOf(session, 'Tasks');
+    const database = session.getState().pages[tasks]!.database!;
+    expect(database.views.map((view) => view.wrap)).toEqual([undefined, false]);
+    await runAll(session, [
+      {
+        type: 'database.set',
+        id: tasks,
+        database: { ...database, views: database.views.map((view) => ({ ...view, wrap: true })) },
+        now: 2,
+      },
+    ]);
+    const text = vault.text('Tasks.md') ?? '';
+    expect(text).toContain('owner: Ursula');
+    expect(text.match(/wrap: true/g)).toHaveLength(2);
+    await session.close();
+    const reopened = await open(vault);
+    expect(reopened.getState().pages[tasks]!.database!.views.map((view) => view.wrap)).toEqual([true, true]);
+    await reopened.close();
+  });
 });
 
 describe('importing notes with frontmatter', () => {

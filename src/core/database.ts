@@ -786,6 +786,36 @@ export function viewColumns(view: ViewDef, props: PropDef[]): Array<typeof TITLE
   return [...placed, ...all.filter((column) => !order.includes(keyOf(column)))];
 }
 
+// the key a view's column order keeps for a column
+export function columnKey(column: typeof TITLE_PROP | PropDef): string {
+  return column === TITLE_PROP ? TITLE_PROP : column.id;
+}
+
+// the view's column order with one property moved to a place among the properties, for the properties panel
+// that lists them without the name column, so the name column stays where it was
+export function placeColumn(view: ViewDef, props: PropDef[], key: string, index: number): string[] {
+  const keys = viewColumns(view, props).map(columnKey);
+  if (key === TITLE_PROP || !keys.includes(key)) return keys;
+  const rest = keys.filter((item) => item !== key);
+  const listed = rest.filter((item) => item !== TITLE_PROP);
+  const at = Math.max(0, Math.min(index, listed.length));
+  // before the property now at that place, or just after the last one
+  const spot =
+    at < listed.length
+      ? rest.indexOf(listed[at]!)
+      : listed.length
+        ? rest.indexOf(listed[listed.length - 1]!) + 1
+        : rest.length;
+  rest.splice(spot, 0, key);
+  return rest;
+}
+
+// whether a view shows long values over as many lines as they need. cards always showed them whole, so a
+// board or gallery wraps unless it is turned off, and a table or list keeps each value to one line
+export function wrapsValues(view: ViewDef): boolean {
+  return view.wrap ?? (view.type === 'board' || view.type === 'gallery');
+}
+
 // moves one key before another in a list of keys, for dragging columns and views
 export function moveKey(keys: string[], key: string, before: string): string[] {
   if (key === before) return keys;

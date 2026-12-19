@@ -2,6 +2,7 @@ import { DateField } from '../MonthPicker';
 import { rowsOf } from '../../../core/database';
 import { Check, ExternalLink, FileText, Image as ImageIcon, Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ChangeEvent, KeyboardEvent } from 'react';
 import { fileName, formatValue, formulaResult } from '../../../core/database';
 import { displayTitle } from '../../../core/model';
 import { findPagesByTitle, resolveLinkTarget } from '../../../core/search';
@@ -278,17 +279,20 @@ export function formatDay(key: string): string {
   return date.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-// the editor for one value of one row, used in table cells and on row pages
+// the editor for one value of one row, used in table cells and on row pages. wrap shows text over as many
+// lines as it needs, for a view that wraps all its columns
 export function PropertyInput({
   dbId,
   prop,
   row,
   editable,
+  wrap = false,
 }: {
   dbId: PageId;
   prop: PropDef;
   row: PageMeta;
   editable: boolean;
+  wrap?: boolean;
 }) {
   const value = row.properties[prop.id] ?? null;
   const [picker, setPicker] = useState<HTMLElement | null>(null);
@@ -369,13 +373,23 @@ export function PropertyInput({
     case 'url':
       return (
         <span className="prop-url">
-          <DraftInput
-            type="url"
-            label={label}
-            value={typeof value === 'string' ? value : ''}
-            editable={editable}
-            onCommit={(text) => setValue(row.id, prop.id, text.trim() || null)}
-          />
+          {wrap ? (
+            <WrappedText
+              label={label}
+              value={typeof value === 'string' ? value : ''}
+              editable={editable}
+              singleLine
+              onCommit={(text) => setValue(row.id, prop.id, text.trim() || null)}
+            />
+          ) : (
+            <DraftInput
+              type="url"
+              label={label}
+              value={typeof value === 'string' ? value : ''}
+              editable={editable}
+              onCommit={(text) => setValue(row.id, prop.id, text.trim() || null)}
+            />
+          )}
           {typeof value === 'string' && /^https?:\/\//i.test(value) && (
             <button
               type="button"
@@ -421,12 +435,14 @@ export function PropertyInput({
     }
     default: {
       const text = typeof value === 'string' ? value : value === null ? '' : String(value);
-      if (prop.type === 'text' && prop.wrap)
+      if ((prop.type === 'text' && prop.wrap) || wrap)
         return (
           <WrappedText
             label={label}
             value={text}
             editable={editable}
+            // only text holds more than one line, anything else wraps just to be read
+            singleLine={prop.type !== 'text'}
             onCommit={(next) => setValue(row.id, prop.id, next || null)}
           />
         );
@@ -444,56 +460,41 @@ export function PropertyInput({
 }
 
 // text shown in full, over as many lines as it needs. the box grows with what is typed, enter saves it and
-// shift and enter starts a new line
-function WrappedText({
+// shift and enter starts a new line, unless it is a single line such as a name that only wraps to be read
+export function WrappedText({
   label,
   value,
   editable,
   onCommit,
+  className = 'prop-input prop-wrap',
+  placeholder,
+  singleLine = false,
 }: {
   label: string;
   value: string;
   editable: boolean;
   onCommit: (text: string) => void;
+  className?: string;
+  placeholder?: string;
+  singleLine?: boolean;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const shown = draft ?? value;
-  useLayoutEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    element.style.height = 'auto';
-    element.style.height = `${element.scrollHeight}px`;
-  }, [shown]);
-  const commit = () => {
-    if (draft !== null && draft !== value) onCommit(draft);
-    setDraft(null);
-  };
   return (
-    <textarea
-      ref={box}
-      className="prop-input prop-wrap"
-      aria-label={label}
-      rows={1}
-      value={shown}
-      readOnly={!editable}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' && !event.shiftKey) {
-          event.preventDefault();
-          commit();
-          event.currentTarget.blur();
-        } else if (event.key === 'Escape') {
-          setDraft(null);
-          event.currentTarget.blur();
-        }
-      }}
+    <DraftInput
+      type="text"
+      label={label}
+      value={value}
+      editable={editable}
+      onCommit={onCommit}
+      className={className}
+      placeholder={placeholder}
+      wrap
+      multiline={!singleLine}
     />
   );
 }
 
-// keeps typing local and saves on blur or enter, so every keystroke is not a separate change
+// keeps typing local and saves on blur or enter, so every keystroke is not a separate change. wrap shows it
+// in a box that grows to as many lines as the text needs, and multiline lets shift and enter start a new one
 export function DraftInput({
   type,
   label,
@@ -504,6 +505,8 @@ export function DraftInput({
   className,
   autoFocus,
   onDone,
+  wrap = false,
+  multiline = false,
 }: {
   type: 'text' | 'number' | 'url';
   label: string;
@@ -515,15 +518,37 @@ export function DraftInput({
   autoFocus?: boolean;
   // called when the input loses focus, changed or not
   onDone?: () => void;
+  wrap?: boolean;
+  multiline?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   // the values this field saved, so undo inside it steps back through them. the browser's own undo knows
   // nothing of values set from outside the field and can empty it instead
   const undone = useRef<Array<{ before: string; after: string }>>([]);
   const redone = useRef<Array<{ before: string; after: string }>>([]);
   // enter and escape already dealt with the draft, the blur they cause still sees the old one
   const settled = useRef(false);
+  const shown = draft ?? value;
+  // a wrapped box is as tall as its lines, measured again when its text or its width changes, such as when
+  // its column is made narrower
+  useLayoutEffect(() => {
+    const element = input.current;
+    if (!wrap || !element) return;
+    fitHeight(element);
+  }, [shown, wrap]);
+  useEffect(() => {
+    const element = input.current;
+    if (!wrap || !element || typeof ResizeObserver === 'undefined') return;
+    let width = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth === width) return;
+      width = element.clientWidth;
+      fitHeight(element);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [wrap]);
   const commit = () => {
     if (draft !== null && draft !== value) {
       const count = propertyChangeCount();
@@ -567,43 +592,48 @@ export function DraftInput({
     };
     element.addEventListener('beforeinput', onBeforeInput);
     return () => element.removeEventListener('beforeinput', onBeforeInput);
-  }, []);
-  return (
-    <input
-      ref={input}
-      type={type}
-      autoFocus={autoFocus}
-      className={className ?? 'prop-input'}
-      aria-label={label}
-      placeholder={placeholder ?? (editable ? t('database.empty') : '')}
-      value={draft ?? value}
-      readOnly={!editable}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        if (!settled.current) return commit();
-        settled.current = false;
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          commit();
-          settled.current = true;
-          event.currentTarget.blur();
-        }
-        if (event.key === 'Escape') {
-          setDraft(null);
-          onDone?.();
-          settled.current = true;
-          event.currentTarget.blur();
-        }
-        const key = event.key.toLowerCase();
-        if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y')) {
-          event.preventDefault();
-          step(key === 'y' || event.shiftKey ? 'redo' : 'undo');
-        }
-      }}
-    />
-  );
+  }, [wrap]);
+  const field = {
+    autoFocus,
+    className: className ?? 'prop-input',
+    'aria-label': label,
+    placeholder: placeholder ?? (editable ? t('database.empty') : ''),
+    value: shown,
+    readOnly: !editable,
+    // a wrapped single line keeps no line breaks, a pasted one turns into a space
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setDraft(wrap && !multiline ? event.target.value.replace(/\s*[\r\n]+\s*/g, ' ') : event.target.value),
+    onBlur: () => {
+      if (!settled.current) return commit();
+      settled.current = false;
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (event.key === 'Enter' && !(multiline && event.shiftKey)) {
+        event.preventDefault();
+        commit();
+        settled.current = true;
+        event.currentTarget.blur();
+      }
+      if (event.key === 'Escape') {
+        setDraft(null);
+        onDone?.();
+        settled.current = true;
+        event.currentTarget.blur();
+      }
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y')) {
+        event.preventDefault();
+        step(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+      }
+    },
+  };
+  return wrap ? <textarea ref={input} rows={1} {...field} /> : <input ref={input} type={type} {...field} />;
+}
+
+// sizes a wrapped box to the lines its text takes
+function fitHeight(element: HTMLTextAreaElement): void {
+  element.style.height = 'auto';
+  element.style.height = `${element.scrollHeight}px`;
 }
 
 function OptionPicker({
