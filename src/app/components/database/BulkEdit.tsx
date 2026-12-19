@@ -3,6 +3,7 @@ import { trashRows } from '../../operations';
 import { useState } from 'react';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue } from '../../../core/model';
 import { validContact } from '../../../core/contact';
+import { isDateValue } from '../../../core/dates';
 import { placeValue } from '../../../core/place';
 import { displayTitle, isAutomatic } from '../../../core/model';
 import { limitRelation } from '../../../core/backRelations';
@@ -15,6 +16,7 @@ import { Popover } from '../Popover';
 import { PageIcon } from '../Sidebar';
 import { ensureOption, setValues } from './data';
 import { Chip } from './PropertyValue';
+import { DateValueField } from './DateProperty';
 
 export type BulkListMode = 'replace' | 'add' | 'remove';
 
@@ -71,6 +73,7 @@ export function resolveBulkValue(current: PropValue, prop: PropDef, action: Bulk
       return Number.isFinite(number) ? number : null;
     }
     case 'date':
+      return isDateValue(action.text) ? action.text.trim() : null;
     case 'url':
     case 'email':
     case 'phone':
@@ -225,6 +228,7 @@ function BulkEditPopover({
       case 'number':
         return text.trim() !== '' && Number.isFinite(Number(text));
       case 'date':
+        return isDateValue(text);
       case 'url':
       case 'place':
         return text.trim().length > 0;
@@ -435,8 +439,18 @@ function BulkEditPopover({
             </button>
           </div>
         );
-      case 'number':
       case 'date':
+        // the same date, with its time and end, goes on every row
+        return (
+          <DateValueField
+            prop={prop}
+            label={t('database.value')}
+            value={text || null}
+            placeholder={t('database.formPickDate')}
+            onChange={(next) => setText(next ?? '')}
+          />
+        );
+      case 'number':
       case 'url':
       case 'text':
       default:
@@ -444,15 +458,7 @@ function BulkEditPopover({
           <input
             className="text-input small"
             data-autofocus
-            type={
-              prop.type === 'number'
-                ? 'number'
-                : prop.type === 'date'
-                  ? 'date'
-                  : prop.type === 'url'
-                    ? 'url'
-                    : 'text'
-            }
+            type={prop.type === 'number' ? 'number' : prop.type === 'url' ? 'url' : 'text'}
             inputMode={prop.type === 'email' ? 'email' : prop.type === 'phone' ? 'tel' : undefined}
             aria-label={t('database.value')}
             aria-invalid={(text.trim() !== '' && !validContact(prop.type, text.trim())) || undefined}

@@ -3,11 +3,11 @@ import { useRef, useState } from 'react';
 import { t } from '../i18n';
 import { Popover } from './Popover';
 
-type CustomUnit = 'minutes' | 'hours' | 'days';
+export type CustomUnit = 'minutes' | 'hours' | 'days';
 // reminders are kept as how many minutes before the start they go off. a few days early is offered so
 // several can stack up, a day, three days and a week before
 export const REMIND_PRESETS = [0, 5, 15, 30, 60, 1440, 2880, 4320, 10080];
-const UNIT_MINUTES: Record<CustomUnit, number> = { minutes: 1, hours: 60, days: 1440 };
+export const UNIT_MINUTES: Record<CustomUnit, number> = { minutes: 1, hours: 60, days: 1440 };
 
 export function remindLabel(minutes: number, allDay: boolean): string {
   if (minutes === 0) return allDay ? t('tasks.remindMorning') : t('tasks.remindAtStart');

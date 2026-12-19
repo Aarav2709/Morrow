@@ -1549,6 +1549,10 @@ span.prop-place-cell {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.db-event-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
 .db-day-add {
   position: absolute;
   top: 4px;
@@ -2450,6 +2454,33 @@ span.prop-place-cell {
 }
 .date-field.is-empty {
   color: var(--text-faint);
+}
+/* a database date with the day it runs to and its times, under the calendar it is picked from */
+.date-value-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.date-value-parts {
+  display: flex;
+}
+.date-value-parts button {
+  flex: 1;
+  white-space: nowrap;
+}
+.date-value-times {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+.date-value-times input {
+  flex: 1;
+  min-width: 0;
+}
+.date-value-popover .field-inline {
+  justify-content: space-between;
+  margin-top: 0;
 }
 .home-today {
   margin-bottom: 6px;

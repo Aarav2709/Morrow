@@ -4,6 +4,7 @@
 import { limitRelation } from './backRelations';
 import type { Command } from './commands';
 import { formulaResult, matchesFilter, rowsOf, TITLE_PROP } from './database';
+import { formatDateValue, parseDateValue } from './dates';
 import type { FormulaValue } from './formula';
 import { displayTitle, FILTER_OPS, hasOptions, isAutomatic, MAX_TITLE_LENGTH, newPageMeta } from './model';
 import type {
@@ -92,7 +93,12 @@ export function formulaAs(prop: PropDef | undefined, value: FormulaValue): PropV
       return Number.isFinite(number) && String(value).trim() !== '' ? number : undefined;
     }
     case 'date': {
-      const match = /^\d{4}-\d{2}-\d{2}/.exec(String(value));
+      // a time or an end the formula gave is kept, dateAdd(now(), 2, "hours") sets a time too. midnight alone
+      // is how a formula writes a whole day
+      const text = String(value).trim();
+      const date = parseDateValue(text);
+      if (date) return date.startTime === '00:00' && !date.end ? date.start : formatDateValue(date);
+      const match = /^\d{4}-\d{2}-\d{2}/.exec(text);
       return match ? match[0] : undefined;
     }
     case 'checkbox':

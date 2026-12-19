@@ -17,6 +17,7 @@ import { emptyOldTrash } from './app/operations';
 import { startRecurring } from './app/recurring';
 import { startReminders } from './app/reminders';
 import { startNotifications } from './app/notifications';
+import { startDateReminders } from './app/propertyReminders';
 import { startFormulaAlerts } from './app/formulaAlerts';
 import { startCalendarReminders } from './app/calendarReminders';
 import { WorkspaceSession } from './storage/session';
@@ -86,6 +87,7 @@ async function openWorkspace(): Promise<BootState> {
   emptyOldTrash();
   startNotifications();
   startReminders();
+  startDateReminders();
   startFormulaAlerts();
   startCalendarReminders();
   void startPlugins();

@@ -494,9 +494,12 @@ const FUNCTIONS: Record<string, (args: FormulaInput[], now: Date) => FormulaInpu
     }
     return Math.trunc((first.getTime() - second.getTime()) / (UNITS[step] ?? DAY));
   },
-  // a date in morrow is one day, so its start and its end are that day
+  // a date with an end is two with a slash between, 2026-01-05/2026-01-08, and one without ends where it starts
   datestart: ([date = null]) => (toDate(date) ? dateText(toDate(date)!) : null),
-  dateend: ([date = null]) => (toDate(date) ? dateText(toDate(date)!) : null),
+  dateend: ([date = null]) => {
+    const end = typeof date === 'string' && date.includes('/') ? date.slice(date.indexOf('/') + 1) : date;
+    return toDate(end) ? dateText(toDate(end)!) : null;
+  },
   formatdate: ([date = null, how = 'MMMM D, YYYY']) => {
     const value = toDate(date);
     return value ? formatDate(value, toText(how)) : null;
@@ -571,6 +574,8 @@ export const FORMULA_NAMES = [
   'dateAdd',
   'dateSubtract',
   'dateBetween',
+  'dateStart',
+  'dateEnd',
   'formatDate',
   'timestamp',
   'fromTimestamp',

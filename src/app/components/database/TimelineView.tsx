@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { dateKey, parseDateKey } from '../../../core/daily';
+import { dateEnd, dateStart, moveDateValue, withDateDays } from '../../../core/dates';
 import { displayTitle } from '../../../core/model';
 import type { DatabaseDef, PageId, PageMeta, ViewDef } from '../../../core/model';
 import { dateLocale, t } from '../../i18n';
@@ -22,16 +23,19 @@ const daysBetween = (from: Date, to: Date) =>
       DAY,
   );
 
-// where a row sits on the timeline: from its start date to its end date, one day when it has no end or its
-// end is before its start
+// where a row sits on the timeline: from its start date to its end date, which is the second date property
+// when the view has one or else the day its date runs to. one day when it has no end or its end is before
+// its start
 export function rowSpan(
   row: PageMeta,
   startProp: string,
   endProp: string | null | undefined,
 ): { start: Date; end: Date } | null {
-  const start = parseDateKey(String(row.properties[startProp] ?? ''));
+  const startKey = dateStart(row.properties[startProp]);
+  const start = startKey ? parseDateKey(startKey) : null;
   if (!start) return null;
-  const end = endProp ? parseDateKey(String(row.properties[endProp] ?? '')) : null;
+  const endKey = endProp ? dateStart(row.properties[endProp]) : dateEnd(row.properties[startProp]);
+  const end = endKey ? parseDateKey(endKey) : null;
   return { start, end: end && end >= start ? end : start };
 }
 
@@ -50,11 +54,22 @@ export function shiftSpan(
   return { start: span.start, end: end < span.start ? span.start : end };
 }
 
-// a row's new dates, written into its properties
-function saveSpan(id: PageId, startId: string, endId: string | null, span: { start: Date; end: Date }): void {
-  const values: Record<string, string> = { [startId]: dateKey(span.start) };
-  if (endId) values[endId] = dateKey(span.end);
-  run({ type: 'page.setProperties', id, values, now: Date.now() });
+// a row's new dates, written into its properties keeping their times. without a second date property the end
+// is the day its own date runs to
+function saveSpan(
+  row: PageMeta,
+  startId: string,
+  endId: string | null,
+  span: { start: Date; end: Date },
+): void {
+  const [start, end] = [dateKey(span.start), dateKey(span.end)];
+  const values: Record<string, string> = endId
+    ? {
+        [startId]: moveDateValue(row.properties[startId], start),
+        [endId]: moveDateValue(row.properties[endId], end),
+      }
+    : { [startId]: withDateDays(row.properties[startId], start, end) };
+  run({ type: 'page.setProperties', id: row.id, values, now: Date.now() });
 }
 
 // rows as bars across time, from a date to another, moved or stretched by dragging them
@@ -108,7 +123,7 @@ export function TimelineView({
   const unplaced = rows.filter((row) => !placed.some((item) => item.row.id === row.id));
 
   const save = (row: PageMeta, span: { start: Date; end: Date }) =>
-    saveSpan(row.id, startProp.id, endProp?.id ?? null, span);
+    saveSpan(row, startProp.id, endProp?.id ?? null, span);
 
   const begin = (row: PageMeta, part: 'move' | 'start' | 'end') => (event: React.PointerEvent) => {
     if (!editable || event.button !== 0) return;

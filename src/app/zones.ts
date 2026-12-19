@@ -11,6 +11,23 @@ export function allTimeZones(): string[] {
   return zones.length ? zones : [systemTimeZone(), 'UTC'];
 }
 
+const known = new Map<string, boolean>();
+
+// whether this computer can tell the time in a zone, Intl throws for one it doesn't know
+export function knownZone(zone: string): boolean {
+  let ok = known.get(zone);
+  if (ok === undefined) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: zone });
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    known.set(zone, ok);
+  }
+  return ok;
+}
+
 // how far ahead of utc the zone's clocks are at a moment, in milliseconds
 function offsetAt(zone: string, at: number): number {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -37,7 +54,9 @@ export function zonedMoment(
   minute: number,
   zone: string | null = getPreferences().timeZone,
 ): number {
-  if (!zone) return new Date(year, month, day, hour, minute).getTime();
+  // a zone this computer doesn't know, such as one written in a database file by hand or on a newer system,
+  // is read as this computer's clock rather than throwing out of every cell and reminder that uses it
+  if (!zone || !knownZone(zone)) return new Date(year, month, day, hour, minute).getTime();
   const wall = Date.UTC(year, month, day, hour, minute);
   // the offset can change across the guess, a second look settles a day when the clocks go back or on
   let at = wall - offsetAt(zone, wall);

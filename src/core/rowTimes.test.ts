@@ -205,7 +205,7 @@ describe('created and last edited time properties', () => {
   it('turn into the time they show when they become another type, and take nothing from one', () => {
     const date: PropDef = { id: 'made', name: 'Created', type: 'date', options: [] };
     const text: PropDef = { ...notes, id: 'made' };
-    expect(convertValue(created, date, at(2026, 4, 5, 10))).toBe('2026-04-05');
+    expect(convertValue(created, date, at(2026, 4, 5, 10))).toBe('2026-04-05T10:00');
     expect(convertValue(created, text, at(2026, 4, 5, 10, 30))).toBe('2026-04-05 10:30');
     expect(convertValue(text, created, 'hello')).toBeNull();
     expect(convertValue(date, edited, '2026-04-05')).toBeNull();

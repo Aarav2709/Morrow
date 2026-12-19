@@ -57,6 +57,7 @@ import { makeTwoWay, relationTargets, stopTwoWay, unlinkBack } from './relations
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
 import { RollupFields } from './RollupOptions';
 import { DraftInput, FormulaCheck } from './PropertyValue';
+import { DateSettings } from './DateProperty';
 import { dateLocale, t } from '../../i18n';
 import { tr } from '../../i18n/rich';
 import { colorLabel, numberFormatLabel, propLabel, statusGroupLabel } from '../../i18n/labels';
@@ -302,6 +303,7 @@ export function PropertySettings({
           {t(prop.type === 'createdTime' ? 'database.createdTimeHint' : 'database.editedTimeHint')}
         </p>
       )}
+      {prop.type === 'date' && <DateSettings dbId={dbId} prop={prop} />}
       {prop.type === 'formula' && <FormulaField dbId={dbId} prop={prop} database={database} />}
       {prop.type === 'formula' && (
         <>

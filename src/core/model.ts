@@ -1,4 +1,5 @@
 import type { Automation } from './automations';
+import type { DateStyle, TimeStyle } from './dates';
 // workspace data model, plain json shared by storage, search, export and the editor
 
 // bump when the persisted shape changes and add a migration in migrations.ts
@@ -195,6 +196,16 @@ export interface PropDef {
   prefix?: string;
   // the number the next row of a unique id gets, kept so a deleted row's number is never given out again
   nextNumber?: number;
+  // how a date property's dates read, see core/dates DATE_STYLES, short when missing. a custom one is written
+  // with datePattern in moment's tokens, such as ddd D MMM
+  dateStyle?: DateStyle;
+  datePattern?: string;
+  // a time of day on twelve or twenty four hours, the computer's own way when missing
+  timeStyle?: TimeStyle;
+  // the time zone a date property's times are in, such as Europe/Lisbon, the one in settings when missing
+  timeZone?: string;
+  // a date property reminds on this computer this many minutes before each row's date
+  remind?: number[];
 }
 
 export type FilterOp =
@@ -389,7 +400,8 @@ export interface DatabaseDef {
   defaultTemplate?: PageId;
 }
 
-// option ids for selects, yyyy mm dd for dates
+// option ids for selects, yyyy mm dd for dates with a time and an end after them when they have one, see
+// core/dates
 export type PropValue = string | number | boolean | string[] | null;
 
 export interface PageMeta {

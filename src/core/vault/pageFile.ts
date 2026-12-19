@@ -1,6 +1,7 @@
 // how one page maps to its markdown file: frontmatter for metadata, the body for content
 import { automationToYaml } from '../automations';
 import { dailyTitle, parseDateKey } from '../daily';
+import { readDateText } from '../dates';
 import { isRecord } from '../doc';
 import { normalizeDatabase } from '../migrations';
 import {
@@ -265,11 +266,9 @@ export function readProperty(
         .filter(Boolean);
       return { value: targets.length ? [...new Set(targets)].slice(0, 500) : null, added };
     }
-    case 'date': {
-      const text = raw instanceof Date ? raw.toISOString() : scalarText(raw);
-      const match = text ? /^\d{4}-\d{2}-\d{2}/.exec(text) : null;
-      return { value: match ? match[0] : null, added };
-    }
+    case 'date':
+      // as written, with its time and the day it runs to, so saving the row never cuts them off
+      return { value: readDateText(raw), added };
     default: {
       const text = scalarText(raw);
       return { value: text || null, added };
@@ -336,6 +335,13 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(prop.type === 'formula' && prop.notify && prop.notifyWhen ? { notifyWhen: prop.notifyWhen } : {}),
       ...(prop.type === 'uniqueId' && prop.prefix ? { prefix: prop.prefix } : {}),
       ...(prop.type === 'uniqueId' && prop.nextNumber ? { nextNumber: prop.nextNumber } : {}),
+      ...(prop.type === 'date' && prop.dateStyle ? { dateStyle: prop.dateStyle } : {}),
+      ...(prop.type === 'date' && prop.dateStyle === 'custom' && prop.datePattern
+        ? { datePattern: prop.datePattern }
+        : {}),
+      ...(prop.type === 'date' && prop.timeStyle ? { timeStyle: prop.timeStyle } : {}),
+      ...(prop.type === 'date' && prop.timeZone ? { timeZone: prop.timeZone } : {}),
+      ...(prop.type === 'date' && prop.remind?.length ? { remind: [...prop.remind] } : {}),
     })),
     views: database.views.map((view) => ({
       id: view.id,

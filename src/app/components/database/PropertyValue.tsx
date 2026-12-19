@@ -1,4 +1,3 @@
-import { DateField } from '../MonthPicker';
 import { rowsOf } from '../../../core/database';
 import { Check, ExternalLink, Mail, Phone, Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -51,6 +50,8 @@ import { Switch } from '../primitives';
 import { propLabel, statusGroupLabel } from '../../i18n/labels';
 import { STATUS_GROUPS } from '../../../core/model';
 import { guessStatusGroup, optionGroup, orderedOptions } from '../../../core/status';
+import { DateValueField } from './DateProperty';
+import { describeDateValue } from '../../dateValues';
 
 export function Chip({ option }: { option: Pick<SelectOption, 'name' | 'color'> }) {
   return <span className={`chip color-${option.color}`}>{option.name}</span>;
@@ -174,7 +175,7 @@ export function PropertyDisplay({
         <span className="prop-text">{formatValue(prop, value)}</span>
       );
     case 'date':
-      return <span className="prop-text">{formatDay(String(value))}</span>;
+      return <span className="prop-text">{describeDateValue(prop, value)}</span>;
     case 'createdTime':
     case 'editedTime':
       return typeof value === 'number' ? <RowTime time={value} /> : null;
@@ -418,9 +419,10 @@ export function PropertyInput({
     }
     case 'date':
       return (
-        <DateField
+        <DateValueField
+          prop={prop}
           label={label}
-          value={typeof value === 'string' ? value : null}
+          value={value}
           disabled={!editable}
           onChange={(next) => setValue(row.id, prop.id, next)}
         />

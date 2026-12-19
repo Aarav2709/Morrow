@@ -33,6 +33,9 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dateKey } from '../../../core/daily';
+import { dateDays, formatDateValue, moveDateValue, parseDateValue } from '../../../core/dates';
+import { describeClock } from '../../dateValues';
+import { knownZone } from '../../zones';
 import {
   numericProp,
   arrangeGroups,
@@ -439,14 +442,20 @@ export function DatabaseView({
 // the rows with a date go out as a calendar file, all day events on their dates
 function exportIcs(dbId: PageId, propId: string, rows: PageMeta[]): void {
   const page = getState().pages[dbId];
+  const prop = page?.database?.properties.find((candidate) => candidate.id === propId);
   const events = rows.flatMap((row) => {
-    const value = row.properties[propId];
-    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)
+    const value = parseDateValue(row.properties[propId]);
+    // a date goes out with its time, the day it runs to and the zone its times are in
+    return value
       ? [
           {
             uid: `${row.id}@morrow`,
-            date: value.slice(0, 10),
-            time: null,
+            date: value.start,
+            time: value.startTime,
+            end: value.end,
+            endTime: value.endTime,
+            // a zone this computer doesn't know would leave other calendars guessing, its times go out as written
+            timeZone: prop?.timeZone && knownZone(prop.timeZone) ? prop.timeZone : null,
             title: displayTitle(row),
             description: '',
           },
@@ -463,7 +472,8 @@ async function importIcs(dbId: PageId, propId: string): Promise<void> {
   if (!file) return;
   const events = parseIcs(await file.text());
   for (const event of events.slice(0, 2000)) {
-    const id = createRow(dbId, { [propId]: event.date }, event.title || event.date);
+    const date = formatDateValue({ start: event.date, startTime: event.time, end: null, endTime: null });
+    const id = createRow(dbId, { [propId]: date }, event.title || event.date);
     if (id && event.description)
       run({
         type: 'page.setDoc',
@@ -2260,6 +2270,8 @@ function CalendarView({ dbId, database, view, rows, editable }: Omit<ViewProps, 
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [over, setOver] = useState<string | null>(null);
+  // the day a row was picked up from, so one that runs for days moves by as many days as it was dragged
+  const draggedFrom = useRef<string | null>(null);
   const { weekStart } = usePreferences();
   const tints = useRowTints(rows, view, database);
   const prop = database.properties.find((candidate) => candidate.id === view.dateProp);
@@ -2271,10 +2283,22 @@ function CalendarView({ dbId, database, view, rows, editable }: Omit<ViewProps, 
     (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i),
   );
   const byDay = new Map<string, PageMeta[]>();
+  // a row shows on each day its date covers, the start, the end and the days between, by its time on each.
+  // the days are counted from the first one shown, so a range begun months ago still shows on this month's
+  const firstShown = dateKey(days[0]!);
   for (const row of rows) {
-    const value = row.properties[prop.id];
-    if (typeof value === 'string') byDay.set(value, [...(byDay.get(value) ?? []), row]);
+    for (const day of dateDays(row.properties[prop.id], days.length, firstShown))
+      byDay.set(day, [...(byDay.get(day) ?? []), row]);
   }
+  for (const [day, list] of byDay)
+    byDay.set(
+      day,
+      [...list].sort((a, b) =>
+        (parseDateValue(a.properties[prop.id])?.startTime ?? '').localeCompare(
+          parseDateValue(b.properties[prop.id])?.startTime ?? '',
+        ),
+      ),
+    );
   const today = dateKey(new Date());
   const shift = (delta: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1));
   return (
@@ -2348,7 +2372,11 @@ function CalendarView({ dbId, database, view, rows, editable }: Omit<ViewProps, 
               onDrop={(event) => {
                 setOver(null);
                 const id = event.dataTransfer.getData(DRAG);
-                if (id) setValue(id, prop.id, key);
+                const from = draggedFrom.current;
+                draggedFrom.current = null;
+                // a row dragged to another day keeps its time and how many days it runs for
+                if (id)
+                  setValue(id, prop.id, moveDateValue(getState().pages[id]?.properties[prop.id], key, from));
               }}
             >
               <span className="db-day-number">{day.getDate()}</span>
@@ -2359,9 +2387,21 @@ function CalendarView({ dbId, database, view, rows, editable }: Omit<ViewProps, 
                   className={`db-event${titleTint(tints.get(row.id)) ? ' has-tint' : ''}`}
                   style={tintStyle(titleTint(tints.get(row.id)))}
                   draggable={editable}
-                  onDragStart={(event) => event.dataTransfer.setData(DRAG, row.id)}
+                  onDragStart={(event) => {
+                    draggedFrom.current = key;
+                    event.dataTransfer.setData(DRAG, row.id);
+                  }}
+                  // a drag let go outside the calendar leaves no day behind for the next one
+                  onDragEnd={() => (draggedFrom.current = null)}
                   onClick={() => openPage(row.id)}
                 >
+                  {(() => {
+                    // the time it starts, on the day it starts
+                    const date = parseDateValue(row.properties[prop.id]);
+                    return date?.startTime && date.start === key ? (
+                      <span className="db-event-time">{describeClock(date.startTime, prop.timeStyle)} </span>
+                    ) : null;
+                  })()}
                   {displayTitle(row)}
                 </button>
               ))}

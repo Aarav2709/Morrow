@@ -205,6 +205,103 @@ describe('frontmatter from other apps', () => {
     await session.close();
   });
 
+  it('keeps the time and the end of a date written in a row when the row is saved', async () => {
+    const vault = new MemoryVault({
+      'Tasks.md':
+        '---\nkind: database\ndatabase:\n  properties:\n    - id: due\n      name: Due\n      type: date\n      dateStyle: custom\n      datePattern: ddd D MMM\n      timeStyle: 24h\n      timeZone: Europe/Lisbon\n      remind:\n        - 60\n        - 1440\n  views: []\n---\n',
+      'Tasks/Call.md': '---\nDue: 2026-01-05T14:30\n---\n',
+      'Tasks/Trip.md': '---\nDue: 2026-01-05/2026-01-08\nwho: Ada\n---\n',
+      'Tasks/Talk.md': '---\nDue: 2026-01-05 09:00:00\n---\n',
+      'Tasks/Zoned.md': '---\nDue: 2026-01-05T09:00:00Z\n---\n',
+    });
+    const session = await open(vault);
+    const pages = session.getState().pages;
+    expect(pages[idOf(session, 'Call')]!.properties).toEqual({ due: '2026-01-05T14:30' });
+    expect(pages[idOf(session, 'Trip')]!.properties).toEqual({ due: '2026-01-05/2026-01-08' });
+    expect(pages[idOf(session, 'Talk')]!.properties).toEqual({ due: '2026-01-05 09:00:00' });
+    // a time with a zone is no date the property can show right, so it stays as it was
+    expect(pages[idOf(session, 'Zoned')]!.extra).toEqual({ Due: '2026-01-05T09:00:00Z' });
+    expect(pages[idOf(session, 'Tasks')]!.database!.properties[0]).toMatchObject({
+      dateStyle: 'custom',
+      datePattern: 'ddd D MMM',
+      timeStyle: '24h',
+      timeZone: 'Europe/Lisbon',
+      remind: [60, 1440],
+    });
+    await runAll(session, [
+      { type: 'page.rename', id: idOf(session, 'Call'), title: 'Call mum', now: 3 },
+      { type: 'page.rename', id: idOf(session, 'Trip'), title: 'Lisbon', now: 3 },
+      { type: 'page.rename', id: idOf(session, 'Zoned'), title: 'Zoned call', now: 3 },
+      {
+        type: 'page.setProperties',
+        id: idOf(session, 'Talk'),
+        values: { due: '2026-01-06T09:00/2026-01-06T10:30' },
+        now: 3,
+      },
+    ]);
+    expect(vault.text('Tasks/Call mum.md')).toBe('---\nDue: 2026-01-05T14:30\n---\n');
+    expect(vault.text('Tasks/Lisbon.md')).toBe('---\nDue: 2026-01-05/2026-01-08\nwho: Ada\n---\n');
+    expect(vault.text('Tasks/Talk.md')).toBe('---\nDue: 2026-01-06T09:00/2026-01-06T10:30\n---\n');
+    expect(vault.text('Tasks/Zoned call.md')).toBe('---\nDue: 2026-01-05T09:00:00Z\n---\n');
+    const reopened = await open(vault);
+    expect(reopened.getState().pages[idOf(reopened, 'Talk')]!.properties).toEqual({
+      due: '2026-01-06T09:00/2026-01-06T10:30',
+    });
+    await session.close();
+    await reopened.close();
+  });
+
+  it('writes how a date property shows and reminds into its database', async () => {
+    const vault = new MemoryVault();
+    const session = await open(vault);
+    await runAll(session, [
+      { type: 'page.create', id: 'db', parentId: null, now: 1, title: 'Plans', kind: 'database' },
+      {
+        type: 'database.set',
+        id: 'db',
+        now: 1,
+        database: {
+          properties: [
+            {
+              id: 'when',
+              name: 'When',
+              type: 'date',
+              options: [],
+              dateStyle: 'relative',
+              timeStyle: '12h',
+              timeZone: 'America/New_York',
+              remind: [1440, 0, 0, -5],
+            },
+            // what only a date can have is left out of others
+            { id: 'note', name: 'Note', type: 'text', options: [], timeZone: 'UTC', remind: [5] },
+          ],
+          views: [],
+        },
+      },
+    ]);
+    const text = vault.text('Plans.md');
+    expect(text).toContain(
+      '      dateStyle: relative\n      timeStyle: 12h\n      timeZone: America/New_York\n      remind:\n        - 0\n        - 1440\n',
+    );
+    expect(text).not.toContain('timeZone: UTC');
+    const reopened = await open(vault);
+    expect(reopened.getState().pages[idOf(reopened, 'Plans')]!.database!.properties).toEqual([
+      {
+        id: 'when',
+        name: 'When',
+        type: 'date',
+        options: [],
+        dateStyle: 'relative',
+        timeStyle: '12h',
+        timeZone: 'America/New_York',
+        remind: [0, 1440],
+      },
+      { id: 'note', name: 'Note', type: 'text', options: [] },
+    ]);
+    await session.close();
+    await reopened.close();
+  });
+
   it('turns frontmatter into columns when a page moves into a database, and back when it leaves', async () => {
     const vault = new MemoryVault({ 'Note.md': NOTE });
     const session = await open(vault);

@@ -1,5 +1,6 @@
 // pages keep their frontmatter when they join or leave a database: values become columns and back again
 import { contactType } from './contact';
+import { isDateValue } from './dates';
 import { looksLikePlaces } from './place';
 import { newView } from './database';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropType, PropValue } from './model';
@@ -9,7 +10,6 @@ import { reservedPropertyName, takeProperties, writeProperty } from './vault/pag
 
 // obsidian's own settings for a note, never useful as a column
 const NOT_COLUMNS = new Set(['aliases', 'cssclasses', 'cssclass', 'position']);
-const DATE = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const LINK = /^\[\[[^\]]+\]\]$/;
 
 export interface RowFields {
@@ -36,7 +36,8 @@ export function inferFrontmatterType(values: unknown[]): PropType | null {
   const texts = items.map((item) => String(item).trim()).filter(Boolean);
   if (texts.length && texts.every((text) => LINK.test(text))) return 'relation';
   if (filled.some(Array.isArray)) return 'multiSelect';
-  if (texts.every((text) => DATE.test(text))) return 'date';
+  // a date, a date and time or a range of them, but not a time with a zone, which a date property can't keep
+  if (texts.every((text) => isDateValue(text))) return 'date';
   if (texts.every((text) => /^https?:\/\/\S+$/i.test(text))) return 'url';
   const contact = contactType(texts);
   if (contact) return contact;

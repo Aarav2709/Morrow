@@ -1,5 +1,14 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
 import { contactType } from './contact';
+import {
+  dateEnd,
+  dateSortKey,
+  dateStart,
+  formatDateValue,
+  parseDateValue,
+  parseLooseDate,
+  readDateText,
+} from './dates';
 import { looksLikePlaces, placeText } from './place';
 import { AUTO_COLORS, displayTitle, hasOptions, isRowTime, ROLLUP_CALCS, TOTALS } from './model';
 export { TOTALS } from './model';
@@ -905,6 +914,7 @@ function compareValues(a: PropValue, b: PropValue, prop: PropDef | undefined): n
   if (isEmpty(b)) return -1;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(b) - Number(a);
+  if (prop?.type === 'date') return dateSortKey(a).localeCompare(dateSortKey(b));
   // options sort in their order, a status's stage by stage
   if (prop?.type === 'select' || prop?.type === 'status') {
     const options = orderedOptions(prop);
@@ -952,6 +962,12 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
     case 'gt':
     case 'lt': {
       if (isEmpty(value) || wanted === null || wanted === '') return false;
+      // a date is before or after a day by the day it starts on, whatever time it has
+      if (prop?.type === 'date') {
+        const start = dateStart(value);
+        const day = dateStart(String(wanted)) ?? String(wanted);
+        return start !== null && (rule.op === 'gt' ? start > day : start < day);
+      }
       const order =
         typeof value === 'number'
           ? value - wantedNumber(prop, wanted)
@@ -967,7 +983,11 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
       else if (wanted === null || wanted === '') same = isEmpty(value);
       else if (Array.isArray(value)) same = value.includes(String(wanted));
       else if (typeof value === 'number') same = value === wantedNumber(prop, wanted);
-      else if (
+      // a date is on a day when it starts on it, ends on it or runs across it
+      else if (prop?.type === 'date' && parseDateValue(value)) {
+        const day = dateStart(String(wanted)) ?? String(wanted);
+        same = dateStart(value)! <= day && day <= dateEnd(value)!;
+      } else if (
         prop?.type === 'select' ||
         prop?.type === 'status' ||
         rule.prop === TITLE_PROP ||
@@ -1190,8 +1210,12 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
     }
     case 'checkbox':
       return value === true || /^(yes|true|x|1)$/i.test(text.trim());
-    case 'date':
+    case 'date': {
+      // a time and an end are kept when the text has them, written the way morrow keeps them
+      const parsed = parseDateValue(text);
+      if (parsed) return formatDateValue(parsed);
       return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null;
+    }
     case 'select':
     case 'status': {
       const first = text.split(',')[0]!.trim().toLowerCase();
@@ -1243,10 +1267,13 @@ export function inferType(values: string[]): PropType {
   if (filled.length === 0) return 'text';
   if (filled.every((value) => /^(yes|no|true|false)$/i.test(value))) return 'checkbox';
   if (filled.every((value) => /^-?\d+(\.\d+)?$/.test(value.replace(/,/g, '')))) return 'number';
+  // a range, such as notion writes, has an arrow between its two dates
+  const dateLike = (value: string) =>
+    !Number.isNaN(Date.parse(value)) && /\d{4}|\d{1,2} \w+ \d{2,4}|\w+ \d{1,2}, \d{4}/.test(value);
   if (
     filled.every(
       (value) =>
-        !Number.isNaN(Date.parse(value)) && /\d{4}|\d{1,2} \w+ \d{2,4}|\w+ \d{1,2}, \d{4}/.test(value),
+        readDateText(value) !== null || value.split(/\s*(?:→|->)\s*/).every((side) => dateLike(side)),
     )
   )
     return 'date';
@@ -1284,20 +1311,20 @@ export function parseCellValue(prop: PropDef, raw: string): PropValue {
     case 'uniqueId':
       return parseUniqueId(value);
     case 'date': {
+      // a date with a time or a range written the way morrow keeps them is kept whole
+      const exact = parseDateValue(value);
+      if (exact) return formatDateValue(exact);
       // a date written yyyy-mm-dd is that day wherever the computer is, Date.parse would read it as utc
       // midnight and put it a day early west of greenwich
       const written = /^(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(value);
-      if (written) {
+      if (written && !/→|->/.test(value)) {
         // a day that isn't on the calendar, such as 2024-02-30, is no date at all
         const [year, month, day] = written.slice(1).map(Number) as [number, number, number];
         const date = new Date(year, month - 1, day);
         return date.getMonth() === month - 1 && date.getDate() === day ? value.slice(0, 10) : null;
       }
-      const time = Date.parse(value);
-      if (Number.isNaN(time)) return null;
-      const date = new Date(time);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+      // other ways of writing a date, with a time or two of them with an arrow between, as notion does
+      return parseLooseDate(value);
     }
     case 'select':
     case 'status':

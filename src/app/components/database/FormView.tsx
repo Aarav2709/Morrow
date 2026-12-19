@@ -8,7 +8,7 @@ import { orderedOptions } from '../../../core/status';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
 import { t } from '../../i18n';
 import { toast } from '../../ui';
-import { DateField } from '../MonthPicker';
+import { DateValueField } from './DateProperty';
 import { Switch } from '../primitives';
 import { useWorkspace } from '../../workspace';
 import { createRow } from './data';
@@ -153,9 +153,10 @@ function FormInput({
       return <Switch label={prop.name} checked={value === true} disabled={!editable} onChange={onChange} />;
     case 'date':
       return (
-        <DateField
+        <DateValueField
+          prop={prop}
           label={prop.name}
-          value={typeof value === 'string' ? value : null}
+          value={value}
           disabled={!editable}
           placeholder={t('database.formPickDate')}
           onChange={onChange}

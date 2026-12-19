@@ -1,4 +1,5 @@
 import { normalizeAutomations } from './automations';
+import { cleanReminds, DATE_STYLES, TIME_STYLES, validZoneName } from './dates';
 import { isRecord, validateDoc } from './doc';
 import { normalizeExtra } from './vault/frontmatter';
 import {
@@ -221,6 +222,24 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
     raw.nextNumber <= MAX_UNIQUE_ID + 1
       ? { nextNumber: raw.nextNumber }
       : {}),
+    ...(raw.type === 'date' ? normalizeDateOptions(raw) : {}),
+  };
+}
+
+// how a date property shows and reminds, each kept only when it is one morrow can use
+function normalizeDateOptions(raw: Record<string, unknown>): Partial<PropDef> {
+  const reminds = cleanReminds(raw.remind);
+  const pattern = typeof raw.datePattern === 'string' ? raw.datePattern.trim().slice(0, 100) : '';
+  return {
+    ...(DATE_STYLES.includes(raw.dateStyle as never) && (raw.dateStyle !== 'custom' || pattern)
+      ? { dateStyle: raw.dateStyle as PropDef['dateStyle'] }
+      : {}),
+    ...(raw.dateStyle === 'custom' && pattern ? { datePattern: pattern } : {}),
+    ...(TIME_STYLES.includes(raw.timeStyle as never)
+      ? { timeStyle: raw.timeStyle as PropDef['timeStyle'] }
+      : {}),
+    ...(validZoneName(raw.timeZone) ? { timeZone: raw.timeZone } : {}),
+    ...(reminds.length ? { remind: reminds } : {}),
   };
 }
 
