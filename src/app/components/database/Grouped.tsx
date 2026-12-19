@@ -10,6 +10,7 @@ import {
   groupKey,
   groupRows,
   groupSummary,
+  isDayType,
   subGroups,
   TITLE_PROP,
   totalsFor,
@@ -186,7 +187,7 @@ const DATE_LABELS = {
   max: 'database.dateTotals.max',
   range: 'database.dateTotals.range',
 } as const;
-const dateTotal = (total: Total, type: PropType | 'title') => type === 'date' && DATE_TOTALS.includes(total);
+const dateTotal = (total: Total, type: PropType | 'title') => isDayType(type) && DATE_TOTALS.includes(total);
 
 // the name of a kind of total for a property of a type, used at the foot of a column and the head of a group
 export function totalLabel(total: Total | 'none', type: PropType | 'title'): string {

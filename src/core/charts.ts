@@ -8,6 +8,7 @@ import {
   dayNumber,
   formatValue,
   groupRows,
+  isDayType,
   TITLE_PROP,
   totalsFor,
   UPDATED_PROP,
@@ -95,7 +96,7 @@ export function chartXProps(database: DatabaseDef): PropDef[] {
 // what a chart can work out over a property: counts for any, and the number totals for numbers. a date's
 // earliest or latest day is not a height a bar can have
 export function chartTotalsFor(type: PropType | 'title'): Total[] {
-  return totalsFor(type).filter((total) => type !== 'date' || !DATE_TOTALS.includes(total));
+  return totalsFor(type).filter((total) => !isDayType(type) || !DATE_TOTALS.includes(total));
 }
 
 // the property the chart's x axis goes by, and how its values are put together, null when it is not picked

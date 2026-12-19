@@ -217,6 +217,26 @@ describe('column totals', () => {
     expect(totalsFor('formula')).toContain('median');
   });
 
+  it('works out the days a row was made and last edited on, on the calendar of this computer', () => {
+    const timed: DatabaseDef = {
+      properties: [
+        { id: 'made', name: 'Created', type: 'createdTime', options: [] },
+        { id: 'edited', name: 'Edited', type: 'editedTime', options: [] },
+      ],
+      views: [],
+    };
+    const at = (day: number, hour: number) => new Date(2026, 2, day, hour).getTime();
+    const rows = [
+      newPageMeta({ id: 'a', parentId: 'db', createdAt: at(10, 23), updatedAt: at(12, 1) }),
+      newPageMeta({ id: 'b', parentId: 'db', createdAt: at(1, 0), updatedAt: at(20, 12) }),
+    ];
+    expect(dayKey(aggregate('min', rows, 'made', timed)!)).toBe('2026-03-01');
+    expect(dayKey(aggregate('max', rows, 'made', timed)!)).toBe('2026-03-10');
+    expect(aggregate('range', rows, 'edited', timed)).toBe(8);
+    expect(totalsFor('createdTime')).toEqual(totalsFor('date'));
+    expect(totalsFor('editedTime')).toContain('range');
+  });
+
   it('shows a part of the rows with a per cent sign', () => {
     expect(formatAggregate('percentFilled', 200 / 3)).toBe('66.7%');
     expect(formatAggregate('percentEmpty', 0)).toBe('0%');

@@ -180,6 +180,10 @@ export const STATUS_TOTALS: readonly Total[] = ['complete', 'percentComplete'];
 // what a date can work out besides counting: its earliest and latest day and how many days lie between them
 export const DATE_TOTALS: readonly Total[] = ['min', 'max', 'range'];
 
+// a date, or the time a row was made or last edited, which is worked out by its day like a date
+export const isDayType = (type: PropType | 'title' | null): boolean =>
+  type === 'date' || (type !== null && type !== 'title' && isRowTime(type));
+
 // what a property, or the name column, can work out: counts for any, the rest for numbers and dates, and
 // how much is complete for a status
 export function totalsFor(type: PropType | 'title'): Total[] {
@@ -189,7 +193,7 @@ export function totalsFor(type: PropType | 'title'): Total[] {
       : !NUMBER_TOTALS.includes(total) ||
         type === 'number' ||
         type === 'formula' ||
-        (type === 'date' && DATE_TOTALS.includes(total)),
+        (isDayType(type) && DATE_TOTALS.includes(total)),
   );
 }
 
@@ -206,6 +210,13 @@ export function dayNumber(value: PropValue): number | null {
 // the date of a day worked out by dayNumber, as a date value is written
 export function dayKey(day: number): string {
   return new Date(day * 86_400_000).toISOString().slice(0, 10);
+}
+
+// the day on this computer's calendar a row was made or last edited, null for anything that is not a time
+function timeDayKey(value: PropValue): string | null {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const time = new Date(value);
+  return Number.isNaN(time.getTime()) ? null : dateKey(time);
 }
 
 // an unticked box counts as empty, as it is in a filter
@@ -237,12 +248,14 @@ export function aggregate(
     if (total === 'complete') return complete;
     return rows.length ? complete / rows.length : null;
   }
-  // the earliest and latest day of a date as a dayNumber, its range in days
-  if (
-    DATE_TOTALS.includes(total) &&
-    database.properties.find((prop) => prop.id === propId)?.type === 'date'
-  ) {
-    const days = values.map(dayNumber).filter((day): day is number => day !== null);
+  // the earliest and latest day of a date as a dayNumber, its range in days. a row's time goes by the day it
+  // falls on here, as its filters do
+  const dayType = database.properties.find((prop) => prop.id === propId)?.type ?? null;
+  if (DATE_TOTALS.includes(total) && isDayType(dayType)) {
+    const days = values
+      .map((value) => (dayType === 'date' ? value : timeDayKey(value)))
+      .map(dayNumber)
+      .filter((day): day is number => day !== null);
     if (days.length === 0) return null;
     const first = Math.min(...days);
     const last = Math.max(...days);
@@ -472,7 +485,7 @@ export function rollupCalcsFor(type: PropType | 'title' | null): RollupCalc[] {
     'showUnique',
     ...COUNT_CALCS,
     ...(type === 'number' || type === 'formula' || type === 'rollup' ? NUMBER_CALCS : []),
-    ...(type === 'date' || type === 'formula' || type === 'rollup' ? DATE_CALCS : []),
+    ...(isDayType(type) || type === 'formula' || type === 'rollup' ? DATE_CALCS : []),
   ];
 }
 
@@ -596,6 +609,10 @@ function rolledValue(page: PageMeta, propId: string, database: DatabaseDef | nul
       return value === true;
     case 'number':
       return typeof value === 'number' ? value : null;
+    // kept for the row rather than in its file, rolled up as the day it falls on, the way a date is
+    case 'createdTime':
+    case 'editedTime':
+      return timeDayKey(valueOf(page, target.id, database));
     // a unique id without a prefix is a plain number, so it can be added up
     case 'uniqueId':
       if (!target.prefix && typeof value === 'number') return value;

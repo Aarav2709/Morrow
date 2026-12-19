@@ -180,6 +180,38 @@ describe('rollup properties', () => {
     expect(value('formula')).toBe(14);
   });
 
+  it('rolls up the day each linked row was made, on the calendar of this computer', () => {
+    const madeAt = (day: number) => new Date(2024, 2, day, 23, 30).getTime();
+    const timedTasks: DatabaseDef = {
+      ...tasks,
+      properties: [...tasks.properties, { id: 'made', name: 'Created', type: 'createdTime', options: [] }],
+    };
+    const database: DatabaseDef = {
+      ...projects,
+      properties: [
+        ...projects.properties,
+        rollup('made', 'earliest', 'first'),
+        rollup('made', 'dateRange', 'span'),
+      ],
+    };
+    const base = workspace(database, [row]);
+    const made: Record<string, number> = { t1: madeAt(9), t2: madeAt(2), t3: madeAt(5) };
+    use({
+      ...base,
+      pages: Object.fromEntries(
+        Object.values(base.pages).map((item) => [
+          item.id,
+          item.id === 'tasks'
+            ? { ...item, database: timedTasks }
+            : { ...item, createdAt: made[item.id] ?? item.createdAt },
+        ]),
+      ),
+    });
+    expect(valueOf(row, 'first', database)).toBe('2024-03-02');
+    expect(valueOf(row, 'span', database)).toBe(7);
+    expect(rollupCalcsFor('createdTime')).toEqual(rollupCalcsFor('date'));
+  });
+
   it('is empty until it has a relation, and when the relation is gone', () => {
     const database: DatabaseDef = {
       ...projects,
