@@ -1,6 +1,6 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
 import { contactType } from './contact';
-import { AUTO_COLORS, COMPUTED_TYPES, displayTitle } from './model';
+import { AUTO_COLORS, COMPUTED_TYPES, displayTitle, TOTALS } from './model';
 export { TOTALS } from './model';
 import type {
   ColorName,
@@ -119,11 +119,50 @@ export function widgetNumber(widget: Widget, rows: PageMeta[], database?: Databa
   }
 }
 
-// what can be worked out at the foot of a table's column: how many rows, how many have a value or don't, and
-// for numbers and formulas that give them their sum, average, smallest and largest
-export const NUMBER_TOTALS: readonly Total[] = ['sum', 'average', 'min', 'max'];
+// what can be worked out at the foot of a table's column or the head of a group: how many rows, how many
+// have a value or don't and what part of all of them that is, and for numbers and formulas that give them
+// their sum, average, median, smallest and largest, and how far apart those two are
+export const NUMBER_TOTALS: readonly Total[] = ['sum', 'average', 'median', 'min', 'max', 'range'];
+export const PERCENT_TOTALS: readonly Total[] = ['percentFilled', 'percentEmpty'];
 
-export function columnTotal(
+// what a date can work out besides counting: its earliest and latest day and how many days lie between them
+export const DATE_TOTALS: readonly Total[] = ['min', 'max', 'range'];
+
+// what a property, or the name column, can work out: counts for any, the rest for numbers and dates
+export function totalsFor(type: PropType | 'title'): Total[] {
+  return TOTALS.filter(
+    (total) =>
+      !NUMBER_TOTALS.includes(total) ||
+      type === 'number' ||
+      type === 'formula' ||
+      (type === 'date' && DATE_TOTALS.includes(total)),
+  );
+}
+
+// the day a date starts on as days since 1970, so dates can be compared and counted apart. a time or an end
+// after the day is left out
+function dayNumber(value: PropValue): number | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return null;
+  const day = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / 86_400_000;
+  return Number.isFinite(day) ? day : null;
+}
+
+// the date of a day worked out by dayNumber, as a date value is written
+export function dayKey(day: number): string {
+  return new Date(day * 86_400_000).toISOString().slice(0, 10);
+}
+
+// an unticked box counts as empty, as it is in a filter
+const filledValue = (value: PropValue): boolean =>
+  value !== null &&
+  value !== undefined &&
+  value !== '' &&
+  value !== false &&
+  !(Array.isArray(value) && value.length === 0);
+
+export function aggregate(
   total: Total,
   rows: PageMeta[],
   propId: string,
@@ -131,13 +170,73 @@ export function columnTotal(
 ): number | null {
   if (total === 'count') return rows.length;
   const values = rows.map((row) => valueOf(row, propId, database));
-  const filled = values.filter(
-    (value) =>
-      value !== null && value !== '' && value !== false && !(Array.isArray(value) && value.length === 0),
-  ).length;
+  const filled = values.filter(filledValue).length;
   if (total === 'filled') return filled;
   if (total === 'empty') return rows.length - filled;
+  // no rows have no part to show, rather than a part of nothing
+  if (total === 'percentFilled') return rows.length ? (filled / rows.length) * 100 : null;
+  if (total === 'percentEmpty') return rows.length ? ((rows.length - filled) / rows.length) * 100 : null;
+  // the earliest and latest day of a date as a dayNumber, its range in days
+  if (
+    DATE_TOTALS.includes(total) &&
+    database.properties.find((prop) => prop.id === propId)?.type === 'date'
+  ) {
+    const days = values.map(dayNumber).filter((day): day is number => day !== null);
+    if (days.length === 0) return null;
+    const first = Math.min(...days);
+    const last = Math.max(...days);
+    return total === 'min' ? first : total === 'max' ? last : last - first;
+  }
+  if (total === 'median' || total === 'range') {
+    const numbers = values
+      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
+      .sort((a, b) => a - b);
+    if (numbers.length === 0) return null;
+    if (total === 'range') return numbers[numbers.length - 1]! - numbers[0]!;
+    const middle = Math.floor(numbers.length / 2);
+    return numbers.length % 2 ? numbers[middle]! : (numbers[middle - 1]! + numbers[middle]!) / 2;
+  }
   return widgetNumber({ id: '', kind: total, prop: propId }, rows, database);
+}
+
+export const columnTotal = aggregate;
+
+// a worked out number as the foot of a column or the head of a group shows it, a part of the rows with %,
+// sums and the like in the column's own currency or percent and counts as plain numbers
+export function formatAggregate(total: Total, value: number | null, prop?: PropDef, locale?: string): string {
+  if (value === null) return '—';
+  if (PERCENT_TOTALS.includes(total)) return `${value.toLocaleString(locale, { maximumFractionDigits: 1 })}%`;
+  return formatTotal(value, NUMBER_TOTALS.includes(total) ? prop : undefined, locale);
+}
+
+// what the head of each group of a view works out and over which property. a count of the rows when the view
+// sets nothing, or what it sets no longer fits because the property was deleted or changed to a type it can't
+// be worked out from
+export function groupCalcOf(
+  view: ViewDef,
+  database: DatabaseDef,
+): { total: Total | 'none'; prop: string | null } {
+  const calc = view.groupCalc;
+  if (!calc || calc.total === 'count' || calc.total === 'none')
+    return { total: calc?.total ?? 'count', prop: null };
+  const prop =
+    calc.prop === TITLE_PROP
+      ? TITLE_PROP
+      : database.properties.find((candidate) => candidate.id === calc.prop);
+  if (!prop || !totalsFor(prop === TITLE_PROP ? 'title' : prop.type).includes(calc.total))
+    return { total: 'count', prop: null };
+  return { total: calc.total, prop: calc.prop! };
+}
+
+// what the head of a group shows for its rows, null when the view shows nothing there
+export function groupSummary(
+  rows: PageMeta[],
+  view: ViewDef,
+  database: DatabaseDef,
+): { total: Total; prop: string | null; value: number | null } | null {
+  const { total, prop } = groupCalcOf(view, database);
+  if (total === 'none') return null;
+  return { total, prop, value: aggregate(total, rows, prop ?? TITLE_PROP, database) };
 }
 
 // rows counted by month of a date, the created date when none is given, for the last twelve months

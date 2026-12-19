@@ -265,6 +265,39 @@ describe('frontmatter from other apps', () => {
     expect(reopened.getState().pages[tasks]!.database!.views.map((view) => view.wrap)).toEqual([true, true]);
     await reopened.close();
   });
+  it("keeps what each view's groups work out in the database file next to keys it does not know", async () => {
+    const vault = new MemoryVault({
+      'Tasks.md':
+        '---\nkind: database\nowner: Ursula\ndatabase:\n  properties:\n    - id: h\n      name: Hours\n      type: number\n  views:\n    - id: b\n      name: Board\n      type: board\n      groupCalc:\n        total: sum\n        prop: h\n    - id: t\n      name: Table\n      type: table\n---\n',
+    });
+    const session = await open(vault);
+    const tasks = idOf(session, 'Tasks');
+    const database = session.getState().pages[tasks]!.database!;
+    expect(database.views.map((view) => view.groupCalc)).toEqual([{ total: 'sum', prop: 'h' }, undefined]);
+    await runAll(session, [
+      {
+        type: 'database.set',
+        id: tasks,
+        database: {
+          ...database,
+          views: database.views.map((view) =>
+            view.id === 't' ? { ...view, groupCalc: { total: 'percentEmpty' as const, prop: 'h' } } : view,
+          ),
+        },
+        now: 2,
+      },
+    ]);
+    const text = vault.text('Tasks.md') ?? '';
+    expect(text).toContain('owner: Ursula');
+    expect(text).toContain('total: percentEmpty');
+    await session.close();
+    const reopened = await open(vault);
+    expect(reopened.getState().pages[tasks]!.database!.views.map((view) => view.groupCalc)).toEqual([
+      { total: 'sum', prop: 'h' },
+      { total: 'percentEmpty', prop: 'h' },
+    ]);
+    await reopened.close();
+  });
 });
 
 describe('importing notes with frontmatter', () => {

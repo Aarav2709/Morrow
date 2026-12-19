@@ -50,11 +50,9 @@ import {
   newView,
   valueOf,
   columnTotal,
-  formatTotal,
-  NUMBER_TOTALS,
-  TOTALS,
+  totalsFor,
 } from '../../../core/database';
-import type { Total } from '../../../core/model';
+import type { PropType, Total } from '../../../core/model';
 import { displayTitle, VIEW_TYPES } from '../../../core/model';
 import { unclaimedKeys } from '../../../core/properties';
 import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from '../../../core/migrations';
@@ -85,7 +83,7 @@ import { Emoji } from '../Emoji';
 import { PageIcon } from '../Sidebar';
 import { addColumnsFromPages, createRow, setValue, updateDatabase, updateView } from './data';
 import { BulkEditBar, toggleRowSelection } from './BulkEdit';
-import { Grouped, Limited } from './Grouped';
+import { GroupCalcButton, Grouped, Limited, shownTotal, totalLabel } from './Grouped';
 import { AutomationsPanel } from './AutomationsPanel';
 import { DashboardView } from './DashboardView';
 import { FormView } from './FormView';
@@ -307,13 +305,14 @@ export function DatabaseView({
       {(view.type === 'table' || view.type === 'list' || view.type === 'gallery') &&
         (() => {
           // a table, list or gallery, split into groups when the view groups its rows
-          const draw = (shown: PageMeta[]) =>
+          const draw = (shown: PageMeta[], all: PageMeta[]) =>
             view.type === 'table' ? (
               <TableView
                 dbId={page.id}
                 database={database}
                 view={view}
                 rows={shown}
+                totalRows={all}
                 props={visible}
                 editable={editable}
                 selectedIds={selected}
@@ -1532,7 +1531,7 @@ function ColumnTotal({
   view,
   rows,
   propId,
-  numeric,
+  type,
   editable,
 }: {
   dbId: PageId;
@@ -1540,23 +1539,21 @@ function ColumnTotal({
   view: ViewDef;
   rows: PageMeta[];
   propId: string;
-  numeric: boolean;
+  type: PropType | 'title';
   editable: boolean;
 }) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const picked = view.totals?.[propId] as Total | undefined;
   const value = picked ? columnTotal(picked, rows, propId, database) : null;
   // counts are of rows, sums and the like read in the column's own currency or percent
-  const shown =
-    value === null
-      ? '—'
-      : formatTotal(
-          value,
-          picked && NUMBER_TOTALS.includes(picked)
-            ? database.properties.find((prop) => prop.id === propId)
-            : undefined,
-          dateLocale(),
-        );
+  const shown = picked
+    ? shownTotal(
+        picked,
+        value,
+        type,
+        database.properties.find((prop) => prop.id === propId),
+      )
+    : '';
   const set = (total: Total | null) =>
     updateView(dbId, view.id, (current) => {
       const totals = { ...(current.totals ?? {}) };
@@ -1575,7 +1572,7 @@ function ColumnTotal({
       >
         {picked ? (
           <>
-            <span className="db-total-kind">{t(`database.totals.${picked}`)}</span> {shown}
+            <span className="db-total-kind">{totalLabel(picked, type)}</span> {shown}
           </>
         ) : (
           <span className="db-total-pick">{t('database.calculate')}</span>
@@ -1588,8 +1585,8 @@ function ColumnTotal({
           onClose={() => setMenu(null)}
           entries={[
             { label: t('database.totals.none'), onSelect: () => set(null) },
-            ...TOTALS.filter((total) => numeric || !NUMBER_TOTALS.includes(total)).map((total) => ({
-              label: t(`database.totals.${total}`),
+            ...totalsFor(type).map((total) => ({
+              label: totalLabel(total, type),
               onSelect: () => set(total),
             })),
           ]}
@@ -1606,10 +1603,13 @@ function TableView({
   rows,
   props,
   editable,
+  totalRows = rows,
   selectedIds,
   onToggleRow,
   onToggleAll,
 }: ViewProps & {
+  // all the rows of the table or its group, the ones not shown yet among them, for the totals at its foot
+  totalRows?: PageMeta[];
   selectedIds: Set<PageId>;
   onToggleRow: (id: PageId, shiftKey: boolean) => void;
   onToggleAll: (ids: PageId[], checked: boolean) => void;
@@ -1892,11 +1892,9 @@ function TableView({
                       dbId={dbId}
                       database={database}
                       view={view}
-                      rows={rows}
+                      rows={totalRows}
                       propId={id}
-                      numeric={
-                        column !== TITLE_PROP && (column.type === 'number' || column.type === 'formula')
-                      }
+                      type={column === TITLE_PROP ? 'title' : column.type}
                       editable={editable}
                     />
                   </td>
@@ -2100,7 +2098,7 @@ function BoardView({ dbId, database, view, rows, props, editable }: ViewProps) {
             <header className="db-column-head">
               <span className="db-column-dot" aria-hidden="true" />
               <Chip option={{ name: group.label, color: group.color }} />
-              <span className="muted small">{cards.length}</span>
+              <GroupCalcButton dbId={dbId} database={database} view={view} rows={cards} editable={editable} />
             </header>
             {cards.map((row) => (
               <div
@@ -2137,11 +2135,24 @@ function BoardView({ dbId, database, view, rows, props, editable }: ViewProps) {
         const open = !collapsed.includes(key);
         return (
           <section key={key} className="db-lane" aria-label={sub.label}>
-            <button type="button" className="db-group-head" aria-expanded={open} onClick={() => toggle(key)}>
-              <ChevronRight size={14} className={`db-group-chevron${open ? ' is-open' : ''}`} />
-              <Chip option={{ name: sub.label, color: sub.color }} />
-              <span className="section-count">{sub.rows.length}</span>
-            </button>
+            <div className="db-group-head">
+              <button
+                type="button"
+                className="db-group-toggle"
+                aria-expanded={open}
+                onClick={() => toggle(key)}
+              >
+                <ChevronRight size={14} className={`db-group-chevron${open ? ' is-open' : ''}`} />
+                <Chip option={{ name: sub.label, color: sub.color }} />
+              </button>
+              <GroupCalcButton
+                dbId={dbId}
+                database={database}
+                view={view}
+                rows={sub.rows}
+                editable={editable}
+              />
+            </div>
             {open && columns(sub.rows, key, { [lane.id]: groupValue(lane, sub.key) })}
           </section>
         );

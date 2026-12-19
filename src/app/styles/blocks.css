@@ -1098,6 +1098,45 @@ html.is-printing body {
   padding: 4px 0;
   font-weight: 500;
 }
+.db-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: inherit;
+  text-align: left;
+}
+
+/* what the head of a group works out over its rows, a count unless the view picks another. with none picked
+   it says Calculate only on hover, as a table's foot does */
+.db-group-calc {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+button.db-group-calc:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.db-group-calc-pick {
+  color: var(--text-muted);
+  opacity: 0;
+}
+.db-group-head:hover .db-group-calc-pick,
+.db-column-head:hover .db-group-calc-pick,
+.db-group-calc:focus-visible .db-group-calc-pick {
+  opacity: 1;
+}
+.db-column-head .db-group-calc {
+  margin-left: auto;
+}
 .db-group-chevron {
   color: var(--text-faint);
   transition: transform 120ms var(--ease);

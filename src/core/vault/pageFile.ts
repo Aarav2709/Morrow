@@ -337,6 +337,14 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(view.frozenRows ? { frozenRows: view.frozenRows } : {}),
       ...(view.widgets ? { widgets: view.widgets.map((widget) => ({ ...widget })) } : {}),
       ...(view.wrap !== undefined ? { wrap: view.wrap } : {}),
+      ...(view.groupCalc
+        ? {
+            groupCalc: {
+              total: view.groupCalc.total,
+              ...(view.groupCalc.prop ? { prop: view.groupCalc.prop } : {}),
+            },
+          }
+        : {}),
     })),
     ...(database.automations?.length
       ? {

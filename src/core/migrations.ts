@@ -20,6 +20,7 @@ import type {
   DatabaseDef,
   DocNode,
   FilterOp,
+  GroupCalc,
   NumberFormat,
   PageId,
   PageKind,
@@ -27,6 +28,7 @@ import type {
   PropDef,
   PropType,
   PropValue,
+  Total,
   ViewDef,
   ViewType,
   Widget,
@@ -248,7 +250,18 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
         }
       : {}),
     ...(typeof raw.wrap === 'boolean' ? { wrap: raw.wrap } : {}),
+    ...(isRecord(raw.groupCalc) ? normalizeGroupCalc(raw.groupCalc) : {}),
   };
+}
+
+// what the head of each group works out, only a kind morrow knows. a count is what a group shows anyway, and
+// every other kind but none needs the property it works out over
+function normalizeGroupCalc(raw: Record<string, unknown>): { groupCalc?: GroupCalc } {
+  const total = raw.total;
+  const prop = typeof raw.prop === 'string' && raw.prop.length > 0 && raw.prop.length <= 64 ? raw.prop : null;
+  if (total === 'none') return { groupCalc: { total: 'none' } };
+  if (total === 'count' || !TOTALS.includes(total as Total) || !prop) return {};
+  return { groupCalc: { total: total as Total, prop } };
 }
 
 function normalizeWidgets(raw: unknown[]): Widget[] {

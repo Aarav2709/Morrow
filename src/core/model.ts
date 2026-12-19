@@ -184,9 +184,28 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'line',
 ];
 
-// what the foot of a table's column can work out, see core/database columnTotal
-export const TOTALS = ['count', 'filled', 'empty', 'sum', 'average', 'min', 'max'] as const;
+// what the foot of a table's column or the head of a group can work out, see core/database aggregate
+export const TOTALS = [
+  'count',
+  'filled',
+  'empty',
+  'percentFilled',
+  'percentEmpty',
+  'sum',
+  'average',
+  'median',
+  'min',
+  'max',
+  'range',
+] as const;
 export type Total = (typeof TOTALS)[number];
+
+// what the head of each group of a view works out over its rows: how many there are when missing, none
+// shows nothing. prop is the property it works out over, a property id or title, not needed for a count
+export interface GroupCalc {
+  total: Total | 'none';
+  prop?: string;
+}
 
 export interface ViewDef {
   id: string;
@@ -226,6 +245,8 @@ export interface ViewDef {
   // whether long values show over as many lines as they need, missing for the layout's own way, see
   // core/database wrapsValues
   wrap?: boolean;
+  // what the head of each group works out, see core/database groupSummary
+  groupCalc?: GroupCalc;
 }
 
 export interface DatabaseDef {
