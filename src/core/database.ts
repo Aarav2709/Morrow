@@ -1,6 +1,6 @@
 // databases are pages whose subpages are rows, each row keeps its values in its frontmatter
 import { contactType } from './contact';
-import { AUTO_COLORS, COMPUTED_TYPES, displayTitle, TOTALS } from './model';
+import { AUTO_COLORS, COMPUTED_TYPES, displayTitle, hasOptions, TOTALS } from './model';
 export { TOTALS } from './model';
 import type {
   ColorName,
@@ -24,6 +24,13 @@ import type {
 import { computeFormula } from './formula';
 import type { FormulaValue } from './formula';
 import { childrenOf } from './tree';
+import {
+  newStatusOption,
+  orderedOptions,
+  statusGroupFromValue,
+  statusGroupOf,
+  statusOptions,
+} from './status';
 
 // pseudo properties every row has
 export const TITLE_PROP = 'title';
@@ -50,6 +57,7 @@ export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
       return ['checked', 'unchecked'];
     case 'select':
     case 'multiSelect':
+    case 'status':
       return ['is', 'isNot', 'empty', 'notEmpty'];
     // a formula can give words, a number or a tick, so it can be filtered as text or as a tick box
     case 'formula':
@@ -63,8 +71,16 @@ export function newOption(name: string, index: number, newId: () => string): Sel
   return { id: newId(), name, color: AUTO_COLORS[index % AUTO_COLORS.length]! };
 }
 
+// the property a board groups by and a chart counts by when nothing says: a status, else a select
+function choiceProp(database: DatabaseDef): PropDef | undefined {
+  return (
+    database.properties.find((prop) => prop.type === 'status') ??
+    database.properties.find((prop) => prop.type === 'select')
+  );
+}
+
 export function newView(type: ViewType, database: DatabaseDef, newId: () => string): ViewDef {
-  const select = database.properties.find((prop) => prop.type === 'select');
+  const select = choiceProp(database);
   const date = database.properties.find((prop) => prop.type === 'date');
   return {
     id: newId(),
@@ -85,7 +101,7 @@ export function newView(type: ViewType, database: DatabaseDef, newId: () => stri
 }
 
 function defaultWidgets(database: DatabaseDef, newId: () => string): Widget[] {
-  const select = database.properties.find((prop) => prop.type === 'select');
+  const select = choiceProp(database);
   const number = database.properties.find((prop) => prop.type === 'number');
   const date = database.properties.find((prop) => prop.type === 'date');
   return [
@@ -120,22 +136,26 @@ export function widgetNumber(widget: Widget, rows: PageMeta[], database?: Databa
 }
 
 // what can be worked out at the foot of a table's column or the head of a group: how many rows, how many
-// have a value or don't and what part of all of them that is, and for numbers and formulas that give them
-// their sum, average, median, smallest and largest, and how far apart those two are
+// have a value or don't and what part of all of them that is, for numbers and formulas that give them
+// their sum, average, median, smallest and largest, and how far apart those two are, and for a status how
+// many rows are complete and what share of them, shown as a bar
 export const NUMBER_TOTALS: readonly Total[] = ['sum', 'average', 'median', 'min', 'max', 'range'];
 export const PERCENT_TOTALS: readonly Total[] = ['percentFilled', 'percentEmpty'];
+export const STATUS_TOTALS: readonly Total[] = ['complete', 'percentComplete'];
 
 // what a date can work out besides counting: its earliest and latest day and how many days lie between them
 export const DATE_TOTALS: readonly Total[] = ['min', 'max', 'range'];
 
-// what a property, or the name column, can work out: counts for any, the rest for numbers and dates
+// what a property, or the name column, can work out: counts for any, the rest for numbers and dates, and
+// how much is complete for a status
 export function totalsFor(type: PropType | 'title'): Total[] {
-  return TOTALS.filter(
-    (total) =>
-      !NUMBER_TOTALS.includes(total) ||
-      type === 'number' ||
-      type === 'formula' ||
-      (type === 'date' && DATE_TOTALS.includes(total)),
+  return TOTALS.filter((total) =>
+    STATUS_TOTALS.includes(total)
+      ? type === 'status'
+      : !NUMBER_TOTALS.includes(total) ||
+        type === 'number' ||
+        type === 'formula' ||
+        (type === 'date' && DATE_TOTALS.includes(total)),
   );
 }
 
@@ -176,6 +196,13 @@ export function aggregate(
   // no rows have no part to show, rather than a part of nothing
   if (total === 'percentFilled') return rows.length ? (filled / rows.length) * 100 : null;
   if (total === 'percentEmpty') return rows.length ? ((rows.length - filled) / rows.length) * 100 : null;
+  // how many rows are in a status's complete stage, and what share of them from 0 to 1, drawn as a bar
+  if (total === 'complete' || total === 'percentComplete') {
+    const prop = database.properties.find((candidate) => candidate.id === propId);
+    const complete = values.filter((value) => statusGroupOf(prop, value) === 'done').length;
+    if (total === 'complete') return complete;
+    return rows.length ? complete / rows.length : null;
+  }
   // the earliest and latest day of a date as a dayNumber, its range in days
   if (
     DATE_TOTALS.includes(total) &&
@@ -206,6 +233,9 @@ export const columnTotal = aggregate;
 export function formatAggregate(total: Total, value: number | null, prop?: PropDef, locale?: string): string {
   if (value === null) return '—';
   if (PERCENT_TOTALS.includes(total)) return `${value.toLocaleString(locale, { maximumFractionDigits: 1 })}%`;
+  // the share of a status that is complete is worked out from 0 to 1
+  if (total === 'percentComplete')
+    return `${(value * 100).toLocaleString(locale, { maximumFractionDigits: 1 })}%`;
   return formatTotal(value, NUMBER_TOTALS.includes(total) ? prop : undefined, locale);
 }
 
@@ -271,12 +301,8 @@ export function defaultDatabase(newId: () => string): DatabaseDef {
   const status: PropDef = {
     id: newId(),
     name: 'Status',
-    type: 'select',
-    options: ['To do', 'Doing', 'Done'].map((name, index) => ({
-      id: newId(),
-      name,
-      color: (['gray', 'blue', 'green'] as ColorName[])[index]!,
-    })),
+    type: 'status',
+    options: statusOptions(newId, ['To do', 'Doing', 'Done']),
   };
   const date: PropDef = { id: newId(), name: 'Date', type: 'date', options: [] };
   const database: DatabaseDef = { properties: [status, date], views: [] };
@@ -331,9 +357,12 @@ export function rollupOf(values: FormulaValue[], how: string): FormulaValue {
     case 'countvalues':
     case 'filled':
       return values.filter((value) => value !== null && value !== '' && value !== false).length;
+    // a status in its complete stage counts as ticked, see formulaResult
     case 'checked':
+    case 'complete':
       return values.filter((value) => value === true).length;
     case 'percentchecked':
+    case 'percentcomplete':
       return values.length
         ? Math.round((values.filter((value) => value === true).length / values.length) * 100)
         : 0;
@@ -352,7 +381,7 @@ export function rollupOf(values: FormulaValue[], how: string): FormulaValue {
         .join(', ');
     default:
       throw new Error(
-        `rollup() can count, sum, average, min, max, checked, percentChecked or list, not ${how}`,
+        `rollup() can count, sum, average, min, max, checked, percentChecked, complete, percentComplete or list, not ${how}`,
       );
   }
 }
@@ -390,10 +419,16 @@ export function formulaResult(
     const titles = (Array.isArray(raw) ? raw : raw ? [String(raw)] : []).map(String);
     const related = relatedLookup ? relatedLookup(titles, relation.relation) : [];
     const wanted = targetName.trim().toLowerCase();
+    // counting what is done of a status asks whether each row is in its complete stage, whatever it is called
+    const stages = ['checked', 'percentchecked', 'complete', 'percentcomplete'].includes(
+      how.trim().toLowerCase(),
+    );
     const values = related.map(({ page: other, database: otherDatabase }): FormulaValue => {
       if (!wanted || ['title', 'name'].includes(wanted)) return displayTitle(other);
       const target = otherDatabase?.properties.find((candidate) => candidate.name.toLowerCase() === wanted);
       if (!target) return null;
+      if (target.type === 'status' && stages)
+        return statusGroupOf(target, other.properties[target.id]) === 'done';
       if (target.type === 'formula') return formulaResult(other, target, otherDatabase!, depth + 1).value;
       const value = other.properties[target.id] ?? null;
       if (target.type === 'checkbox') return value === true;
@@ -505,6 +540,7 @@ export function formatValue(prop: PropDef | undefined, value: PropValue, locale?
         ? formatNumber(value, prop, locale)
         : String(value);
     case 'select':
+    case 'status':
       return prop.options.find((option) => option.id === value)?.name ?? '';
     case 'multiSelect':
       return (Array.isArray(value) ? value : [])
@@ -541,11 +577,10 @@ function compareValues(a: PropValue, b: PropValue, prop: PropDef | undefined): n
   if (isEmpty(b)) return -1;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(b) - Number(a);
-  if (prop?.type === 'select') {
-    return (
-      prop.options.findIndex((option) => option.id === a) -
-      prop.options.findIndex((option) => option.id === b)
-    );
+  // options sort in their order, a status's stage by stage
+  if (prop?.type === 'select' || prop?.type === 'status') {
+    const options = orderedOptions(prop);
+    return options.findIndex((option) => option.id === a) - options.findIndex((option) => option.id === b);
   }
   return formatValue(prop, a).localeCompare(formatValue(prop, b), undefined, {
     numeric: true,
@@ -581,10 +616,18 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
     case 'is':
     case 'isNot': {
       let same: boolean;
-      if (wanted === null || wanted === '') same = isEmpty(value);
+      const stage = prop?.type === 'status' ? statusGroupFromValue(wanted) : null;
+      // a status can be filtered by a whole stage, such as every option that is complete
+      if (stage) same = statusGroupOf(prop, value) === stage;
+      else if (wanted === null || wanted === '') same = isEmpty(value);
       else if (Array.isArray(value)) same = value.includes(String(wanted));
       else if (typeof value === 'number') same = value === Number(wanted);
-      else if (prop?.type === 'select' || rule.prop === TITLE_PROP || prop?.type === 'date')
+      else if (
+        prop?.type === 'select' ||
+        prop?.type === 'status' ||
+        rule.prop === TITLE_PROP ||
+        prop?.type === 'date'
+      )
         same = String(value ?? '').toLowerCase() === String(wanted).toLowerCase();
       else same = text === String(wanted).toLowerCase();
       return rule.op === 'is' ? same : !same;
@@ -667,7 +710,7 @@ export function linkedView(database: DatabaseDef, pageTitle: string, newId: () =
 export function subGroupProp(view: ViewDef, database: DatabaseDef): PropDef | null {
   if (!view.groupBy || !view.subGroupBy || view.subGroupBy === view.groupBy) return null;
   const prop = database.properties.find((candidate) => candidate.id === view.subGroupBy);
-  return prop && ['select', 'multiSelect', 'checkbox'].includes(prop.type) ? prop : null;
+  return prop && (hasOptions(prop.type) || prop.type === 'checkbox') ? prop : null;
 }
 
 // the sub-groups of a group's rows, only the ones with rows in them
@@ -704,7 +747,7 @@ export function groupRows(rows: PageMeta[], propId: string | null, database: Dat
   }
   const groups: RowGroup[] = [
     { key: null, label: `No ${prop.name.toLowerCase() || 'value'}`, color: 'gray', rows: [] },
-    ...prop.options.map((option) => ({
+    ...orderedOptions(prop).map((option) => ({
       key: option.id,
       label: option.name,
       color: option.color,
@@ -740,7 +783,8 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
       return value === true || /^(yes|true|x|1)$/i.test(text.trim());
     case 'date':
       return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null;
-    case 'select': {
+    case 'select':
+    case 'status': {
       const first = text.split(',')[0]!.trim().toLowerCase();
       return to.options.find((option) => option.name.toLowerCase() === first)?.id ?? null;
     }
@@ -829,6 +873,7 @@ export function parseCellValue(prop: PropDef, raw: string): PropValue {
       return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
     }
     case 'select':
+    case 'status':
       return prop.options.find((option) => option.name.toLowerCase() === value.toLowerCase())?.id ?? null;
     case 'multiSelect': {
       const names = value.split(',').map((part) => part.trim().toLowerCase());
@@ -870,16 +915,20 @@ export function tableIntoDatabase(
     properties.push(made);
     return made;
   });
-  // options a select or multi-select property doesn't have yet
+  // options a select, multi-select or status property doesn't have yet
   header.forEach((_name, column) => {
     const prop = columns[column];
-    if (!prop || (prop.type !== 'select' && prop.type !== 'multiSelect')) return;
+    if (!prop || !hasOptions(prop.type)) return;
     for (const row of rows) {
       const raw = row[column] ?? '';
       for (const part of prop.type === 'multiSelect' ? raw.split(',') : [raw]) {
         const name = part.trim();
         if (name && !prop.options.some((option) => option.name.toLowerCase() === name.toLowerCase()))
-          prop.options.push(newOption(name, prop.options.length, newId));
+          prop.options.push(
+            prop.type === 'status'
+              ? newStatusOption(name, prop.options.length, newId)
+              : newOption(name, prop.options.length, newId),
+          );
       }
     }
   });

@@ -1,7 +1,7 @@
 import { Check, Columns2, Pencil, Plus, Square, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatTotal, groupRows, rowsByMonth, widgetNumber } from '../../../core/database';
-import { WIDGET_KINDS } from '../../../core/model';
+import { hasOptions, WIDGET_KINDS } from '../../../core/model';
 import type {
   DatabaseDef,
   PageId,
@@ -25,7 +25,7 @@ function propsFor(kind: WidgetKind, database: DatabaseDef) {
   if (NUMBER_KINDS.includes(kind))
     return database.properties.filter((prop) => prop.type === 'number' || prop.type === 'formula');
   if (kind === 'line') return database.properties.filter((prop) => prop.type === 'date');
-  return database.properties.filter((prop) => ['select', 'multiSelect', 'checkbox'].includes(prop.type));
+  return database.properties.filter((prop) => hasOptions(prop.type) || prop.type === 'checkbox');
 }
 
 const kindLabel = (kind: WidgetKind) => t(`database.widgets.${kind}` as TranslationKey);

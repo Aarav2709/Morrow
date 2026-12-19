@@ -10,6 +10,7 @@ import {
   PAGE_KINDS,
   PROP_TYPES,
   SCHEMA_VERSION,
+  STATUS_GROUPS,
   TOTALS,
   validCover,
   VIEW_TYPES,
@@ -28,6 +29,7 @@ import type {
   PropDef,
   PropType,
   PropValue,
+  StatusGroup,
   Total,
   ViewDef,
   ViewType,
@@ -35,6 +37,7 @@ import type {
   WidgetKind,
 } from './model';
 import { fail, ok } from './result';
+import { guessStatusGroup } from './status';
 import type { Result } from './result';
 
 export interface RawWorkspace {
@@ -167,6 +170,14 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
         id: option.id as string,
         name: nameOf(option.name, ''),
         color: COLORS.includes(option.color as ColorName) ? (option.color as ColorName) : 'gray',
+        // every option of a status is in a stage, one written without one is put where its name says
+        ...(raw.type === 'status'
+          ? {
+              group: STATUS_GROUPS.includes(option.group as StatusGroup)
+                ? (option.group as StatusGroup)
+                : guessStatusGroup(nameOf(option.name, '')),
+            }
+          : {}),
       })),
     ...(raw.type === 'formula' && typeof raw.formula === 'string'
       ? { formula: raw.formula.slice(0, 2000) }

@@ -55,7 +55,8 @@ import {
   totalsFor,
 } from '../../../core/database';
 import type { PropType, Total } from '../../../core/model';
-import { displayTitle, VIEW_TYPES } from '../../../core/model';
+import { displayTitle, hasOptions, STATUS_GROUPS, VIEW_TYPES } from '../../../core/model';
+import { groupValueOf, orderedOptions } from '../../../core/status';
 import { unclaimedKeys } from '../../../core/properties';
 import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from '../../../core/migrations';
 import type {
@@ -91,10 +92,18 @@ import { AutomationsPanel } from './AutomationsPanel';
 import { DashboardView } from './DashboardView';
 import { FormView } from './FormView';
 import { TimelineView } from './TimelineView';
-import { Chip, DraftInput, NewProperty, PropertyDisplay, PropertyInput, WrappedText } from './PropertyValue';
+import {
+  Chip,
+  DraftInput,
+  NewProperty,
+  ProgressBar,
+  PropertyDisplay,
+  PropertyInput,
+  WrappedText,
+} from './PropertyValue';
 import { PropertySettings } from './PropertySettings';
 import { dateLocale, t, tp } from '../../i18n';
-import { filterLabel, propLabel, viewLabel, viewName } from '../../i18n/labels';
+import { filterLabel, propLabel, statusGroupLabel, viewLabel, viewName } from '../../i18n/labels';
 
 const VIEW_ICONS: Record<ViewType, LucideIcon> = {
   table: Table2,
@@ -814,7 +823,7 @@ function Toolbar({
                   ))}
                 </select>
                 {needsValue &&
-                  (prop && (prop.type === 'select' || prop.type === 'multiSelect') ? (
+                  (prop && hasOptions(prop.type) ? (
                     <select
                       className="text-input small"
                       aria-label={t('database.value')}
@@ -822,7 +831,14 @@ function Toolbar({
                       onChange={(event) => change({ value: event.target.value || null })}
                     >
                       <option value="">{t('database.choose')}</option>
-                      {prop.options.map((option) => (
+                      {/* a status can be filtered by a whole stage as well as by one option */}
+                      {prop.type === 'status' &&
+                        STATUS_GROUPS.map((group) => (
+                          <option key={group} value={groupValueOf(group)}>
+                            {t('database.statusAnyIn', { stage: statusGroupLabel(group) })}
+                          </option>
+                        ))}
+                      {orderedOptions(prop).map((option) => (
                         <option key={option.id} value={option.id}>
                           {option.name}
                         </option>
@@ -987,7 +1003,7 @@ function Toolbar({
                 .filter((prop) =>
                   view.type === 'calendar' || view.type === 'timeline'
                     ? prop.type === 'date'
-                    : ['select', 'multiSelect', 'checkbox'].includes(prop.type),
+                    : hasOptions(prop.type) || prop.type === 'checkbox',
                 )
                 .map((prop) => (
                   <option key={prop.id} value={prop.id}>
@@ -1036,8 +1052,7 @@ function Toolbar({
                 <option value="">{t('database.none')}</option>
                 {database.properties
                   .filter(
-                    (prop) =>
-                      prop.id !== view.groupBy && ['select', 'multiSelect', 'checkbox'].includes(prop.type),
+                    (prop) => prop.id !== view.groupBy && (hasOptions(prop.type) || prop.type === 'checkbox'),
                   )
                   .map((prop) => (
                     <option key={prop.id} value={prop.id}>
@@ -1579,6 +1594,9 @@ function ColumnResizer({
   );
 }
 
+// a share of the rows read as a percent and drawn out of all of them
+const PERCENT = { format: 'percent', max: 1 } as const;
+
 // what a table's column works out at its foot, picked from a menu. a column without one shows the word to
 // pick it only while the pointer is over the table
 function ColumnTotal({
@@ -1628,7 +1646,13 @@ function ColumnTotal({
       >
         {picked ? (
           <>
-            <span className="db-total-kind">{totalLabel(picked, type)}</span> {shown}
+            <span className="db-total-kind">{totalLabel(picked, type)}</span>{' '}
+            {/* how much of a status is complete fills a bar, as notion shows it */}
+            {picked === 'percentComplete' && value !== null ? (
+              <ProgressBar prop={PERCENT} value={value} />
+            ) : (
+              shown
+            )}
           </>
         ) : (
           <span className="db-total-pick">{t('database.calculate')}</span>

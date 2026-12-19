@@ -6,6 +6,7 @@ import { validContact } from '../../../core/contact';
 import { COMPUTED_TYPES, displayTitle } from '../../../core/model';
 import { limitRelation } from '../../../core/backRelations';
 import { rowsOf } from '../../../core/database';
+import { orderedOptions } from '../../../core/status';
 import { findPagesByTitle } from '../../../core/search';
 import { t } from '../../i18n';
 import { useWorkspace } from '../../workspace';
@@ -58,6 +59,7 @@ export function resolveBulkValue(current: PropValue, prop: PropDef, action: Bulk
 
   switch (prop.type) {
     case 'select':
+    case 'status':
       return action.optionId || null;
     case 'checkbox':
       return action.checked;
@@ -212,6 +214,7 @@ function BulkEditPopover({
       case 'checkbox':
         return true;
       case 'select':
+      case 'status':
         return optionId !== null;
       case 'multiSelect':
       case 'relation':
@@ -273,7 +276,7 @@ function BulkEditPopover({
 
   const renderOptionEditor = (multi: boolean) => {
     const clean = query.trim().toLowerCase();
-    const shown = prop.options.filter((option) => option.name.toLowerCase().includes(clean));
+    const shown = orderedOptions(prop).filter((option) => option.name.toLowerCase().includes(clean));
     const exact = prop.options.some((option) => option.name.toLowerCase() === clean);
     const toggleItem = (id: string) => {
       if (multi) {
@@ -399,6 +402,7 @@ function BulkEditPopover({
   const renderValueEditor = () => {
     switch (prop.type) {
       case 'select':
+      case 'status':
         return renderOptionEditor(false);
       case 'multiSelect':
         return renderOptionEditor(true);

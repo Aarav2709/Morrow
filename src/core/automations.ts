@@ -1,15 +1,19 @@
 // a database's automations: when a row's property comes to have a value, another of its properties is set,
 // such as the date it was finished on when its status becomes Finished
 import type { FormulaValue } from './formula';
+import { hasOptions } from './model';
 import type { DatabaseDef, PropDef, PropValue } from './model';
+import { firstOptionOf, statusGroupFromValue, statusGroupOf } from './status';
 
 export const TODAY = 'today';
 
 export interface Automation {
   id: string;
-  // the property watched, and the value that sets it off: an option of a select, true for a ticked checkbox
+  // the property watched, and the value that sets it off: an option of a select, true for a ticked checkbox,
+  // or a whole stage of a status such as complete, whichever of its options that is
   when: { prop: string; value: PropValue };
-  // the property set, and its new value, today's date for a date written as today. with a formula the value
+  // the property set, and its new value, today's date for a date written as today, the first option of a
+  // stage for a status set to a stage. with a formula the value
   // is worked out from the row's other properties when it is set off, such as prop("Hours") * prop("Rate")
   then: { prop: string; value: PropValue; formula?: string };
 }
@@ -33,12 +37,19 @@ export function formulaAs(prop: PropDef, value: FormulaValue): PropValue | undef
     case 'email':
     case 'phone':
       return String(value);
+    // a status takes the option with the name the formula gave
+    case 'status': {
+      const name = String(value).trim().toLowerCase();
+      return prop.options.find((option) => option.name.toLowerCase() === name)?.id;
+    }
     default:
       return undefined;
   }
 }
 
-function matches(value: PropValue | undefined, wanted: PropValue): boolean {
+function matches(value: PropValue | undefined, wanted: PropValue, prop?: PropDef): boolean {
+  const stage = prop?.type === 'status' ? statusGroupFromValue(wanted) : null;
+  if (stage) return statusGroupOf(prop, value) === stage;
   if (value === undefined || value === null) return wanted === null || wanted === false;
   if (Array.isArray(value)) return typeof wanted === 'string' && value.includes(wanted);
   if (wanted === true) return value === true;
@@ -60,8 +71,21 @@ export function automationValues(
     const { when, then } = automation;
     const target = database.properties.find((prop) => prop.id === then.prop);
     if (!target) continue;
-    if (!matches(after[when.prop], when.value) || matches(before[when.prop], when.value)) continue;
+    const watched = database.properties.find((prop) => prop.id === when.prop);
+    // moving between two options of the same stage is no change into it
+    if (!matches(after[when.prop], when.value, watched) || matches(before[when.prop], when.value, watched))
+      continue;
     let value: PropValue | undefined = then.value === TODAY ? today : then.value;
+    const stage = statusGroupFromValue(value);
+    // a stage is no option of a select that stopped being a status, so nothing is set rather than a value
+    // no option has
+    if (stage && target.type !== 'status' && hasOptions(target.type)) continue;
+    if (stage && target.type === 'status') {
+      // a status already in the stage keeps the option it has
+      if (statusGroupOf(target, after[then.prop]) === stage) continue;
+      value = firstOptionOf(target, stage)?.id;
+      if (value === undefined) continue;
+    }
     if (then.formula) {
       if (!compute) continue;
       value = formulaAs(target, compute(then.formula));

@@ -172,7 +172,7 @@ describe('frontmatter from other apps', () => {
     await move(session, note, 'db');
     const db = session.getState().pages.db!.database!;
     expect(db.properties.map((prop) => [prop.name, prop.type])).toEqual([
-      ['Status', 'select'],
+      ['Status', 'status'],
       ['Date', 'date'],
       ['author', 'text'],
       ['rating', 'number'],

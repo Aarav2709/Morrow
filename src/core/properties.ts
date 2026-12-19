@@ -147,7 +147,7 @@ export function databaseFromSubpages(
   const adopted = keys.length ? adoptRows(empty, rows, newId, keys) : adoptRows(fallback(), rows, newId);
   const database = adopted.database;
   database.views = [newView('table', database, newId)];
-  if (database.properties.some((prop) => prop.type === 'select'))
+  if (database.properties.some((prop) => prop.type === 'select' || prop.type === 'status'))
     database.views.push(newView('board', database, newId));
   if (database.properties.some((prop) => prop.type === 'date'))
     database.views.push(newView('calendar', database, newId));

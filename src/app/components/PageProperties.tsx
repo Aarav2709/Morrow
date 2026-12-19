@@ -2,7 +2,8 @@ import { DateField } from './MonthPicker';
 import { Braces, Check, Columns3, ExternalLink, Palette, Pencil, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { stringify } from 'yaml';
-import { COMPUTED_TYPES, displayTitle } from '../../core/model';
+import { COMPUTED_TYPES, displayTitle, hasOptions } from '../../core/model';
+import { orderedOptions } from '../../core/status';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropType } from '../../core/model';
 import { inferFrontmatterType } from '../../core/properties';
 import { findKey, MANAGED_KEYS } from '../../core/vault/frontmatter';
@@ -145,9 +146,7 @@ export function PageProperties({
                 editable={editable}
                 autoFocus={false}
                 choices={
-                  prop.type === 'select' || prop.type === 'multiSelect'
-                    ? prop.options.map((option) => option.name)
-                    : undefined
+                  hasOptions(prop.type) ? orderedOptions(prop).map((option) => option.name) : undefined
                 }
                 onChange={(value) => setTemplateValue(prop, value)}
               />
@@ -343,6 +342,9 @@ function templateValueType(prop: PropDef): ExtraType {
     case 'number':
     case 'url':
       return prop.type;
+    // a status is picked from its options as a select is
+    case 'status':
+      return 'select';
     default:
       return 'text';
   }

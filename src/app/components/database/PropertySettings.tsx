@@ -11,7 +11,14 @@ import {
   rowsOf,
 } from '../../../core/database';
 import { FORMULA_NAMES } from '../../../core/formula';
-import { COLORS, displayTitle, MAX_DECIMALS, NUMBER_FORMATS, PROP_TYPES } from '../../../core/model';
+import {
+  COLORS,
+  displayTitle,
+  MAX_DECIMALS,
+  NUMBER_FORMATS,
+  PROP_TYPES,
+  STATUS_GROUPS,
+} from '../../../core/model';
 import type {
   ColorName,
   DatabaseDef,
@@ -19,8 +26,17 @@ import type {
   PageId,
   PropDef,
   PropType,
+  SelectOption,
   ViewDef,
 } from '../../../core/model';
+import {
+  dropStatusOption,
+  optionGroup,
+  optionsForType,
+  placeStatusOption,
+  stepStatusOption,
+  withoutStages,
+} from '../../../core/status';
 import { reservedPropertyName } from '../../../core/vault/pageFile';
 import { newId } from '../../platform/files';
 import { toast } from '../../ui';
@@ -28,13 +44,13 @@ import { runAll, useWorkspace } from '../../workspace';
 import { Popover } from '../Popover';
 import { Select } from '../Select';
 import { Switch } from '../primitives';
-import { updateDatabase, updateProp, updateView } from './data';
+import { defaultStatusOptions, updateDatabase, updateProp, updateView } from './data';
 import { makeTwoWay, relationTargets, stopTwoWay, unlinkBack } from './relations';
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
 import { DraftInput, FormulaCheck } from './PropertyValue';
 import { dateLocale, t } from '../../i18n';
 import { tr } from '../../i18n/rich';
-import { colorLabel, numberFormatLabel, propLabel } from '../../i18n/labels';
+import { colorLabel, numberFormatLabel, propLabel, statusGroupLabel } from '../../i18n/labels';
 
 // rename a property, change its type, options or how it shows. opened from a column, or from a page's
 // properties, where there is no view to sort or hide in
@@ -68,19 +84,22 @@ export function PropertySettings({
       options.splice(to, 0, moved!);
       return { ...current, options };
     });
+  // a status's options are moved stage by stage, see core/status
+  const moveStatus = (change: (options: SelectOption[]) => SelectOption[]) =>
+    updateProp(dbId, prop.id, (current) => ({ ...current, options: change(current.options) }));
   const changeType = (type: PropType) => {
     if (type === prop.type) return;
     const rows = rowsOf(state, dbId);
-    const options =
-      type === 'select' || type === 'multiSelect'
-        ? prop.type === 'select' || prop.type === 'multiSelect'
-          ? prop.options
-          : optionsFromValues(
-              prop,
-              rows.map((row) => row.properties[prop.id] ?? null),
-              newId,
-            )
-        : [];
+    // options carry over between the types that have them, or are made from the values the rows have. a
+    // status with nothing to make them from starts with one in each stage
+    const options = optionsForType(prop, type, () => {
+      const made = optionsFromValues(
+        prop,
+        rows.map((row) => row.properties[prop.id] ?? null),
+        newId,
+      );
+      return made.length || type !== 'status' ? made : defaultStatusOptions();
+    });
     const next: PropDef = { ...prop, type, options };
     const commands: Command[] = [
       {
@@ -88,7 +107,7 @@ export function PropertySettings({
         id: dbId,
         now: Date.now(),
         database: {
-          ...database,
+          ...(prop.type === 'status' ? withoutStages(database, prop.id) : database),
           properties: database.properties.map((item) => (item.id === prop.id ? next : item)),
         },
       },
@@ -319,88 +338,64 @@ export function PropertySettings({
       {(prop.type === 'select' || prop.type === 'multiSelect') && (
         <ul className="db-prop-list db-option-list">
           {prop.options.map((option, index) => (
-            <li
+            <OptionRow
               key={option.id}
-              className={`${dragging === option.id ? 'is-dragging' : ''}${over === option.id && dragging !== option.id ? ' is-over' : ''}`}
-              onDragOver={(event) => {
-                if (!dragging) return;
-                event.preventDefault();
-                setOver(option.id);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                if (dragging) moveOption(dragging, index);
-                setDragging(null);
-                setOver(null);
-              }}
-            >
-              <button
-                type="button"
-                className="icon-button tiny drag-grip"
-                draggable
-                aria-label={t('database.moveOptionAria', { name: option.name })}
-                title={t('database.moveOptionHint')}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = 'move';
-                  event.dataTransfer.setData('text/plain', option.id);
-                  setDragging(option.id);
+              dbId={dbId}
+              propId={prop.id}
+              option={option}
+              dragging={dragging}
+              over={over}
+              setDragging={setDragging}
+              setOver={setOver}
+              onDrop={(id) => moveOption(id, index)}
+              onStep={(by) => moveOption(option.id, index + by)}
+            />
+          ))}
+        </ul>
+      )}
+      {prop.type === 'status' && (
+        <ul className="db-prop-list db-option-list">
+          {/* one flat list, so an option moved into another stage with the arrow keys keeps its focus */}
+          {STATUS_GROUPS.flatMap((group) => {
+            const options = prop.options.filter((option) => optionGroup(option) === group);
+            const heading = `stage-${group}`;
+            return [
+              // an option dropped on a stage's name goes first in that stage
+              <li
+                key={heading}
+                className={`option-stage${over === heading && dragging ? ' is-over' : ''}`}
+                onDragOver={(event) => {
+                  if (!dragging) return;
+                  event.preventDefault();
+                  setOver(heading);
                 }}
-                onDragEnd={() => {
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (dragging)
+                    moveStatus((all) => placeStatusOption(all, dragging, options[0]?.id ?? null, group));
                   setDragging(null);
                   setOver(null);
                 }}
-                onKeyDown={(event) => {
-                  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-                  event.preventDefault();
-                  moveOption(option.id, index + (event.key === 'ArrowUp' ? -1 : 1));
-                }}
               >
-                <GripVertical size={13} />
-              </button>
-              <DraftInput
-                type="text"
-                label={t('database.optionName')}
-                className="text-input small"
-                value={option.name}
-                editable
-                onCommit={(name) =>
-                  name.trim() &&
-                  updateProp(dbId, prop.id, (current) => ({
-                    ...current,
-                    options: current.options.map((item) =>
-                      item.id === option.id ? { ...item, name: name.trim() } : item,
-                    ),
-                  }))
-                }
-              />
-              <Select<ColorName>
-                label={t('editor.colour')}
-                value={option.color}
-                options={COLORS.map((color) => ({ value: color, label: colorLabel(color) }))}
-                onChange={(color) =>
-                  updateProp(dbId, prop.id, (current) => ({
-                    ...current,
-                    options: current.options.map((item) =>
-                      item.id === option.id ? { ...item, color } : item,
-                    ),
-                  }))
-                }
-              />
-              <button
-                type="button"
-                className="icon-button tiny"
-                aria-label={t('database.deleteOptionAria', { name: option.name })}
-                onClick={() =>
-                  updateProp(dbId, prop.id, (current) => ({
-                    ...current,
-                    options: current.options.filter((item) => item.id !== option.id),
-                  }))
-                }
-              >
-                <X size={13} />
-              </button>
-            </li>
-          ))}
+                {statusGroupLabel(group)}
+                {options.length === 0 && <span className="muted"> · {t('database.statusEmptyStage')}</span>}
+              </li>,
+              ...options.map((option) => (
+                <OptionRow
+                  key={option.id}
+                  dbId={dbId}
+                  propId={prop.id}
+                  option={option}
+                  dragging={dragging}
+                  over={over}
+                  setDragging={setDragging}
+                  setOver={setOver}
+                  onDrop={(id) => moveStatus((all) => dropStatusOption(all, id, option.id, group))}
+                  onStep={(by) => moveStatus((all) => stepStatusOption(all, option.id, by))}
+                />
+              )),
+            ];
+          })}
         </ul>
       )}
       <div className="popover-actions">
@@ -459,6 +454,111 @@ export function PropertySettings({
         </button>
       </div>
     </Popover>
+  );
+}
+
+// one option of a select or a status in its settings: a handle to drag it or move it with the arrow keys, its
+// name, its colour and a way to delete it
+function OptionRow({
+  dbId,
+  propId,
+  option,
+  dragging,
+  over,
+  setDragging,
+  setOver,
+  onDrop,
+  onStep,
+}: {
+  dbId: PageId;
+  propId: string;
+  option: SelectOption;
+  dragging: string | null;
+  over: string | null;
+  setDragging: (id: string | null) => void;
+  setOver: (id: string | null) => void;
+  onDrop: (id: string) => void;
+  onStep: (by: -1 | 1) => void;
+}) {
+  return (
+    <li
+      className={`${dragging === option.id ? 'is-dragging' : ''}${over === option.id && dragging !== option.id ? ' is-over' : ''}`}
+      onDragOver={(event) => {
+        if (!dragging) return;
+        event.preventDefault();
+        setOver(option.id);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        if (dragging) onDrop(dragging);
+        setDragging(null);
+        setOver(null);
+      }}
+    >
+      <button
+        type="button"
+        className="icon-button tiny drag-grip"
+        draggable
+        aria-label={t('database.moveOptionAria', { name: option.name })}
+        title={t('database.moveOptionHint')}
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', option.id);
+          setDragging(option.id);
+        }}
+        onDragEnd={() => {
+          setDragging(null);
+          setOver(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          onStep(event.key === 'ArrowUp' ? -1 : 1);
+        }}
+      >
+        <GripVertical size={13} />
+      </button>
+      <DraftInput
+        type="text"
+        label={t('database.optionName')}
+        className="text-input small"
+        value={option.name}
+        editable
+        onCommit={(name) =>
+          name.trim() &&
+          updateProp(dbId, propId, (current) => ({
+            ...current,
+            options: current.options.map((item) =>
+              item.id === option.id ? { ...item, name: name.trim() } : item,
+            ),
+          }))
+        }
+      />
+      <Select<ColorName>
+        label={t('editor.colour')}
+        value={option.color}
+        options={COLORS.map((color) => ({ value: color, label: colorLabel(color) }))}
+        onChange={(color) =>
+          updateProp(dbId, propId, (current) => ({
+            ...current,
+            options: current.options.map((item) => (item.id === option.id ? { ...item, color } : item)),
+          }))
+        }
+      />
+      <button
+        type="button"
+        className="icon-button tiny"
+        aria-label={t('database.deleteOptionAria', { name: option.name })}
+        onClick={() =>
+          updateProp(dbId, propId, (current) => ({
+            ...current,
+            options: current.options.filter((item) => item.id !== option.id),
+          }))
+        }
+      >
+        <X size={13} />
+      </button>
+    </li>
   );
 }
 
@@ -563,6 +663,7 @@ function RelationShowProps({ dbId, prop }: { dbId: PageId; prop: PropDef }) {
 const FORMULA_EXAMPLES = [
   'prop("Price") * prop("Count")',
   'rollup("Tasks", "Done", "percentChecked")',
+  'rollup("Tasks", "Status", "percentComplete")',
   'if(prop("Done"), "✅", "⏳")',
   'dateBetween(prop("Due"), today(), "days")',
   'concat(prop("Name"), " · ", prop("Status"))',

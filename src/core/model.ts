@@ -44,6 +44,7 @@ export const PROP_TYPES: readonly PropType[] = [
   'number',
   'select',
   'multiSelect',
+  'status',
   'date',
   'checkbox',
   'url',
@@ -94,10 +95,21 @@ export const NUMBER_FORMATS = [
 export type NumberFormat = (typeof NUMBER_FORMATS)[number];
 export const MAX_DECIMALS = 8;
 
+// the stages every option of a status property falls into: still to do, in progress and complete
+export const STATUS_GROUPS = ['todo', 'doing', 'done'] as const;
+export type StatusGroup = (typeof STATUS_GROUPS)[number];
+
 export interface SelectOption {
   id: string;
   name: string;
   color: ColorName;
+  // the stage of an option of a status property, other properties' options have none
+  group?: StatusGroup;
+}
+
+// the types whose values are picked from the property's own options
+export function hasOptions(type: PropType): boolean {
+  return type === 'select' || type === 'multiSelect' || type === 'status';
 }
 
 export interface PropDef {
@@ -197,6 +209,8 @@ export const TOTALS = [
   'min',
   'max',
   'range',
+  'complete',
+  'percentComplete',
 ] as const;
 export type Total = (typeof TOTALS)[number];
 

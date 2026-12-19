@@ -3,7 +3,10 @@ import { useState } from 'react';
 import { TODAY } from '../../../core/automations';
 import { validContact } from '../../../core/contact';
 import type { Automation } from '../../../core/automations';
-import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
+import { hasOptions, STATUS_GROUPS } from '../../../core/model';
+import type { DatabaseDef, PageId, PropDef, PropValue, StatusGroup } from '../../../core/model';
+import { groupValueOf, orderedOptions, statusGroupFromValue } from '../../../core/status';
+import { statusGroupLabel } from '../../i18n/labels';
 import { t } from '../../i18n';
 import { newId } from '../../platform/files';
 import { toast } from '../../ui';
@@ -19,6 +22,12 @@ function valueChoices(
     case 'select':
     case 'multiSelect':
       return prop.options.map((option) => ({ value: option.id, label: option.name }));
+    // a status can be watched for, or set to, a whole stage as well as one option of it
+    case 'status':
+      return [
+        ...STATUS_GROUPS.map((group) => ({ value: groupValueOf(group), label: stageChoice(group) })),
+        ...orderedOptions(prop).map((option) => ({ value: option.id, label: option.name })),
+      ];
     case 'checkbox':
       return [
         { value: 'true', label: t('database.autoTicked') },
@@ -36,6 +45,8 @@ function valueChoices(
   }
 }
 
+const stageChoice = (group: StatusGroup) => t('database.statusAnyIn', { stage: statusGroupLabel(group) });
+
 // picked for a date that is worked out by a formula, rather than today
 const FORMULA = '=';
 
@@ -52,18 +63,18 @@ function describe(prop: PropDef | undefined, value: PropValue, formula?: string)
   if (formula) return `= ${formula}`;
   if (value === TODAY) return t('database.autoToday');
   if (prop.type === 'checkbox') return value === true ? t('database.autoTicked') : t('database.autoUnticked');
-  if (prop.type === 'select' || prop.type === 'multiSelect')
-    return prop.options.find((option) => option.id === value)?.name ?? '?';
+  const stage = prop.type === 'status' ? statusGroupFromValue(value) : null;
+  if (stage) return stageChoice(stage);
+  if (hasOptions(prop.type)) return prop.options.find((option) => option.id === value)?.name ?? '?';
   return String(value ?? '');
 }
 
 // the database's automations as sentences, and a sentence to make a new one
 export function AutomationsPanel({ dbId, database }: { dbId: PageId; database: DatabaseDef }) {
-  const watchable = database.properties.filter((prop) =>
-    ['select', 'multiSelect', 'checkbox'].includes(prop.type),
-  );
-  const settable = database.properties.filter((prop) =>
-    ['select', 'multiSelect', 'checkbox', 'date', 'text', 'number', 'email', 'phone'].includes(prop.type),
+  const watchable = database.properties.filter((prop) => hasOptions(prop.type) || prop.type === 'checkbox');
+  const settable = database.properties.filter(
+    (prop) =>
+      hasOptions(prop.type) || ['checkbox', 'date', 'text', 'number', 'email', 'phone'].includes(prop.type),
   );
   const [whenProp, setWhenProp] = useState(watchable[0]?.id ?? '');
   const [whenValue, setWhenValue] = useState('');

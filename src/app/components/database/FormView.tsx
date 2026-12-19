@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { limitRelation } from '../../../core/backRelations';
 import { validContact } from '../../../core/contact';
 import { COMPUTED_TYPES } from '../../../core/model';
+import { orderedOptions } from '../../../core/status';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
 import { t } from '../../i18n';
 import { toast } from '../../ui';
@@ -154,9 +155,10 @@ function FormInput({
         />
       );
     case 'select':
+    case 'status':
       return (
         <div className="db-form-options" role="radiogroup" aria-label={prop.name}>
-          {prop.options.map((option) => (
+          {orderedOptions(prop).map((option) => (
             <button
               key={option.id}
               type="button"

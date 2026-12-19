@@ -1,7 +1,17 @@
 import type { Command } from '../../../core/commands';
 import { newOption, rowsOf } from '../../../core/database';
-import type { DatabaseDef, PageId, PropDef, PropValue, SelectOption, ViewDef } from '../../../core/model';
+import type {
+  DatabaseDef,
+  PageId,
+  PropDef,
+  PropValue,
+  SelectOption,
+  StatusGroup,
+  ViewDef,
+} from '../../../core/model';
 import { adoptRows } from '../../../core/properties';
+import { newStatusOption, statusOptions } from '../../../core/status';
+import { t } from '../../i18n';
 import { newId } from '../../platform/files';
 import { getState, run, runAll } from '../../workspace';
 
@@ -68,14 +78,32 @@ export function setValues(updates: Array<{ rowId: PageId; propId: string; value:
   ).ok;
 }
 
-// adds an option to a select property and returns it, or the existing one with that name
-export function ensureOption(dbId: PageId, propId: string, name: string): SelectOption | null {
+// the options a new status starts with, one in each stage, named in the interface's language
+export function defaultStatusOptions(): SelectOption[] {
+  return statusOptions(newId, [
+    t('database.statusNotStarted'),
+    t('database.statusInProgress'),
+    t('database.statusFinished'),
+  ]);
+}
+
+// adds an option to a select property and returns it, or the existing one with that name. a status's new
+// option goes in the stage given, or the one its name sounds like
+export function ensureOption(
+  dbId: PageId,
+  propId: string,
+  name: string,
+  group?: StatusGroup,
+): SelectOption | null {
   const prop = databaseOf(dbId)?.properties.find((candidate) => candidate.id === propId);
   const clean = name.trim();
   if (!prop || !clean) return null;
   const existing = prop.options.find((option) => option.name.toLowerCase() === clean.toLowerCase());
   if (existing) return existing;
-  const option = newOption(clean, prop.options.length, newId);
+  const option =
+    prop.type === 'status'
+      ? newStatusOption(clean, prop.options.length, newId, group)
+      : newOption(clean, prop.options.length, newId);
   updateProp(dbId, propId, (current) => ({ ...current, options: [...current.options, option] }));
   return option;
 }

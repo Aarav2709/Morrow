@@ -36,12 +36,14 @@ import { downloadFile, storeFiles } from '../../platform/attachments';
 import { Menu } from '../Menu';
 import { Popover } from '../Popover';
 import { PROP_ICONS } from './propIcons';
-import { ensureOption, setValue, updateDatabase } from './data';
+import { defaultStatusOptions, ensureOption, setValue, updateDatabase } from './data';
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
 import { makeTwoWay, relationTargets } from './relations';
 import { Select } from '../Select';
 import { Switch } from '../primitives';
-import { propLabel } from '../../i18n/labels';
+import { propLabel, statusGroupLabel } from '../../i18n/labels';
+import { STATUS_GROUPS } from '../../../core/model';
+import { guessStatusGroup, optionGroup, orderedOptions } from '../../../core/status';
 
 export function Chip({ option }: { option: Pick<SelectOption, 'name' | 'color'> }) {
   return <span className={`chip color-${option.color}`}>{option.name}</span>;
@@ -126,7 +128,8 @@ export function PropertyDisplay({ prop, value }: { prop: PropDef; value: PropVal
   if ((prop.type === 'number' || prop.type === 'formula') && typeof value === 'number')
     return <NumberView prop={prop} value={value} />;
   switch (prop.type) {
-    case 'select': {
+    case 'select':
+    case 'status': {
       const option = prop.options.find((candidate) => candidate.id === value);
       return option ? <Chip option={option} /> : null;
     }
@@ -584,7 +587,8 @@ export function PropertyInput({
       );
     }
     case 'select':
-    case 'multiSelect': {
+    case 'multiSelect':
+    case 'status': {
       const ids = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
       return (
         <>
@@ -895,10 +899,19 @@ function OptionPicker({
 }) {
   const [query, setQuery] = useState('');
   const multi = prop.type === 'multiSelect';
-  const shown = prop.options.filter((option) =>
+  const status = prop.type === 'status';
+  const shown = orderedOptions(prop).filter((option) =>
     option.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const exact = prop.options.some((option) => option.name.toLowerCase() === query.trim().toLowerCase());
+  // a status lists its options under the stage each is in, an option typed in goes where its name says
+  const sections = status
+    ? STATUS_GROUPS.map((group) => ({
+        group,
+        options: shown.filter((option) => optionGroup(option) === group),
+      })).filter((section) => section.options.length > 0)
+    : [{ group: null, options: shown }];
+  const newStage = status ? guessStatusGroup(query.trim()) : null;
   const choose = (id: string) => {
     if (multi) {
       const next = selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id];
@@ -940,25 +953,37 @@ function OptionPicker({
         }}
       />
       <ul className="option-list" role="listbox" aria-multiselectable={multi}>
-        {shown.map((option) => (
-          <li key={option.id}>
-            <button
-              type="button"
-              role="option"
-              aria-selected={selected.includes(option.id)}
-              className="option-row"
-              onClick={() => choose(option.id)}
-            >
-              <Chip option={option} />
-              {selected.includes(option.id) && <Check size={14} className="option-check" />}
-            </button>
-          </li>
-        ))}
+        {sections.flatMap(({ group, options }) => [
+          group && (
+            <li key={`stage-${group}`} role="presentation" className="option-stage">
+              {statusGroupLabel(group)}
+            </li>
+          ),
+          ...options.map((option) => (
+            <li key={option.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={selected.includes(option.id)}
+                className="option-row"
+                onClick={() => choose(option.id)}
+              >
+                <Chip option={option} />
+                {selected.includes(option.id) && <Check size={14} className="option-check" />}
+              </button>
+            </li>
+          )),
+        ])}
         {query.trim() && !exact && (
           <li>
             <button type="button" className="option-row" onClick={create}>
               <Plus size={14} /> {t('database.create')}
               <Chip option={{ name: query.trim(), color: 'gray' }} />
+              {newStage && (
+                <span className="muted small">
+                  {t('database.statusCreateIn', { stage: statusGroupLabel(newStage) })}
+                </span>
+              )}
             </button>
           </li>
         )}
@@ -1017,7 +1042,8 @@ export function NewProperty({
       id,
       name: clean,
       type,
-      options: [],
+      // a status starts with one option in each stage, as there is no way to pick one without options
+      options: type === 'status' ? defaultStatusOptions() : [],
       ...(linked ? { relation: linked } : {}),
       ...(type === 'relation' && limit ? { limit } : {}),
     };

@@ -11,6 +11,7 @@ import {
   validCover,
 } from '../model';
 import type { DatabaseDef, PageKind, PageMeta, PropDef, PropValue, SelectOption } from '../model';
+import { guessStatusGroup } from '../status';
 import {
   findKey,
   joinFrontmatter,
@@ -169,7 +170,8 @@ export function writeProperty(prop: PropDef, value: PropValue | undefined): unkn
       return typeof value === 'number' ? value : undefined;
     case 'checkbox':
       return value === true ? true : undefined;
-    case 'select': {
+    case 'select':
+    case 'status': {
       const option = prop.options.find((candidate) => candidate.id === value);
       return option?.name;
     }
@@ -210,6 +212,8 @@ export function readProperty(
       id: newOptionId(),
       name: name.slice(0, 200),
       color: AUTO_COLORS[(prop.options.length + added.length) % AUTO_COLORS.length]!,
+      // a status written by hand in a row's file joins the stage its name sounds like
+      ...(prop.type === 'status' ? { group: guessStatusGroup(name) } : {}),
     };
     added.push(option);
     return option.id;
@@ -225,7 +229,8 @@ export function readProperty(
         value: raw === true || (typeof raw === 'string' && /^(true|yes|x)$/i.test(raw.trim())),
         added,
       };
-    case 'select': {
+    case 'select':
+    case 'status': {
       const name = scalarText(Array.isArray(raw) ? raw[0] : raw);
       return { value: name ? optionFor(name) : null, added };
     }
@@ -296,7 +301,14 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       id: prop.id,
       name: prop.name,
       type: prop.type,
-      ...(prop.options.length ? { options: prop.options.map((option) => ({ ...option })) } : {}),
+      // only a status's options have a stage
+      ...(prop.options.length
+        ? {
+            options: prop.options.map(({ group, ...option }) =>
+              prop.type === 'status' && group ? { ...option, group } : option,
+            ),
+          }
+        : {}),
       ...(prop.type === 'formula' && prop.formula ? { formula: prop.formula } : {}),
       ...(prop.display ? { display: prop.display } : {}),
       // a total or colour chosen is kept even while the number shows plainly, and even when it matches the
