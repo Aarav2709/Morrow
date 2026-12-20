@@ -85,7 +85,7 @@ import { editMathNear } from './Extras';
 import type { BlockMenuRequest } from './BlockHandle';
 import { clearBlockSelection, selectedBlocks } from './BlockSelect';
 import type { BlockRange } from './BlockSelect';
-import { turnListItem } from './turnInto';
+import { turnListItem, turnWrapped } from './turnInto';
 import type { TurnTarget } from './turnInto';
 import { openDialog, toast } from '../ui';
 import { getSession } from '../workspace';
@@ -921,7 +921,7 @@ function linkable(editor: Editor, pos: number): boolean {
 }
 
 // blocks the handle menu can turn into something else: lines of text, single list items, quotes and toggles
-const TURNABLE = new Set(['listItem', 'taskItem', 'blockquote', 'details']);
+const TURNABLE = new Set(['listItem', 'taskItem', 'blockquote', 'callout', 'details']);
 function turnable(editor: Editor, pos: number): boolean {
   const node = editor.state.doc.nodeAt(pos);
   return !!node && (node.isTextblock || TURNABLE.has(node.type.name));
@@ -951,7 +951,7 @@ export function turnInto(editor: Editor, pos: number, target: TurnTarget): void 
     intoColumns(editor, pos, pos + node.nodeSize, target.count);
     return;
   }
-  if (turnListItem(editor, pos, target)) return;
+  if (turnListItem(editor, pos, target) || turnWrapped(editor, pos, target)) return;
   if (node.type.name === 'details' && target.kind === 'toggle') {
     // a toggle stays a toggle with what it folds inside it, only its title's level changes
     const summary = node.firstChild;

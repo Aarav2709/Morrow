@@ -235,6 +235,61 @@ describe('turn into', () => {
     expect(json(target).content![1]!.type).toBe('callout');
   });
 
+  it('turns a callout as a whole, its title being its first line', () => {
+    const item = (text: string) => ({ type: 'listItem', content: [p(text)] });
+    const callout = (title: string | null, ...content: unknown[]) => ({
+      type: 'callout',
+      attrs: { tone: 'tip', title },
+      content,
+    });
+    const full = callout('Title', p('One'), { type: 'bulletList', content: [item('Dot')] });
+    const turned = (block: unknown, target: Parameters<typeof turnInto>[2], ...after: unknown[]) => {
+      const editor = make({
+        type: 'doc',
+        content: [p('Before'), block, ...(after.length ? after : [p('After')])],
+      });
+      turnInto(editor, 8, target);
+      return editor.state.doc.toString().replace('doc(paragraph("Before"), ', '').slice(0, -1);
+    };
+    const rest = 'paragraph("One"), bulletList(listItem(paragraph("Dot")))';
+    const after = ', paragraph("After")';
+    expect(turned(full, { kind: 'paragraph' })).toBe(`paragraph("Title"), ${rest}${after}`);
+    expect(turned(full, { kind: 'heading', level: 2 })).toBe(`heading("Title"), ${rest}${after}`);
+    expect(turned(full, { kind: 'blockquote' })).toBe(`blockquote(paragraph("Title"), ${rest})${after}`);
+    expect(turned(full, { kind: 'toggle' })).toBe(
+      `details(detailsSummary("Title"), detailsContent(${rest}))${after}`,
+    );
+    expect(turned(full, { kind: 'bulletList' })).toBe(
+      `bulletList(listItem(paragraph("Title"), ${rest}))${after}`,
+    );
+    expect(turned(full, { kind: 'codeBlock' })).toBe(`codeBlock("Title\\nOne\\nDot")${after}`);
+    expect(turned(full, { kind: 'callout' })).toContain('callout(');
+    expect(turned(callout(null, p('x = 1')), { kind: 'equation' })).toBe(`blockMath${after}`);
+    // a line something links to keeps its id
+    const linked = make({
+      type: 'doc',
+      content: [callout(null, { ...p('One'), attrs: { blockId: 'abc' } }), p('After')],
+    });
+    turnInto(linked, 0, { kind: 'paragraph' });
+    expect(linked.state.doc.firstChild!.attrs.blockId).toBe('abc');
+    // only a title, and one next to a list of the same kind
+    expect(turned(callout('Alone', p('')), { kind: 'paragraph' })).toBe(`paragraph("Alone")${after}`);
+    expect(
+      turned(callout(null, p('One')), { kind: 'bulletList' }, { type: 'bulletList', content: [item('Two')] }),
+    ).toBe('bulletList(listItem(paragraph("One")), listItem(paragraph("Two")))');
+  });
+
+  it('turns every line of a quote rather than only its first', () => {
+    const quote = { type: 'blockquote', content: [p('One'), p('Two')] };
+    const target = make({ type: 'doc', content: [quote, p('After')] });
+    turnInto(target, 0, { kind: 'callout' });
+    expect(target.state.doc.toString()).toBe(
+      'doc(callout(paragraph("One"), paragraph("Two")), paragraph("After"))',
+    );
+    turnInto(target, 0, { kind: 'paragraph' });
+    expect(target.state.doc.toString()).toBe('doc(paragraph("One"), paragraph("Two"), paragraph("After"))');
+  });
+
   it('colours the whole block rather than its words', () => {
     const target = make({ type: 'doc', content: [p('Shaded')] });
     setBlockBackground(target, [0], 'green');

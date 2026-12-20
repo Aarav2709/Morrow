@@ -144,6 +144,64 @@ export function turnListItem(editor: Editor, pos: number, target: TurnTarget): b
   return true;
 }
 
+const WRAPPERS = new Set(['callout', 'blockquote']);
+
+// a callout or a quote turns as a whole, the way an item of a list does. a callout's title is its first line, which
+// becomes the new block, and the rest of what it holds comes after it, or stays under an item or in a toggle. says
+// whether that is all, or the first line is on the page now and still has to turn
+export function turnWrapped(editor: Editor, pos: number, target: TurnTarget): boolean {
+  const { state } = editor;
+  const { schema } = state;
+  const { paragraph, listItem, codeBlock, callout, blockquote } = schema.nodes;
+  const wrapper = state.doc.nodeAt(pos);
+  if (!wrapper || !WRAPPERS.has(wrapper.type.name) || !paragraph || !listItem) return false;
+  if (wrapper.type.name === target.kind) return true;
+  const blocks: PMNode[] = [];
+  const title = typeof wrapper.attrs.title === 'string' ? wrapper.attrs.title.trim() : '';
+  if (title) blocks.push(paragraph.create(null, schema.text(title)));
+  wrapper.forEach((child) => blocks.push(child));
+  // the empty line of a callout that is only a title
+  if (title && blocks.length === 2 && blocks[1]!.isTextblock && !blocks[1]!.content.size) blocks.pop();
+  const first = blocks[0]!;
+  const wraps = target.kind === 'callout' ? callout : target.kind === 'blockquote' ? blockquote : null;
+  let made: PMNode[] | null = null;
+  let whole = true;
+  if (wraps) made = [wraps.create(null, blocks)];
+  else if (target.kind === 'codeBlock' && codeBlock) {
+    const text = blocks
+      .map((block) =>
+        block.textBetween(0, block.content.size, '\n', (leaf) =>
+          leaf.type.name === 'hardBreak' ? '\n' : '',
+        ),
+      )
+      .join('\n');
+    made = [
+      codeBlock.create({ language: getPreferences().codeLanguage || null }, text ? schema.text(text) : null),
+    ];
+  } else if (first.isTextblock && target.kind !== 'equation' && target.kind !== 'paragraph') {
+    const line = first.type.name === 'paragraph' ? first : paragraph.create(null, first.content);
+    made = convertItem(schema, listItem.create(null, [line, ...blocks.slice(1)]), target);
+  }
+  if (!made) {
+    // as text it only opens up, and its lines stay as they are with the links to them
+    made = blocks;
+    whole = target.kind === 'paragraph';
+  }
+  const tr = state.tr.replaceWith(pos, pos + wrapper.nodeSize, made);
+  // a list beside one of its kind joins it
+  const end = pos + made.reduce((size, block) => size + block.nodeSize, 0);
+  for (const at of [end, pos]) {
+    const { nodeBefore, nodeAfter } = tr.doc.resolve(at);
+    if (nodeBefore && nodeAfter && LISTS.has(nodeBefore.type.name) && sameList(nodeBefore, nodeAfter))
+      tr.join(at);
+  }
+  const selection = TextSelection.findFrom(tr.doc.resolve(Math.min(pos, tr.doc.content.size)), 1);
+  if (selection) tr.setSelection(selection);
+  editor.view.dispatch(tr.scrollIntoView());
+  editor.view.focus();
+  return whole;
+}
+
 // the list item the cursor is writing the first line of, so a / command there changes only that item
 export function listItemAtCursor(editor: Editor): number | null {
   const { $from, empty } = editor.state.selection;
