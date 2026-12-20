@@ -43,11 +43,11 @@ export function replaceAnchorSlice(doc: DocNode, anchor: string, blocks: DocNode
   const top = doc.content ?? [];
   if (isBlockAnchor(anchor)) {
     const id = anchor.slice(1);
-    // the id goes on the first line of what replaces the block
+    // the id goes on the first line, picture or file of what replaces the block
     let placed = false;
     const keepId = (node: DocNode): DocNode => {
       if (placed) return node;
-      if (node.type === 'paragraph') {
+      if (node.type === 'paragraph' || node.type === 'image' || node.type === 'fileAttachment') {
         placed = true;
         return { ...node, attrs: { ...node.attrs, blockId: id } };
       }

@@ -890,14 +890,14 @@ function copyBlockLink(editor: Editor, pos: number, pageTitle: string, synced = 
   if (block.type.name === 'heading') anchor = block.textContent.trim();
   else {
     // a list item's id belongs to its first paragraph
-    const at = block.type.name === 'paragraph' ? pos : pos + 1;
-    const paragraph = editor.state.doc.nodeAt(at);
-    if (paragraph?.type.name !== 'paragraph' || !paragraph.textContent.trim()) return;
-    let id = typeof paragraph.attrs.blockId === 'string' ? paragraph.attrs.blockId : '';
+    const at = block.type.name === 'listItem' || block.type.name === 'taskItem' ? pos + 1 : pos;
+    const target = editor.state.doc.nodeAt(at);
+    if (!target || !holdsId(target)) return;
+    let id = typeof target.attrs.blockId === 'string' ? target.attrs.blockId : '';
     if (!id) {
       id = newBlockId();
       copiedBlockIds.add(id);
-      editor.view.dispatch(editor.state.tr.setNodeMarkup(at, undefined, { ...paragraph.attrs, blockId: id }));
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(at, undefined, { ...target.attrs, blockId: id }));
     }
     anchor = `^${id}`;
   }
@@ -910,15 +910,21 @@ function copyBlockLink(editor: Editor, pos: number, pageTitle: string, synced = 
   );
 }
 
+// what a ^id can be written after: a line with words in it, a picture or a file
+function holdsId(node: PmNode): boolean {
+  if (node.type.name === 'image') return !!(node.attrs.fileId || node.attrs.src);
+  if (node.type.name === 'fileAttachment') return !!node.attrs.fileId;
+  return node.type.name === 'paragraph' && node.textContent.trim() !== '';
+}
+
 // blocks that can be linked to on their own
 function linkable(editor: Editor, pos: number): boolean {
   const block = editor.state.doc.nodeAt(pos);
-  if (!block || !block.textContent.trim()) return false;
-  if (block.type.name === 'heading' || block.type.name === 'paragraph') return true;
-  return (
-    (block.type.name === 'listItem' || block.type.name === 'taskItem') &&
-    block.firstChild?.type.name === 'paragraph'
-  );
+  if (!block) return false;
+  if (block.type.name === 'heading') return block.textContent.trim() !== '';
+  if (block.type.name === 'listItem' || block.type.name === 'taskItem')
+    return !!block.firstChild && holdsId(block.firstChild);
+  return holdsId(block);
 }
 
 // blocks the handle menu can turn into something else: lines of text, single list items, quotes and toggles

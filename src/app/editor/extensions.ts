@@ -82,7 +82,7 @@ const BlockIds = Extension.create({
   addGlobalAttributes() {
     return [
       {
-        types: ['paragraph'],
+        types: ['paragraph', 'image', 'fileAttachment'],
         attributes: {
           blockId: {
             default: null,

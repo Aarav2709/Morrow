@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorSlice } from '../anchors';
+import { anchorSlice, replaceAnchorSlice } from '../anchors';
 import type { DocNode } from '../model';
 import { markdownToDoc, markdownToPage } from './parse';
 import { docToMarkdown } from './serialize';
@@ -725,6 +725,44 @@ describe('block ids and anchors', () => {
       content: [{ type: 'text', text: 'A thought worth linking to' }],
     });
     expect(docToMarkdown(doc)).toBe(source);
+  });
+
+  it('keeps the id of a picture or a file on it', () => {
+    const files = {
+      resolveFile: (href: string) => ({ fileId: href, name: href, image: href.endsWith('.png') }),
+    };
+    const again = (source: string) => docToMarkdown(markdownToDoc(source, files), { filePath: (id) => id });
+    const source =
+      '![A cat|300](cat.png "Asleep") ^cat1\n\n[song.mp3](song.mp3) ^song\n\n- ![](dog.png) ^dog\n';
+    const doc = markdownToDoc(source, files);
+    expect(doc.content!.slice(0, 2).map((node) => [node.type, node.attrs?.blockId])).toEqual([
+      ['image', 'cat1'],
+      ['fileAttachment', 'song'],
+    ]);
+    expect(again(source)).toBe(
+      '![A cat|300](cat.png "Asleep") ^cat1\n\n[song.mp3](song.mp3) ^song\n\n- ![](dog.png) ^dog\n',
+    );
+    expect(anchorSlice(doc, '^cat1')?.content?.[0]?.type).toBe('image');
+    // obsidian's own way to show a picture, and one on the web
+    expect(again('![[cat.png]] ^cat1\n')).toBe('![](cat.png) ^cat1\n');
+    expect(again('![](https://example.com/a.png) ^web\n')).toBe('![](https://example.com/a.png) ^web\n');
+    // a line with a picture among its words becomes several blocks, only the first has the id
+    const split = again('Before ![](cat.png) after ^mix\n');
+    expect(split).toContain('Before ^mix\n\n![](cat.png)\n');
+    expect(split.match(/\^mix/g)).toHaveLength(1);
+    // without files the id has nothing to say, plain text leaves it out
+    expect(docToMarkdown(doc, { plain: true, filePath: (id) => id })).not.toContain('^');
+  });
+
+  it('keeps the id of a picture changed where it is shown in another page', () => {
+    const doc = markdownToDoc('Intro\n\n![Cat](https://example.com/cat.png) ^cat1\n\nEnd\n');
+    const shown = anchorSlice(doc, '^cat1')!.content!;
+    const wider = shown.map((node) => ({ ...node, attrs: { ...node.attrs, width: 200 } }));
+    expect(docToMarkdown(replaceAnchorSlice(doc, '^cat1', wider)!)).toBe(
+      'Intro\n\n![Cat|200](https://example.com/cat.png) ^cat1\n\nEnd\n',
+    );
+    const other = [{ type: 'image', attrs: { src: 'https://example.com/dog.png', alt: '' } }];
+    expect(docToMarkdown(replaceAnchorSlice(doc, '^cat1', other)!)).toContain('dog.png) ^cat1');
   });
 
   it('cuts out the block or the heading section an anchor points at', () => {

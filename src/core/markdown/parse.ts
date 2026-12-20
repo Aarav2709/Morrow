@@ -989,6 +989,15 @@ function marksOf(node: DocNode): { marks?: DocMark[] } {
 function liftMedia(node: DocNode): DocNode[] {
   if (node.type !== 'paragraph' || !node.content) return [node];
   const children = node.content;
+  // the line's ^id goes on the first block it becomes, a picture on a line of its own keeps it that way
+  const id = node.attrs?.blockId;
+  const placeId = (blocks: DocNode[]): DocNode[] =>
+    id
+      ? blocks.map((block, index) => ({
+          ...block,
+          attrs: { ...block.attrs, blockId: index === 0 ? id : null },
+        }))
+      : blocks;
   const blank = (child: DocNode) =>
     child.type === 'hardBreak' ||
     child.type === 'softBreak' ||
@@ -997,7 +1006,7 @@ function liftMedia(node: DocNode): DocNode[] {
   // a lone link to a stored file is shown as an attachment
   const refs = new Set(meaningful.map((child) => fileRefOf(child)));
   const ref = refs.size === 1 ? [...refs][0] : undefined;
-  if (ref && meaningful.every((child) => fileRefOf(child) === ref)) return [mediaBlock(ref)];
+  if (ref && meaningful.every((child) => fileRefOf(child) === ref)) return placeId([mediaBlock(ref)]);
   if (!meaningful.some((child) => child.type === 'image' || fileRefOf(child)?.embed)) {
     return [{ ...node, content: children.map(plainFileLink) }];
   }
@@ -1027,7 +1036,7 @@ function liftMedia(node: DocNode): DocNode[] {
     } else run.push(plainFileLink(child));
   }
   flush();
-  return out.length ? out : [{ ...node, content: [] }];
+  return out.length ? placeId(out) : [{ ...node, content: [] }];
 }
 
 function mediaBlock(ref: { fileId: string; name: string; image: boolean }): DocNode {

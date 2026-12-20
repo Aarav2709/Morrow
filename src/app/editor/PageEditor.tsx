@@ -867,11 +867,17 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
         },
         (dom) => {
           // an animation, not a class, so the editor never sees its own content change
-          const glow = getComputedStyle(document.documentElement).getPropertyValue('--accent-soft').trim();
-          dom.animate([{ backgroundColor: glow }, { backgroundColor: 'transparent' }], {
-            duration: 1800,
-            easing: 'ease-out',
-          });
+          const colours = getComputedStyle(document.documentElement);
+          const glow = colours.getPropertyValue('--accent-soft').trim();
+          const accent = colours.getPropertyValue('--accent').trim();
+          // a picture covers what is behind it, so the glow goes around it
+          const picture = dom.querySelector('.image-frame');
+          (picture ?? dom).animate(
+            picture
+              ? [{ outline: `4px solid ${accent}` }, { outline: '4px solid transparent' }]
+              : [{ backgroundColor: glow }, { backgroundColor: 'transparent' }],
+            { duration: 1800, easing: 'ease-out' },
+          );
         },
       );
     navigate({ name: 'page', id: pageId, find: null }, { replace: true, pane });

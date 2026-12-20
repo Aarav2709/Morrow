@@ -97,13 +97,16 @@ function blocks(nodes: DocNode[], options: SerializeOptions): string {
   return parts.join('\n\n');
 }
 
+// a block something links to has its ^id after it, on the same line
+function withBlockId(text: string, node: DocNode, options: SerializeOptions): string {
+  const id = options.plain ? null : node.attrs?.blockId;
+  return typeof id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(id) && text ? `${text} ^${id}` : text;
+}
+
 function block(node: DocNode, options: SerializeOptions, turned = false): string | null {
   switch (node.type) {
-    case 'paragraph': {
-      const text = escapeLineStart(inline(node.content ?? [], options));
-      const id = options.plain ? null : node.attrs?.blockId;
-      return typeof id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(id) && text ? `${text} ^${id}` : text;
-    }
+    case 'paragraph':
+      return withBlockId(escapeLineStart(inline(node.content ?? [], options)), node, options);
     case 'heading': {
       const level = clampLevel(node.attrs?.level);
       return `${'#'.repeat(level)} ${inline(node.content ?? [], options)}`;
@@ -168,14 +171,16 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
         .replace(/\s+/g, ' ')
         .trim()
         .replace(/["\\]/g, '\\$&');
-      return src
+      const picture = src
         ? `![${label}](${formatHref(src)}${caption ? ` "${caption}"` : ''})`
         : `*[image${alt ? `: ${alt}` : ''}]*`;
+      return withBlockId(picture, node, options);
     }
     case 'fileAttachment': {
       const name = escapeText(String(node.attrs?.name ?? 'file'));
       const target = options.filePath?.(String(node.attrs?.fileId ?? ''));
-      return target ? `[${name}](${formatHref(target)})` : `*[attachment: ${name}]*`;
+      const file = target ? `[${name}](${formatHref(target)})` : `*[attachment: ${name}]*`;
+      return withBlockId(file, node, options);
     }
     case 'callout': {
       const kind =

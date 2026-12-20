@@ -138,8 +138,28 @@ export const Image = Node.create({
       }
       const local = src && !node.attrs.fileId ? localMediaUrl(src) : null;
       const kind = local ? mediaKind(src!) : null;
-      if (kind !== 'audio')
-        sizeAndPlace({ dom, frame, sized: kind === 'video' ? frame : img, least: 60 }, node, getPos, editor);
+      const place =
+        kind === 'audio'
+          ? null
+          : sizeAndPlace(
+              { dom, frame, sized: kind === 'video' ? frame : img, least: 60 },
+              node,
+              getPos,
+              editor,
+            );
+      // set to a side, given a caption or linked to, it stays as it is rather than being loaded again
+      const updates = (show: (node: ProseNode) => void) => (updated: ProseNode) => {
+        const { attrs } = updated;
+        if (updated.type !== node.type || attrs.src !== node.attrs.src || attrs.fileId !== node.attrs.fileId)
+          return false;
+        place?.(updated);
+        show(updated);
+        return true;
+      };
+      const picture = () => {
+        const notes = pictureNotes(dom, frame, img, node, getPos, editor);
+        return { dom, ...notes.view, update: updates(notes.show) };
+      };
       if (local) {
         dom.classList.remove('is-loading');
         if (kind === 'audio' || kind === 'video') {
@@ -153,6 +173,7 @@ export const Image = Node.create({
           const words = captionUnder(dom, node, getPos, editor);
           return {
             dom,
+            update: updates(words.show),
             stopEvent: (event) => event.target === player || words.owns(event.target),
             ignoreMutation: () => true,
             destroy: words.destroy,
@@ -163,7 +184,7 @@ export const Image = Node.create({
           dom.classList.add('is-missing');
           dom.textContent = t('editor.imageNotFound', { src: src! });
         });
-        return { dom, ...pictureNotes(dom, frame, node, getPos, editor) };
+        return picture();
       }
       if (!node.attrs.fileId && src) {
         // pictures from the web are only fetched when asked, opening a page never contacts anyone
@@ -189,7 +210,7 @@ export const Image = Node.create({
           box.append(load);
         }
         dom.prepend(box);
-        return { dom, ...pictureNotes(dom, frame, node, getPos, editor) };
+        return picture();
       }
       img.addEventListener('error', () => {
         dom.classList.add('is-missing');
@@ -203,7 +224,7 @@ export const Image = Node.create({
           dom.textContent = t('editor.imageMissing');
         }
       });
-      return { dom, ...pictureNotes(dom, frame, node, getPos, editor) };
+      return picture();
     };
   },
 });
@@ -340,6 +361,7 @@ function captionUnder(dom: HTMLElement, node: ProseNode, getPos: NodePos, editor
 function pictureNotes(
   dom: HTMLElement,
   frame: HTMLElement,
+  img: HTMLImageElement,
   node: ProseNode,
   getPos: NodePos,
   editor: Editor,
@@ -347,9 +369,16 @@ function pictureNotes(
   const caption = captionUnder(dom, node, getPos, editor);
   const badge = document.createElement('button');
   badge.type = 'button';
-  badge.className = `image-alt-badge${node.attrs.alt ? ' has-alt' : ''}`;
+  badge.className = 'image-alt-badge';
   badge.textContent = 'ALT';
-  badge.title = node.attrs.alt ? String(node.attrs.alt) : t('editor.altAdd');
+  let alt = '';
+  const showAlt = ({ attrs }: ProseNode) => {
+    alt = String(attrs.alt ?? '');
+    img.alt = alt;
+    badge.classList.toggle('has-alt', !!alt);
+    badge.title = alt || t('editor.altAdd');
+  };
+  showAlt(node);
   let box: HTMLElement | null = null;
   const close = () => {
     box?.remove();
@@ -364,7 +393,7 @@ function pictureNotes(
     box.className = 'image-alt-box';
     const input = document.createElement('textarea');
     input.rows = 2;
-    input.value = String(node.attrs.alt ?? '');
+    input.value = alt;
     input.placeholder = t('editor.altPlaceholder');
     input.readOnly = !editor.isEditable;
     input.addEventListener('keydown', (key) => {
@@ -373,7 +402,7 @@ function pictureNotes(
         input.blur();
       } else if (key.key === 'Escape') {
         key.preventDefault();
-        input.value = String(node.attrs.alt ?? '');
+        input.value = alt;
         input.blur();
       }
     });
@@ -390,11 +419,17 @@ function pictureNotes(
     caption.owns(target) ||
     (target instanceof globalThis.Node && (badge.contains(target) || !!box?.contains(target)));
   return {
-    stopEvent: (event: Event) => own(event.target),
-    // a picture has nothing the editor reads back from it, the caption and alt text are saved by themselves.
-    // reading its changes rebuilt the picture each time it loaded
-    ignoreMutation: () => true,
-    destroy: caption.destroy,
+    show: (updated: ProseNode) => {
+      caption.show(updated);
+      showAlt(updated);
+    },
+    view: {
+      stopEvent: (event: Event) => own(event.target),
+      // a picture has nothing the editor reads back from it, the caption and alt text are saved by themselves.
+      // reading its changes rebuilt the picture each time it loaded
+      ignoreMutation: () => true,
+      destroy: caption.destroy,
+    },
   };
 }
 
@@ -435,7 +470,22 @@ export const FileAttachment = Node.create({
       name.textContent = String(node.attrs.name ?? 'file');
       const meta = document.createElement('span');
       meta.className = 'file-meta';
-      meta.textContent = typeof node.attrs.size === 'number' ? formatBytes(node.attrs.size) : '';
+      const showSize = ({ attrs }: ProseNode) => {
+        meta.textContent = typeof attrs.size === 'number' ? formatBytes(attrs.size) : '';
+      };
+      showSize(node);
+      // a pdf stays where it was read to and a song plays on while the block is linked to
+      const update = (updated: ProseNode) => {
+        const { attrs } = updated;
+        if (
+          updated.type !== node.type ||
+          attrs.fileId !== node.attrs.fileId ||
+          attrs.name !== node.attrs.name
+        )
+          return false;
+        showSize(updated);
+        return true;
+      };
       const save = document.createElement('button');
       save.type = 'button';
       save.className = 'file-save';
@@ -447,8 +497,9 @@ export const FileAttachment = Node.create({
       dom.append(name, meta, save);
       // sound, video and pdfs play right on the page
       const kind = mediaKind(String(node.attrs.name ?? ''));
-      if (!kind) return { dom };
-      if (kind === 'pdf') return pdfView(dom, String(node.attrs.fileId ?? ''), editor.isEditable);
+      if (!kind) return { dom, update };
+      if (kind === 'pdf')
+        return { ...pdfView(dom, String(node.attrs.fileId ?? ''), editor.isEditable), update };
       const shell = document.createElement('div');
       shell.className = `media-block media-${kind}`;
       shell.contentEditable = 'false';
@@ -463,6 +514,7 @@ export const FileAttachment = Node.create({
       });
       return {
         dom: shell,
+        update,
         stopEvent: (event) => event.target === player,
         ignoreMutation: () => true,
       };
