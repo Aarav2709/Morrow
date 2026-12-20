@@ -1,4 +1,5 @@
-import { parse, parseDocument, stringify } from 'yaml';
+import { isNode, parse, parseDocument, stringify, visit } from 'yaml';
+import type { ScalarTag, Tags } from 'yaml';
 import { isRecord } from '../doc';
 
 // frontmatter keys morrow reads and writes, every other key is kept exactly as it was
@@ -55,8 +56,22 @@ const SIMPLE_ITEM = /^([ \t]*)-[ \t]+(.*?)[ \t]*$/;
 // a plain scalar with no character yaml gives a meaning to
 const PLAIN = /^[A-Za-z0-9_+-][\w ./+,-]*$/;
 const INT = /^[-+]?[0-9]+$/;
+// a whole number with a 0 or a + before it, or with more digits than a number can hold, is a phone number or a
+// code rather than a count. it is read as the text it is, so 0123456789 shows its 0 and is never written back
+// without it
+const COUNT = /^-?(?:0|[1-9][0-9]{0,14})$/;
 const FLOAT = /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$/;
 const UNSURE = undefined;
+
+export const READING = {
+  uniqueKeys: false,
+  customTags: (tags: Tags): Tags =>
+    tags.map((tag) =>
+      typeof tag === 'object' && tag.tag === 'tag:yaml.org,2002:int' && !(tag as ScalarTag).format
+        ? ({ ...tag, test: COUNT } as ScalarTag)
+        : tag,
+    ),
+};
 
 function plainScalar(text: string, inList: boolean): unknown {
   if (text === '' || text === '~' || /^(?:null|Null|NULL)$/.test(text)) return null;
@@ -65,7 +80,8 @@ function plainScalar(text: string, inList: boolean): unknown {
   if (!PLAIN.test(text) || (inList && text.includes(',')) || /^-[ \t]/.test(text)) return UNSURE;
   // hex and octal numbers
   if (/^[-+]?0[xXoO]/.test(text)) return UNSURE;
-  if (INT.test(text) || FLOAT.test(text)) return Number(text);
+  if (INT.test(text)) return COUNT.test(text) ? Number(text) : text;
+  if (FLOAT.test(text)) return Number(text);
   return text;
 }
 
@@ -142,7 +158,7 @@ export function splitFrontmatter(text: string): SplitFile {
   const head = source.slice(0, source.length - body.length);
   if (!yaml.trim()) return { data: {}, head, yaml, body, error: null };
   try {
-    const data: unknown = parseSimple(yaml) ?? parse(yaml, { maxAliasCount: 100, uniqueKeys: false });
+    const data: unknown = parseSimple(yaml) ?? parse(yaml, { maxAliasCount: 100, ...READING });
     if (data === null || data === undefined) return { data: {}, head, yaml, body, error: null };
     if (!isRecord(data))
       return {
@@ -185,14 +201,22 @@ export function updateFrontmatter(
   // a key that moved, such as one renamed into another's place, is easier to get right by writing it all
   if (kept.some((key, index) => order[index] !== key)) return null;
   try {
-    const document = parseDocument(yaml, { uniqueKeys: false });
+    const document = parseDocument(yaml, READING);
     if (document.errors.length > 0 || !document.contents) return null;
     for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) document.delete(key);
     for (const [key, value] of Object.entries(after)) {
       if (Object.hasOwn(before, key) && same(before[key], value)) continue;
       // a changed value keeps its quoting, except an empty one, whose quotes only meant empty
-      const blank = before[key] === '' || before[key] === null;
+      const blank = !Object.hasOwn(before, key) || before[key] === '' || before[key] === null;
       document.set(key, blank ? document.createNode(value) : value);
+      // a code written now is put in quotes, other apps would read it as a number
+      const written = document.get(key, true);
+      if (isNode(written))
+        visit(written, {
+          Scalar(_key, node) {
+            if (typeof node.value === 'string' && INT.test(node.value)) node.type = 'QUOTE_DOUBLE';
+          },
+        });
     }
     const text = document.toString({
       lineWidth: 0,
