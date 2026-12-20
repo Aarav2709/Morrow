@@ -7,6 +7,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { liftTarget } from '@tiptap/pm/transform';
 import { isMac } from '../platform/desktop';
 import { getPreferences } from '../platform/preferences';
+import { itemAfterMedia } from './listMedia';
 
 export type TurnTarget =
   | { kind: 'paragraph' }
@@ -253,6 +254,11 @@ export const IndentedLines = Extension.create({
   addKeyboardShortcuts() {
     return {
       Enter: ({ editor }) => {
+        const next = itemAfterMedia(editor.state);
+        if (next) {
+          editor.view.dispatch(next);
+          return true;
+        }
         const { $from, empty } = editor.state.selection;
         if (!empty || $from.depth < 3 || $from.parent.type.name !== 'paragraph') return false;
         const item = $from.node(-1);

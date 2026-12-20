@@ -1106,6 +1106,13 @@
   pointer-events: none;
   will-change: transform;
 }
+.block-drag-ghost img {
+  display: block;
+  max-width: 160px;
+  max-height: 100px;
+  margin: 2px -4px;
+  border-radius: var(--radius-sm);
+}
 .block-drag-ghost[data-count]::after {
   content: attr(data-count);
   margin-left: 8px;

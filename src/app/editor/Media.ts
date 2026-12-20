@@ -12,6 +12,7 @@ import { selectedBlocks } from './BlockSelect';
 import { getSession } from '../workspace';
 import { t } from '../i18n';
 import type { PdfViewHandle } from './PdfView';
+import { mediaInList } from './listMedia';
 import { getPreferences } from '../platform/preferences';
 
 export const Image = Node.create({
@@ -631,18 +632,27 @@ export function mediaNodes(files: FileMeta[]) {
 }
 
 // stores the files first and only then inserts blocks that point at them
-export async function insertFiles(editor: Editor, files: File[], at?: number): Promise<void> {
+export async function insertFiles(
+  editor: Editor,
+  files: File[],
+  at?: number,
+  dropped = false,
+): Promise<void> {
   const stored = await storeFiles(files);
   if (stored.length === 0 || editor.isDestroyed) return;
-  const position = at ?? editor.state.selection.to;
+  const position = Math.min(at ?? editor.state.selection.to, editor.state.doc.content.size);
+  const media = mediaNodes(stored).map((node) => editor.schema.nodeFromJSON(node));
+  const inList = mediaInList(editor.state, position, media, dropped);
+  if (inList) {
+    editor.view.dispatch(inList.scrollIntoView());
+    editor.commands.focus();
+    return;
+  }
   // the empty line after the media takes the cursor, so typing never replaces the new block
   editor
     .chain()
     .focus()
-    .insertContentAt(Math.min(position, editor.state.doc.content.size), [
-      ...mediaNodes(stored),
-      { type: 'paragraph' },
-    ])
+    .insertContentAt(position, [...mediaNodes(stored), { type: 'paragraph' }])
     .run();
 }
 
@@ -900,7 +910,7 @@ export const FileDrop = Extension.create({
             if (moved || files.length === 0) return false;
             event.preventDefault();
             const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
-            void insertFiles(editor, files, position);
+            void insertFiles(editor, files, position, true);
             return true;
           },
         },

@@ -45,6 +45,17 @@ function movableBlock(
   };
 }
 
+// where a block under the words of an item goes once it has passed the item's first or last line: into the item
+// above or below, or out of the list past its ends. an item can't start with one
+function pastItem(state: EditorState, start: number, direction: -1 | 1): number {
+  const $item = state.doc.resolve(state.doc.resolve(start).before());
+  const beside = $item.index() + direction;
+  if (beside < 0) return $item.before();
+  if (beside >= $item.parent.childCount) return $item.after();
+  if (direction < 0) return $item.pos - 1;
+  return $item.pos + $item.nodeAfter!.nodeSize + 1 + $item.parent.child(beside).firstChild!.nodeSize;
+}
+
 export function moveBlock(
   state: EditorState,
   dispatch: ((tr: Transaction) => void) | undefined,
@@ -53,6 +64,17 @@ export function moveBlock(
   const block = movableBlock(state);
   if (!block) return false;
   const targetIndex = block.index + direction;
+  if (
+    state.selection instanceof NodeSelection &&
+    MOVABLE_ITEMS.has(block.parent.type.name) &&
+    block.index > 0 &&
+    (targetIndex < 1 || targetIndex >= block.parent.childCount)
+  ) {
+    const tr = state.tr.delete(block.start, block.start + block.node.nodeSize);
+    const at = tr.mapping.map(pastItem(state, block.start, direction));
+    dispatch?.(tr.insert(at, block.node).setSelection(NodeSelection.create(tr.doc, at)).scrollIntoView());
+    return true;
+  }
   if (targetIndex < 0 || targetIndex >= block.parent.childCount) return false;
   if (!dispatch) return true;
   const { start, node } = block;
@@ -94,9 +116,9 @@ function contains(element: Element, y: number): boolean {
   return y >= rect.top && y < rect.bottom;
 }
 
-// every item of a list, every line inside an open toggle and every block in a column is a block of its own,
-// the way notion has it, so the handle picks the innermost one under the pointer rather than the whole
-// list, toggle or row of columns
+// every item of a list, every block under the words of an item, every line inside an open toggle and every
+// block in a column is a block of its own, the way notion has it, so the handle picks the innermost one under
+// the pointer rather than the whole list, toggle or row of columns
 function innerBlock(element: HTMLElement, y: number, x: number): HTMLElement {
   if (element.hasAttribute('data-columns')) {
     const column = Array.from(element.children).find((child): child is HTMLElement => {
@@ -115,10 +137,13 @@ function innerBlock(element: HTMLElement, y: number, x: number): HTMLElement {
       (child): child is HTMLElement => child.tagName === 'LI' && contains(child, y),
     );
     if (!item) return element;
-    const nested = Array.from(item.querySelectorAll<HTMLElement>('ul, ol')).find(
-      (list) => list.parentElement?.closest('li') === item && contains(list, y),
+    // a checklist item keeps its blocks in a box beside the checkbox
+    const [, ...under] = Array.from((item.querySelector(':scope > label + div') ?? item).children);
+    const inside = under.find(
+      (child): child is HTMLElement =>
+        child instanceof HTMLElement && !child.matches('.ProseMirror-widget') && contains(child, y),
     );
-    return nested ? innerBlock(nested, y, x) : item;
+    return inside ? innerBlock(inside, y, x) : item;
   }
   if (element.dataset.type === 'details') {
     const content = Array.from(element.querySelectorAll<HTMLElement>('[data-type="detailsContent"]')).find(
@@ -245,6 +270,12 @@ function dropEdge(
     if (!rect) continue;
     const edge = y < rect.top + rect.height / 2 ? start : start + node.nodeSize;
     if (dropPoint(doc, edge, slice) === edge) return edge;
+    // a picture can't be an item, so between two items it goes in the one above, which is where the line shows
+    const $edge = doc.resolve(edge);
+    if (LISTS.has($edge.parent.type.name)) {
+      const under = $edge.nodeBefore ? edge - 1 : $edge.before();
+      if (dropPoint(doc, under, slice) === under) return under;
+    }
   }
   return null;
 }
@@ -485,7 +516,7 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
       };
 
       const startDrag = () => {
-        if (!drag || !current) return;
+        if (!drag) return;
         drag.started = true;
         dragged = true;
         hide();
@@ -502,8 +533,13 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         const ghost = document.createElement('div');
         ghost.className = 'block-drag-ghost';
         const text = view.state.doc.textBetween(drag.from, drag.to, ' ', ' ').trim();
-        ghost.textContent = text.length > 90 ? `${text.slice(0, 90)}…` : text || '…';
         const count = drag.sources.length;
+        const picture = count === 1 ? drag.sources[0]!.querySelector('.image-frame > img') : null;
+        if (picture instanceof HTMLImageElement) {
+          const small = document.createElement('img');
+          small.src = picture.src;
+          ghost.append(small);
+        } else ghost.textContent = text.length > 90 ? `${text.slice(0, 90)}…` : text || '…';
         if (count > 1) ghost.dataset.count = String(count);
         const line = document.createElement('div');
         line.className = 'block-drop-line';
@@ -571,12 +607,10 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         endDrag(false);
       };
 
-      const onPointerDown = (event: PointerEvent) => {
-        if (event.button !== 0 || !current || !view.editable) return;
-        dragged = false;
-        const range = dragRange(current.pos) ?? {
-          from: current.pos,
-          to: current.pos + (view.state.doc.nodeAt(current.pos)?.nodeSize ?? 0),
+      const readyDrag = (event: MouseEvent, pos: number) => {
+        const range = dragRange(pos) ?? {
+          from: pos,
+          to: pos + (view.state.doc.nodeAt(pos)?.nodeSize ?? 0),
         };
         if (range.to <= range.from) return;
         // the press would otherwise take the focus and the selection with it
@@ -600,6 +634,24 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         window.addEventListener('keydown', onDragKey, true);
       };
 
+      const onPointerDown = (event: PointerEvent) => {
+        if (event.button !== 0 || !current || !view.editable) return;
+        dragged = false;
+        readyDrag(event, current.pos);
+      };
+
+      // a picture, a file or an embed grabbed by itself moves the way its handle moves it. the system's own drag
+      // put it before or after a whole list wherever in the list it was let go
+      const onGrab = (event: DragEvent) => {
+        if (!view.editable || drag || !(event.target instanceof HTMLElement)) return;
+        const pos = event.target.draggable ? blockPosition(view, event.target, false) : null;
+        const node = pos === null ? null : view.state.doc.nodeAt(pos);
+        if (!node?.isBlock || !node.type.spec.draggable) return;
+        event.stopPropagation();
+        readyDrag(event, pos!);
+        startDrag();
+      };
+
       const onClick = () => {
         if (dragged) {
           dragged = false;
@@ -621,6 +673,7 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
 
       host?.addEventListener('mousemove', onMove);
       host?.addEventListener('mouseleave', onLeave);
+      view.dom.addEventListener('dragstart', onGrab, true);
       handle.addEventListener('pointerdown', onPointerDown);
       handle.addEventListener('click', onClick);
 
@@ -633,6 +686,7 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
           endDrag(false);
           host?.removeEventListener('mousemove', onMove);
           host?.removeEventListener('mouseleave', onLeave);
+          view.dom.removeEventListener('dragstart', onGrab, true);
           handle.remove();
         },
       };
