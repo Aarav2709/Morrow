@@ -343,7 +343,11 @@ const describeMention = (date: string, time: unknown) =>
 // a date as it reads in a page, with the day it runs to and a mark when it repeats
 function describeRange(node: PMNode): string {
   const start = describeMention(String(node.attrs.date), node.attrs.time);
-  const end = node.attrs.end ? ` → ${describeMention(String(node.attrs.end), node.attrs.endTime)}` : '';
+  const { date, end: last, endTime } = node.attrs;
+  // one that ends the day it starts names the day once
+  const end = !last
+    ? ''
+    : ` → ${last === date && endTime ? describeTime(String(endTime)) : describeMention(String(last), endTime)}`;
   return `${start}${end}${node.attrs.repeat ? ` ${REPEAT_MARK}` : ''}`;
 }
 

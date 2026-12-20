@@ -140,7 +140,7 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
   const [allDay, setAllDay] = useState(!task.time);
   const [time, setTime] = useState(task.time ?? '09:00');
   const [end, setEnd] = useState<string | null>(task.end);
-  const [endTime, setEndTime] = useState(task.endTime ?? '10:00');
+  const [endTime, setEndTime] = useState<string | null>(task.endTime);
   const [repeat, setRepeat] = useState<RepeatChoice>(choiceOf(parsed));
   const [every, setEvery] = useState(parsed?.every ?? 1);
   const [unit, setUnit] = useState<RepeatUnit>(parsed?.unit ?? 'week');
@@ -215,6 +215,9 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
     const doc = getState().docs[task.pageId];
     if (!doc) return;
     const ruleNow = rule();
+    const lastDay = end && date && end > date ? end : null;
+    // an end time alone ends the task the day it starts, and one that is not after the start ends nothing
+    const finish = !allDay && endTime && (lastDay || endTime > time) ? endTime : null;
     const next = updateTask(
       doc,
       task.index,
@@ -222,8 +225,8 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
         text,
         date,
         time: allDay ? null : time,
-        end: end && date && end >= date ? end : null,
-        endTime: allDay ? null : endTime,
+        end: lastDay ?? (finish ? date : null),
+        endTime: finish,
         repeat: ruleNow ? formatRepeat(ruleNow) : null,
         notes,
         ...(link ? { link } : {}),
@@ -329,15 +332,17 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
           <span>{t('tasks.starts')}</span>
           <span className="task-details-when">
             <DateField label={t('tasks.starts')} value={date} onChange={setDate} />
-            {!allDay && (
-              <input
-                type="time"
-                className="text-input small"
-                value={time}
-                aria-label={t('tasks.startTime')}
-                onChange={(event) => setTime(event.target.value)}
-              />
-            )}
+            {/* always there to be filled in, which makes a task that lasted all day one with a time */}
+            <input
+              type="time"
+              className="text-input small"
+              value={allDay ? '' : time}
+              aria-label={t('tasks.startTime')}
+              onChange={(event) => {
+                if (event.target.value) setTime(event.target.value);
+                setAllDay(!event.target.value);
+              }}
+            />
           </span>
           <span>{t('tasks.ends')}</span>
           <span className="task-details-when">
@@ -347,15 +352,16 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
               placeholder={t('tasks.sameDay')}
               onChange={setEnd}
             />
-            {!allDay && end && (
-              <input
-                type="time"
-                className="text-input small"
-                value={endTime}
-                aria-label={t('tasks.endTime')}
-                onChange={(event) => setEndTime(event.target.value)}
-              />
-            )}
+            <input
+              type="time"
+              className="text-input small"
+              value={allDay ? '' : (endTime ?? '')}
+              aria-label={t('tasks.endTime')}
+              onChange={(event) => {
+                setEndTime(event.target.value || null);
+                if (event.target.value) setAllDay(false);
+              }}
+            />
           </span>
           <span>{t('tasks.remindMe')}</span>
           <span className="task-details-when task-reminders">
