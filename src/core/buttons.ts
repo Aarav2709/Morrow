@@ -273,6 +273,8 @@ export interface ButtonHost {
   notify(message: string, pageId: PageId): void;
   openPage(id: PageId): void;
   openUrl(url: string): void;
+  // whether a webhook may send to a website, asked before anything is sent there
+  maySend(site: string): Promise<boolean>;
   // throws when it was not sent
   webhook(url: string, body: string): Promise<void>;
   // blocks put next to the button, only where the button is a block on a page
@@ -373,6 +375,7 @@ export async function runButton(button: ButtonDef, pageId: PageId, host: ButtonH
         const url = fill(step.url).trim();
         if (!webhookUrlOk(url) || hostOf(url) !== hostOf(step.url))
           return { done: false, why: 'failed', step: 'webhook' };
+        if (!(await host.maySend(hostOf(url)!))) return { done: false, why: 'cancelled' };
         const body = step.body ? fill(step.body) : JSON.stringify(webhookPayload(scope));
         try {
           await host.webhook(url, body);

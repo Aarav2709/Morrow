@@ -2688,6 +2688,10 @@ export const en = {
     continue: 'Continue',
     nothingToDo: 'This button has no steps yet.',
     sendsTo: 'Sends to {hosts}',
+    send: 'Send',
+    sendTitle: 'Send to {site}?',
+    sendBody:
+      'The button “{button}” sends what its page says to {site}. Only go on if you know this website. You are asked once for each website.',
     webhookDesktop: 'Webhooks are sent by the desktop app.',
     webhookFailed: 'The webhook was not sent: {error}',
     badUrl: 'The button’s web address can’t be opened.',

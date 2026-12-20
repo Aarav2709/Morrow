@@ -63,7 +63,10 @@ function workspace(...pages: PageMeta[]): WorkspaceState {
 }
 
 // a host that runs commands on a workspace of its own and writes down everything else a button asks for
-function host(start: WorkspaceState, answers: { confirm?: boolean; webhook?: Error } = {}) {
+function host(
+  start: WorkspaceState,
+  answers: { confirm?: boolean; maySend?: boolean; webhook?: Error } = {},
+) {
   let state = start;
   let next = 0;
   const seen: string[] = [];
@@ -87,6 +90,11 @@ function host(start: WorkspaceState, answers: { confirm?: boolean; webhook?: Err
     notify: (message, pageId) => seen.push(`notify ${pageId} ${message}`),
     openPage: (id) => seen.push(`open ${id}`),
     openUrl: (url) => seen.push(`url ${url}`),
+    maySend: async (site) => {
+      if (answers.maySend === undefined) return true;
+      seen.push(`may send ${site}`);
+      return answers.maySend;
+    },
     webhook: async (url, body) => {
       seen.push(`webhook ${url} ${body}`);
       if (answers.webhook) throw answers.webhook;
@@ -274,6 +282,23 @@ describe('buttons', () => {
     >;
     expect(body.page).toEqual({ id: 'a', title: 'Report' });
     expect(body.properties).toEqual({ Status: 'To do', Hours: '2', Note: '', Due: '' });
+  });
+
+  it('send nothing to a website that was turned down, and stop there', async () => {
+    const { api, seen } = host(workspace(row('a', 'Report', {})), { maySend: false });
+    const outcome = await runButton(
+      {
+        label: 'Send',
+        steps: [
+          { kind: 'webhook', url: 'https://Hooks.example.com/x' },
+          { kind: 'notify', message: 'sent' },
+        ],
+      },
+      'a',
+      api,
+    );
+    expect(outcome).toEqual({ done: false, why: 'cancelled' });
+    expect(seen).toEqual(['may send hooks.example.com']);
   });
 
   it('send a webhook only to the website written in the step, placeholders filling in its path', async () => {

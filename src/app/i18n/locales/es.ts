@@ -2712,6 +2712,10 @@ export const es: TranslationSchema = {
     continue: 'Continuar',
     nothingToDo: 'Este botón todavía no tiene pasos.',
     sendsTo: 'Envía a {hosts}',
+    send: 'Enviar',
+    sendTitle: '¿Enviar a {site}?',
+    sendBody:
+      'El botón «{button}» envía lo que dice su página a {site}. Continúa solo si conoces este sitio web. Se pregunta una vez por cada sitio web.',
     webhookDesktop: 'Los webhooks los envía la aplicación de escritorio.',
     webhookFailed: 'No se envió el webhook: {error}',
     badUrl: 'No se puede abrir la dirección web del botón.',

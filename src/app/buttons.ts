@@ -8,12 +8,45 @@ import type { PageId } from '../core/model';
 import { t } from './i18n';
 import { desktop, openExternal } from './platform/desktop';
 import { newId } from './platform/files';
+import { vaultKey } from './platform/vaultStorage';
 import { openPage } from './router';
 import { confirmAction, toast } from './ui';
 import { getState, runAll } from './workspace';
 
 // a button still waiting on a question or a webhook is not run again by a second click
 const running = new Set<string>();
+
+// the websites buttons of this vault were allowed to send to. a button can come with a page from someone else, so
+// the first time one sends to a website it is asked about, on each computer the vault is opened on
+const SITES_KEY = 'morrow.webhookSites';
+
+function allowedSites(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(vaultKey(SITES_KEY)) ?? '[]');
+    return Array.isArray(kept) ? kept.filter((site) => typeof site === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function askToSend(site: string, button: string): Promise<boolean> {
+  return new Promise((resolve) =>
+    confirmAction({
+      title: t('buttons.sendTitle', { site }),
+      body: t('buttons.sendBody', { site, button }),
+      confirmLabel: t('buttons.send'),
+      onConfirm: () => {
+        try {
+          localStorage.setItem(vaultKey(SITES_KEY), JSON.stringify([...new Set([...allowedSites(), site])]));
+        } catch {
+          // it is asked again the next time
+        }
+        resolve(true);
+      },
+      onCancel: () => resolve(false),
+    }),
+  );
+}
 
 export function buttonLabel(button: ButtonDef | undefined, fallback: string): string {
   return button?.label.trim() || fallback;
@@ -56,6 +89,9 @@ export async function clickButton(
       },
       openPage: (id) => openPage(id),
       openUrl: openExternal,
+      // without the desktop app nothing can be sent, which the step then says
+      maySend: async (site) =>
+        !desktop?.postWebhook || allowedSites().includes(site) || askToSend(site, label),
       webhook: async (url, body) => {
         if (!desktop?.postWebhook) throw new Error(t('buttons.webhookDesktop'));
         await desktop.postWebhook(url, body);
