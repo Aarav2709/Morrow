@@ -457,11 +457,43 @@
 .pdf-note-actions [hidden] {
   display: none;
 }
-/* a post on x has its own card and frame, without the box around other players */
+/* a video and a post on x sit in a frame of their own, which has the width it was dragged to, rather than in the box
+   other players fill the page with */
+.media-block.media-youtube,
 .media-block.media-post {
   border: 0;
   border-radius: 0;
   background: none;
+}
+.prose .image-frame.media-frame {
+  width: 100%;
+}
+.prose .media-post .image-frame.media-frame {
+  max-width: min(100%, 550px);
+}
+.media-youtube .media-content {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.media-youtube iframe {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+/* a video kept elsewhere on the computer, at its own size or the width it was dragged to */
+.prose .image-frame video {
+  display: block;
+  max-width: 100%;
+  max-height: 80vh;
+  border-radius: var(--radius);
+}
+.prose .image-frame[style*='width'] video {
+  width: 100%;
+  max-height: none;
+}
+.image-block.is-resizing iframe,
+.image-block.is-resizing video {
+  pointer-events: none;
 }
 .media-block .file-block.is-compact {
   border: 0;
@@ -1088,7 +1120,6 @@ html.is-printing body {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: 8px;
   overflow: hidden;
   background: var(--bg-subtle, #000);
 }
@@ -1119,11 +1150,11 @@ html.is-printing body {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  max-width: 550px;
   padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: 12px;
   color: inherit;
+  text-align: left;
   text-decoration: none;
 }
 .post-card:hover {
@@ -1140,7 +1171,6 @@ html.is-printing body {
 .post-frame {
   display: block;
   width: 100%;
-  max-width: 550px;
   height: 500px;
   border: 0;
 }
@@ -1534,6 +1564,8 @@ button.db-group-calc:hover {
 }
 
 /* a link as a card with its page's title and description. it is a link, without a link's underline */
+.prose a.post-card,
+.prose a.post-card *,
 .prose a.bookmark-card,
 .prose a.bookmark-card *,
 .prose a.link-mention {

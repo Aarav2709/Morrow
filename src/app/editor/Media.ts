@@ -104,61 +104,59 @@ export const Image = Node.create({
       frame.className = 'image-frame';
       frame.appendChild(img);
       dom.appendChild(frame);
-      const width = typeof node.attrs.width === 'number' ? node.attrs.width : null;
-      if (width) img.style.width = `${width}px`;
-      const align = node.attrs.align === 'left' || node.attrs.align === 'right' ? node.attrs.align : null;
-      if (align) dom.classList.add(`is-align-${align}`);
-      // the picture's sides drag to make it smaller or larger. a centred one grows both ways, one set to a
-      // side grows from that side
-      if (editor.isEditable)
-        for (const side of ['left', 'right'] as const) {
-          const handle = document.createElement('span');
-          handle.className = `image-resize is-${side}`;
-          handle.addEventListener('pointerdown', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const startX = event.clientX;
-            const start = img.getBoundingClientRect().width;
-            const most = dom.getBoundingClientRect().width;
-            let next = start;
-            const onMove = (move: PointerEvent) => {
-              const delta = (move.clientX - startX) * (side === 'right' ? 1 : -1) * (align ? 1 : 2);
-              next = Math.round(Math.min(most, Math.max(60, start + delta)));
-              img.style.width = `${next}px`;
-            };
-            const onUp = () => {
-              window.removeEventListener('pointermove', onMove);
-              window.removeEventListener('pointerup', onUp);
-              const pos = getPos();
-              if (typeof pos !== 'number' || next === start) return;
-              // as wide as the page is the same as no width at all
-              const value = next >= most - 2 ? null : next;
-              editor.view.dispatch(
-                editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, width: value }),
-              );
-            };
-            window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onUp);
-          });
-          frame.appendChild(handle);
-        }
       const src = typeof node.attrs.src === 'string' ? node.attrs.src : null;
       const video = src && !node.attrs.fileId ? youtubeId(src) : null;
-      if (video) return { dom: youtubeEmbed(dom, video), stopEvent: () => true, ignoreMutation: () => true };
       const post = src && !node.attrs.fileId ? postId(src) : null;
-      if (post) return { dom: postEmbed(dom, src!, post), stopEvent: () => true, ignoreMutation: () => true };
+      if (video || post) {
+        const content = document.createElement('div');
+        content.className = 'media-content';
+        frame.classList.add('media-frame');
+        frame.replaceChildren(content);
+        dom.className = `image-block media-block media-${video ? 'youtube' : 'post'}`;
+        if (video) youtubeEmbed(content, video);
+        else postEmbed(content, src!, post!);
+        const place = sizeAndPlace(
+          { dom, frame, sized: frame, least: 240, ...(post ? { most: POST_WIDTH } : {}) },
+          node,
+          getPos,
+          editor,
+        );
+        const words = captionUnder(dom, node, getPos, editor);
+        return {
+          dom,
+          // moved, made wider or given a caption, it stays as it is rather than being loaded again
+          update: (updated) => {
+            if (updated.type !== node.type || updated.attrs.src !== src || updated.attrs.fileId) return false;
+            place(updated);
+            words.show(updated);
+            return true;
+          },
+          stopEvent: () => true,
+          ignoreMutation: () => true,
+          destroy: words.destroy,
+        };
+      }
       const local = src && !node.attrs.fileId ? localMediaUrl(src) : null;
+      const kind = local ? mediaKind(src!) : null;
+      if (kind !== 'audio')
+        sizeAndPlace({ dom, frame, sized: kind === 'video' ? frame : img, least: 60 }, node, getPos, editor);
       if (local) {
         dom.classList.remove('is-loading');
-        const kind = mediaKind(src!);
         if (kind === 'audio' || kind === 'video') {
           const player = document.createElement(kind);
           player.controls = true;
           player.preload = 'metadata';
           player.src = local;
           player.addEventListener('error', () => dom.classList.add('is-missing'));
-          frame.replaceWith(player);
-          return { dom, stopEvent: (event) => event.target === player, ignoreMutation: () => true };
+          if (kind === 'video') img.replaceWith(player);
+          else frame.replaceWith(player);
+          const words = captionUnder(dom, node, getPos, editor);
+          return {
+            dom,
+            stopEvent: (event) => event.target === player || words.owns(event.target),
+            ignoreMutation: () => true,
+            destroy: words.destroy,
+          };
         }
         img.src = local;
         img.addEventListener('error', () => {
@@ -210,22 +208,85 @@ export const Image = Node.create({
   },
 });
 
-// the caption under a picture and its alt text, which describes it to someone who can't see it. the caption
-// shows when it has words or is asked for from the block's menu, the alt text is behind a small ALT badge
-function pictureNotes(
-  dom: HTMLElement,
-  frame: HTMLElement,
+type NodePos = () => number | undefined;
+
+interface Sizes {
+  // the block, as wide as the page
+  dom: HTMLElement;
+  // what the bars sit on
+  frame: HTMLElement;
+  // what gets the width, a picture itself or the frame around a video
+  sized: HTMLElement;
+  least: number;
+  most?: number;
+}
+
+// x draws a post no wider than this
+const POST_WIDTH = 550;
+
+// what is known about a picture, a video or a post, changed from its own view
+function saveImage(editor: Editor, getPos: NodePos, attrs: Record<string, unknown>): void {
+  const pos = getPos();
+  const current = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null;
+  if (typeof pos !== 'number' || !current || current.type.name !== 'image') return;
+  if (Object.entries(attrs).every(([key, value]) => current.attrs[key] === value)) return;
+  editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }));
+}
+
+// where a picture, a video or a post sits in the page and how wide it is, with a bar at each side that drags it
+// smaller or larger. a centred one grows both ways, one set to a side grows from that side. gives back what
+// shows a later version of the same block
+function sizeAndPlace(
+  { dom, frame, sized, least, most = Infinity }: Sizes,
   node: ProseNode,
-  getPos: () => number | undefined,
+  getPos: NodePos,
   editor: Editor,
-) {
-  const save = (attrs: Record<string, unknown>) => {
-    const pos = getPos();
-    const current = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null;
-    if (typeof pos !== 'number' || !current || current.type.name !== 'image') return;
-    if (Object.entries(attrs).every(([key, value]) => current.attrs[key] === value)) return;
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }));
+): (node: ProseNode) => void {
+  let align: 'left' | 'right' | null = null;
+  const show = ({ attrs }: ProseNode) => {
+    sized.style.width = typeof attrs.width === 'number' ? `${attrs.width}px` : '';
+    align = attrs.align === 'left' || attrs.align === 'right' ? attrs.align : null;
+    for (const side of ['left', 'right']) dom.classList.toggle(`is-align-${side}`, align === side);
   };
+  show(node);
+  if (!editor.isEditable) return show;
+  for (const side of ['left', 'right'] as const) {
+    const handle = document.createElement('span');
+    handle.className = `image-resize is-${side}`;
+    handle.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const startX = event.clientX;
+      const start = sized.getBoundingClientRect().width;
+      const widest = Math.min(most, dom.getBoundingClientRect().width);
+      let next = start;
+      // a website in the frame would take the pointer while it passes over it
+      dom.classList.add('is-resizing');
+      const onMove = (move: PointerEvent) => {
+        const delta = (move.clientX - startX) * (side === 'right' ? 1 : -1) * (align ? 1 : 2);
+        next = Math.round(Math.min(widest, Math.max(Math.min(least, widest), start + delta)));
+        sized.style.width = `${next}px`;
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        dom.classList.remove('is-resizing');
+        // as wide as it can be is the same as no width at all
+        if (next !== start) saveImage(editor, getPos, { width: next >= widest - 2 ? null : next });
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+    frame.appendChild(handle);
+  }
+  return show;
+}
+
+// the words under a picture, a video or a post, shown when there are some or when they are asked for from the
+// block's menu
+function captionUnder(dom: HTMLElement, node: ProseNode, getPos: NodePos, editor: Editor) {
   const caption = document.createElement('figcaption');
   caption.className = 'image-caption';
   caption.textContent = String(node.attrs.caption ?? '');
@@ -243,7 +304,7 @@ function pictureNotes(
     caption.addEventListener('blur', () => {
       const words = (caption.textContent ?? '').replace(/\s+/g, ' ').trim();
       if (!words) caption.hidden = true;
-      save({ caption: words });
+      saveImage(editor, getPos, { caption: words });
     });
   }
   dom.appendChild(caption);
@@ -263,7 +324,27 @@ function pictureNotes(
     });
   };
   document.addEventListener('morrow:caption', onAsk);
+  return {
+    show: ({ attrs }: ProseNode) => {
+      const words = String(attrs.caption ?? '');
+      if (caption.contains(document.activeElement) || caption.textContent === words) return;
+      caption.textContent = words;
+      caption.hidden = !words;
+    },
+    owns: (target: EventTarget | null) => target instanceof globalThis.Node && caption.contains(target),
+    destroy: () => document.removeEventListener('morrow:caption', onAsk),
+  };
+}
 
+// a picture's caption and its alt text, which describes it to someone who can't see it, behind a small ALT badge
+function pictureNotes(
+  dom: HTMLElement,
+  frame: HTMLElement,
+  node: ProseNode,
+  getPos: NodePos,
+  editor: Editor,
+) {
+  const caption = captionUnder(dom, node, getPos, editor);
   const badge = document.createElement('button');
   badge.type = 'button';
   badge.className = `image-alt-badge${node.attrs.alt ? ' has-alt' : ''}`;
@@ -297,7 +378,7 @@ function pictureNotes(
       }
     });
     input.addEventListener('blur', () => {
-      if (editor.isEditable) save({ alt: input.value.replace(/\s+/g, ' ').trim() });
+      if (editor.isEditable) saveImage(editor, getPos, { alt: input.value.replace(/\s+/g, ' ').trim() });
       close();
     });
     box.appendChild(input);
@@ -306,14 +387,14 @@ function pictureNotes(
   });
   frame.appendChild(badge);
   const own = (target: EventTarget | null) =>
-    target instanceof globalThis.Node &&
-    (caption.contains(target) || badge.contains(target) || !!box?.contains(target));
+    caption.owns(target) ||
+    (target instanceof globalThis.Node && (badge.contains(target) || !!box?.contains(target)));
   return {
     stopEvent: (event: Event) => own(event.target),
     // a picture has nothing the editor reads back from it, the caption and alt text are saved by themselves.
     // reading its changes rebuilt the picture each time it loaded
     ignoreMutation: () => true,
-    destroy: () => document.removeEventListener('morrow:caption', onAsk),
+    destroy: caption.destroy,
   };
 }
 
@@ -447,9 +528,7 @@ export function youtubeId(src: string): string | null {
 // like pictures from the web, the video only loads once asked, so opening a page never contacts anyone
 // a youtube video shows as its picture with a play button, and plays in the page when clicked. it is a
 // real link to the video, so a page exported to pdf keeps it clickable
-function youtubeEmbed(dom: HTMLElement, id: string): HTMLElement {
-  dom.className = 'image-block media-block media-youtube';
-  dom.replaceChildren();
+function youtubeEmbed(dom: HTMLElement, id: string): void {
   const card = document.createElement('a');
   card.className = 'youtube-card';
   card.href = `https://www.youtube.com/watch?v=${id}`;
@@ -481,7 +560,6 @@ function youtubeEmbed(dom: HTMLElement, id: string): HTMLElement {
     dom.replaceChildren(player);
   });
   dom.append(card);
-  return dom;
 }
 
 // a frame of a website loads once the window has been told to let it in. the window stops every page that
@@ -505,9 +583,7 @@ export function postId(src: string): string | null {
 
 // a post shows as a link to it, and loads from x by itself unless web content waits to be asked for in Settings.
 // x's own embed tells the page how tall the post is, so the frame fits it
-function postEmbed(dom: HTMLElement, src: string, id: string): HTMLElement {
-  dom.className = 'image-block media-block media-post';
-  dom.replaceChildren();
+function postEmbed(dom: HTMLElement, src: string, id: string): void {
   const card = document.createElement('a');
   card.className = 'post-card';
   card.href = src;
@@ -562,7 +638,6 @@ function postEmbed(dom: HTMLElement, src: string, id: string): HTMLElement {
   dom.append(card);
   // shown straight away unless web content waits to be asked for in Settings
   if (getPreferences().webContent) show();
-  return dom;
 }
 
 function safeJson(text: string): unknown {
