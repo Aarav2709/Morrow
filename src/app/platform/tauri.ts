@@ -6,7 +6,7 @@ import type { LineKey } from './lineKeys';
 import { listen } from '@tauri-apps/api/event';
 import { Image } from '@tauri-apps/api/image';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { BackgroundSettings, DesktopBridge } from './desktop';
+import type { BackgroundSettings, DesktopBridge, PageHead } from './desktop';
 
 interface NativeInfo {
   version: string;
@@ -250,7 +250,7 @@ export function tauriBridge(): DesktopBridge | null {
           spellAdd: (word: string) => invoke<void>('spell_add', { word }),
         }
       : {}),
-    fetchPageHead: (url) => invoke<string>('fetch_page_head', { url }),
+    fetchPageHead: (url) => invoke<PageHead>('fetch_page_head', { url }),
     lookUpPlace: (query, language) => invoke('look_up_place', { query, language }),
     postWebhook: (url, body) => invoke<number>('post_webhook', { url, body }),
     allowFrame: (url) => invoke<boolean>('allow_frame', { url }),

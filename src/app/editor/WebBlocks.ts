@@ -5,6 +5,8 @@ import type { Editor } from '@tiptap/core';
 import { t } from '../i18n';
 import { desktop, openExternal } from '../platform/desktop';
 import { getPreferences } from '../platform/preferences';
+import { findIcon, knownIcon, pageHead } from './siteIcons';
+import type { SiteIcon } from './siteIcons';
 
 export function hostOf(url: string): string {
   try {
@@ -24,9 +26,9 @@ export interface LinkPreview {
 // title, and the description it gives. without a connection, the site's name stands in
 export async function linkPreview(url: string): Promise<LinkPreview> {
   const fallback = { title: hostOf(url), description: '', site: hostOf(url) };
-  const html = await desktop?.fetchPageHead?.(url).catch(() => null);
-  if (!html) return fallback;
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const head = await pageHead(url);
+  if (!head) return fallback;
+  const doc = new DOMParser().parseFromString(head.html, 'text/html');
   const meta = (...names: string[]) => {
     for (const name of names) {
       const value = doc
@@ -50,30 +52,25 @@ export async function linkPreview(url: string): Promise<LinkPreview> {
 const globe =
   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
 
-// the icon of the site a link goes to, read from the site itself, or a globe when it has none or web content
-// waits to be asked for in Settings
+// the icon of the site a link goes to, or a globe when it has none or web content waits to be asked for in Settings
 function siteIcon(url: string): HTMLElement {
   const holder = document.createElement('span');
   holder.className = 'site-icon';
   holder.innerHTML = globe;
-  let origin = '';
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') origin = parsed.origin;
-  } catch {
-    // not an address, the globe stays
-  }
-  if (!origin || !getPreferences().webContent) return holder;
-  const image = document.createElement('img');
-  image.alt = '';
-  image.width = 14;
-  image.height = 14;
-  image.draggable = false;
-  image.referrerPolicy = 'no-referrer';
-  image.addEventListener('load', () => {
-    if (image.naturalWidth > 0) holder.replaceChildren(image);
-  });
-  image.src = `${origin}/favicon.ico`;
+  const show = (icon: SiteIcon) => {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.width = 14;
+    image.height = 14;
+    image.draggable = false;
+    image.referrerPolicy = 'no-referrer';
+    image.src = icon.src;
+    if (icon.tone) holder.dataset.tone = icon.tone;
+    holder.replaceChildren(image);
+  };
+  const known = knownIcon(url);
+  if (known) show(known);
+  else void findIcon(url).then((icon) => icon && show(icon));
   return holder;
 }
 
@@ -388,6 +385,8 @@ export function insertLinkAs(
     return;
   }
   const placeholder = hostOf(url);
+  // its icon is part of what was asked for, also while websites wait for a click
+  void findIcon(url, true);
   chain
     .insertContentAt(
       from,

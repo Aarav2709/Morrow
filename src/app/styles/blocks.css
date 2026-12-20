@@ -1684,6 +1684,11 @@ button.db-group-calc:hover {
   border-radius: 3px;
   object-fit: contain;
 }
+/* an icon that is all black can't be seen on a dark page, nor an all white one on a light page */
+:root[data-theme='dark'] .site-icon[data-tone='dark'] img,
+:root:not([data-theme='dark']) .site-icon[data-tone='light'] img {
+  filter: invert(1);
+}
 /* a website that won't be shown in another page: what it is and a button to open it in the browser */
 .web-embed-refused {
   display: flex;

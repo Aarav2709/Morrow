@@ -182,6 +182,12 @@ export interface DesktopAssistantApi {
   cancel(id: string): Promise<void>;
 }
 
+// the start of a web page and the address it came from, which is another one when the link was passed on
+export interface PageHead {
+  url: string;
+  html: string;
+}
+
 export interface UpdateInfo {
   version: string;
   notes: string;
@@ -410,8 +416,9 @@ export interface DesktopBridge {
   spellSuggest?(word: string): Promise<string[]>;
   spellAdd?(word: string): Promise<void>;
   fetchImage?(url: string): Promise<{ type: string; data: ArrayBuffer } | null>;
-  // the top of a web page, read for the title and description of a bookmark or a link mention
-  fetchPageHead?(url: string): Promise<string>;
+  // the top of a web page, read for the title and description of a bookmark or a link mention and for the icon of
+  // its site
+  fetchPageHead?(url: string): Promise<PageHead>;
   // an address searched for on openstreetmap, asked for by the native side the page can't reach the web from
   lookUpPlace?(query: string, language: string): Promise<PlaceMatch[]>;
   // a button's webhook step, posted when the button is clicked, the status the server answered with

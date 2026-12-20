@@ -558,11 +558,17 @@ fn read_pasted_file(src: &str) -> Res<Response> {
     ))
 }
 
-// a picture pasted from the web or another app is saved into the vault, so it stays when its link expires.
-// the start of a web page, for the title and description a bookmark or a link mention shows. only asked
-// for when a link is turned into one, opening a page never contacts anyone
+// the start of a web page, for the title and description a bookmark or a link mention shows and the icon its site
+// names, with the address it came from in the end. asked for when a link is turned into one, and for the icons of
+// a page's links unless websites wait for a click in settings
+#[derive(serde::Serialize)]
+struct PageHead {
+    url: String,
+    html: String,
+}
+
 #[tauri::command]
-async fn fetch_page_head(url: String) -> Res<String> {
+async fn fetch_page_head(url: String) -> Res<PageHead> {
     let lower = url.to_ascii_lowercase();
     if !lower.starts_with("https://") && !lower.starts_with("http://") {
         return Err("Not allowed.".into());
@@ -590,6 +596,7 @@ async fn fetch_page_head(url: String) -> Res<String> {
     if !response.status().is_success() || !html {
         return Err("Not a page.".into());
     }
+    let url = response.url().to_string();
     // the head is near the top, the rest of a long page is never read
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
@@ -598,7 +605,10 @@ async fn fetch_page_head(url: String) -> Res<String> {
             break;
         }
     }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(PageHead {
+        url,
+        html: String::from_utf8_lossy(&bytes).into_owned(),
+    })
 }
 
 // a button's webhook step, sent only when the button is clicked. json goes as json, anything else as text,
@@ -644,6 +654,18 @@ fn webhook_allowed(url: &str) -> bool {
     (lower.starts_with("https://") || lower.starts_with("http://")) && url.len() <= 2000
 }
 
+// what a picture is, told by its first bytes, for servers that send an icon as plain bytes or as text
+fn picture_type(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        [0, 0, 1, 0, ..] => Some("image/x-icon"),
+        _ => None,
+    }
+}
+
 // fetched here rather than in the page, which most image hosts would refuse
 #[tauri::command]
 async fn fetch_image(url: String) -> Res<Response> {
@@ -654,14 +676,16 @@ async fn fetch_image(url: String) -> Res<Response> {
     }
     let client = reqwest::Client::builder()
         .user_agent(concat!("Morrow/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|error| error.to_string())?;
-    let response = client
+    let mut response = client
         .get(&url)
         .send()
         .await
         .map_err(|error| error.to_string())?;
-    let kind = response
+    let named = response
         .headers()
         .get("content-type")
         .and_then(|value| value.to_str().ok())
@@ -671,16 +695,29 @@ async fn fetch_image(url: String) -> Res<Response> {
         .unwrap_or_default()
         .trim()
         .to_ascii_lowercase();
-    if !response.status().is_success() || !kind.starts_with("image/") {
+    if !response.status().is_success() {
         return Err("Not a picture.".into());
     }
     if response.content_length().unwrap_or(0) as usize > MAX_PASTED_IMAGE_BYTES {
         return Err("Too large.".into());
     }
-    let bytes = response.bytes().await.map_err(|error| error.to_string())?;
-    if bytes.len() > MAX_PASTED_IMAGE_BYTES {
-        return Err("Too large.".into());
+    let picture = named.starts_with("image/");
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() > MAX_PASTED_IMAGE_BYTES {
+            return Err("Too large.".into());
+        }
+        // anything that turns out to be something else is not read to its end
+        if !picture && bytes.len() >= 16 && picture_type(&bytes).is_none() {
+            return Err("Not a picture.".into());
+        }
     }
+    let kind = if picture {
+        named
+    } else {
+        picture_type(&bytes).ok_or("Not a picture.")?.to_string()
+    };
     // the type goes first, on a line of its own, then the bytes
     let mut body = format!("{kind}\n").into_bytes();
     body.extend_from_slice(&bytes);
@@ -2079,6 +2116,16 @@ mod tests {
             .contains("accept-language"));
         assert_eq!(place_search_url("   ", "en"), None);
         assert_eq!(place_search_url(&"a".repeat(301), "en"), None);
+    }
+
+    #[test]
+    fn tells_a_picture_by_its_first_bytes() {
+        assert_eq!(picture_type(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));
+        assert_eq!(picture_type(&[0, 0, 1, 0, 2, 0]), Some("image/x-icon"));
+        assert_eq!(picture_type(b"RIFF\x10\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(picture_type(b"RIFF\x10\0\0\0WAVEfmt "), None);
+        assert_eq!(picture_type(b"<!doctype html>"), None);
+        assert_eq!(picture_type(b""), None);
     }
 
     #[test]
