@@ -715,6 +715,30 @@ describe('block ids and anchors', () => {
 });
 
 describe('things that used to change on a reload', () => {
+  it('keeps two lists right after one another apart', () => {
+    const list = (type: string, ...items: string[]): DocNode => ({
+      type,
+      ...(type === 'orderedList' ? { attrs: { start: 1 } } : {}),
+      content: items.map((item) => ({
+        type: type === 'taskList' ? 'taskItem' : 'listItem',
+        ...(type === 'taskList' ? { attrs: { checked: false } } : {}),
+        content: [p(text(item))],
+      })),
+    });
+    for (const type of ['orderedList', 'bulletList', 'taskList']) {
+      const doc: DocNode = { type: 'doc', content: [list(type, 'a', 'b'), list(type, 'c'), list(type, 'd')] };
+      expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+    }
+    const outer = list('bulletList', 'outer');
+    outer.content![0]!.content!.push(list('orderedList', 'a'), list('orderedList', 'b'));
+    const nested: DocNode = { type: 'doc', content: [outer] };
+    expect(markdownToDoc(docToMarkdown(nested))).toEqual(nested);
+    // only the second needs the other marker
+    expect(
+      docToMarkdown({ type: 'doc', content: [list('orderedList', 'a'), list('orderedList', 'b')] }),
+    ).toBe('1. a\n\n1) b\n');
+  });
+
   it('keeps the time written with a date', () => {
     const doc = markdownToDoc('Feed the cats [[2026-11-10]] 17:05 sharp');
     expect(doc.content![0]!.content).toEqual([

@@ -57,8 +57,9 @@ function blocks(nodes: DocNode[], options: SerializeOptions): string {
   let last = nodes.length - 1;
   while (last >= 0 && isEmptyParagraph(nodes[last])) last--;
   const parts: string[] = [];
+  const turned = otherMarkers(nodes);
   for (const node of nodes.slice(0, last + 1)) {
-    const text = isEmptyParagraph(node) ? '<br>' : block(node, options);
+    const text = isEmptyParagraph(node) ? '<br>' : block(node, options, turned.has(node));
     if (text === null) continue;
     const background = blockBackground(node);
     const notes = [
@@ -81,7 +82,7 @@ function blocks(nodes: DocNode[], options: SerializeOptions): string {
   return parts.join('\n\n');
 }
 
-function block(node: DocNode, options: SerializeOptions): string | null {
+function block(node: DocNode, options: SerializeOptions, turned = false): string | null {
   switch (node.type) {
     case 'paragraph': {
       const text = escapeLineStart(inline(node.content ?? [], options));
@@ -95,13 +96,17 @@ function block(node: DocNode, options: SerializeOptions): string | null {
     case 'blockquote':
       return prefixLines(blocks(node.content ?? [], options), '> ', '>');
     case 'bulletList':
-      return listItems(node, () => '- ', options);
+      return listItems(node, () => (turned ? '* ' : '- '), options);
     case 'orderedList': {
       const start = typeof node.attrs?.start === 'number' ? Math.max(0, Math.floor(node.attrs.start)) : 1;
-      return listItems(node, (index) => `${start + index}. `, options);
+      return listItems(node, (index) => `${start + index}${turned ? ')' : '.'} `, options);
     }
     case 'taskList':
-      return listItems(node, (_index, item) => (item.attrs?.checked === true ? '- [x] ' : '- [ ] '), options);
+      return listItems(
+        node,
+        (_index, item) => `${turned ? '*' : '-'} ${item.attrs?.checked === true ? '[x]' : '[ ]'} `,
+        options,
+      );
     case 'codeBlock': {
       const code = (node.content ?? []).map((child) => child.text ?? '').join('');
       const fence = '`'.repeat(Math.max(3, longestRun(code, '`') + 1));
@@ -219,6 +224,17 @@ ${body}
   }
 }
 
+// two lists of a kind right after one another would be read back as one. markdown starts a new list where the
+// marker changes, so the second has the other one
+function otherMarkers(nodes: DocNode[]): Set<DocNode> {
+  const turned = new Set<DocNode>();
+  nodes.forEach((node, index) => {
+    const before = nodes[index - 1];
+    if (isList(node) && before?.type === node.type && !turned.has(before)) turned.add(node);
+  });
+  return turned;
+}
+
 function listItems(
   list: DocNode,
   marker: (index: number, item: DocNode) => string,
@@ -231,7 +247,7 @@ function listItems(
       const parts: string[] = [];
       // an item that starts empty never leaves a bare - on its line, under text that reads as a heading
       // underline. a picture moves up onto the line, anything else waits under a <br>
-      if (isEmptyParagraph(children[0]) && bullet.trim() === '-') {
+      if (isEmptyParagraph(children[0]) && /^[-*] $/.test(bullet)) {
         if (children[1]?.type === 'image') children = children.slice(1);
         else {
           parts.push('<br>');
@@ -240,15 +256,16 @@ function listItems(
       }
       // an item's own background is a comment at the end of its first line, other apps hide it
       const background = blockBackground(item);
+      const turned = otherMarkers(children);
       children.forEach((child, childIndex) => {
-        let text = block(child, options) ?? '';
+        let text = block(child, options, turned.has(child)) ?? '';
         if (childIndex === 0 && background && !text.includes('\n'))
           text = `${text} ${BACKGROUND_COMMENT(background)}`;
         if (childIndex === 0 && parts.length === 0) parts.push(text);
         else parts.push((isList(child) ? '\n' : '\n\n') + text);
       });
       const body = parts.join('');
-      const indent = ' '.repeat(bullet.startsWith('- [') ? 2 : bullet.length);
+      const indent = ' '.repeat(/^[-*] \[/.test(bullet) ? 2 : bullet.length);
       return (
         bullet +
         body
