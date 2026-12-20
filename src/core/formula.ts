@@ -4,9 +4,44 @@
 //   dateBetween(prop("Due"), today(), "days")
 //   prop("Tags").filter(current != "Old").length()
 //   lets(total, prop("Price") * prop("Count"), total > 100 ? "Big" : "Small")
+import { COLORS } from './model';
+import type { ColorName } from './model';
+
 export type FormulaValue = number | string | boolean | null;
 // what a formula works with on the way, lists too. a list it ends with is written out as text
-export type FormulaInput = FormulaValue | FormulaInput[];
+export type FormulaInput = FormulaValue | FormulaText | FormulaInput[];
+
+// some words of a formula, with the styles style() gives them and what link() makes them open: an address, or
+// a page by its id
+export interface FormulaRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  code?: boolean;
+  color?: ColorName;
+  background?: ColorName;
+  href?: string;
+}
+
+// the page some words name, such as one of a relation's, looked up only when a formula asks about it
+export interface FormulaPage {
+  id: () => string | null;
+  prop: (name: string) => FormulaInput;
+}
+
+// words that carry more than their letters: styles and links, or the page they name. a function with no use
+// for that reads them as plain words
+export class FormulaText {
+  constructor(
+    readonly runs: readonly FormulaRun[],
+    readonly page?: FormulaPage,
+  ) {}
+  get text(): string {
+    return this.runs.map((run) => run.text).join('');
+  }
+}
 
 type Token =
   | { kind: 'number'; value: number }
@@ -223,7 +258,9 @@ export function parseFormula(source: string): Expr {
 }
 
 const DAY = 86_400_000;
-function toDate(value: FormulaInput): Date | null {
+const plain = (value: FormulaInput) => (value instanceof FormulaText ? value.text : value);
+function toDate(given: FormulaInput): Date | null {
+  const value = plain(given);
   if (typeof value === 'number') return new Date(value);
   if (typeof value !== 'string') return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(value);
@@ -237,7 +274,8 @@ function toDate(value: FormulaInput): Date | null {
   );
 }
 
-const toNumber = (value: FormulaInput): number => {
+const toNumber = (given: FormulaInput): number => {
+  const value = plain(given);
   if (typeof value === 'number') return value;
   if (typeof value === 'boolean') return value ? 1 : 0;
   if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
@@ -251,17 +289,148 @@ const toText = (value: FormulaInput): string =>
       ? value.map(toText).join(', ')
       : typeof value === 'number'
         ? String(Math.round(value * 1e10) / 1e10)
-        : String(value);
-const truthy = (value: FormulaInput): boolean =>
-  Array.isArray(value) ? value.length > 0 : value !== null && value !== false && value !== 0 && value !== '';
+        : String(plain(value));
+const truthy = (given: FormulaInput): boolean => {
+  const value = plain(given);
+  return Array.isArray(value)
+    ? value.length > 0
+    : value !== null && value !== false && value !== 0 && value !== '';
+};
 const toList = (value: FormulaInput): FormulaInput[] =>
-  Array.isArray(value) ? value : value === null || value === '' ? [] : [value];
+  Array.isArray(value) ? value : value === null || plain(value) === '' ? [] : [value];
 const same = (a: FormulaInput, b: FormulaInput): boolean =>
   typeof a === 'number' && typeof b === 'number' ? a === b : toText(a) === toText(b);
 const order = (a: FormulaInput, b: FormulaInput): number =>
   typeof a === 'number' || typeof b === 'number'
     ? toNumber(a) - toNumber(b)
     : toText(a).localeCompare(toText(b), undefined, { numeric: true });
+
+// words put together, which keep their styles and links when any of them has some
+const isText = (value: FormulaInput) => typeof value === 'string' || value instanceof FormulaText;
+const runsOf = (value: FormulaInput): readonly FormulaRun[] =>
+  value instanceof FormulaText
+    ? value.runs
+    : Array.isArray(value)
+      ? value.flatMap((item, index) => [...(index ? [{ text: ', ' }] : []), ...runsOf(item)])
+      : [{ text: toText(value) }];
+const isStyled = (value: FormulaInput): boolean =>
+  value instanceof FormulaText || (Array.isArray(value) && value.some(isStyled));
+function together(parts: FormulaInput[], between: FormulaInput = ''): FormulaInput {
+  if (![...parts, between].some(isStyled)) return parts.map(toText).join(toText(between));
+  return new FormulaText(
+    parts.flatMap((part, index) => [...(index ? runsOf(between) : []), ...runsOf(part)]),
+  );
+}
+const eachRun = (value: FormulaInput, change: (text: string) => string): FormulaInput =>
+  value instanceof FormulaText
+    ? new FormulaText(value.runs.map((run) => ({ ...run, text: change(run.text) })))
+    : change(toText(value));
+// the words from one letter up to another
+function cut(value: FormulaInput, from: number, to: number): FormulaInput {
+  if (!(value instanceof FormulaText)) return toText(value).slice(from, to);
+  let at = 0;
+  return new FormulaText(
+    value.runs.map((run) => {
+      const start = at;
+      at += run.text.length;
+      return { ...run, text: run.text.slice(Math.max(0, from - start), Math.max(0, to - start)) };
+    }),
+  );
+}
+// where a cut starts and ends the way slice takes them, counted from the end when below zero
+const place = (value: FormulaInput, length: number, otherwise: number) => {
+  const at = value === null ? otherwise : Math.trunc(toNumber(value)) || 0;
+  return Math.min(length, Math.max(0, at < 0 ? length + at : at));
+};
+
+type Style = 'bold' | 'italic' | 'underline' | 'strike' | 'code';
+const STYLES: Record<string, Style> = {
+  b: 'bold',
+  bold: 'bold',
+  i: 'italic',
+  italic: 'italic',
+  u: 'underline',
+  underline: 'underline',
+  s: 'strike',
+  strikethrough: 'strike',
+  c: 'code',
+  code: 'code',
+};
+// notion's names for styles and colours: b, i, u, s and c, a colour, or one with _background after it
+function restyle(run: FormulaRun, styles: FormulaInput[], on: boolean): FormulaRun {
+  const next = { ...run };
+  for (const given of styles) {
+    const name = toText(given).trim().toLowerCase();
+    // a style picked by a condition may be nothing at all
+    if (!name) continue;
+    const style = Object.hasOwn(STYLES, name) ? STYLES[name] : undefined;
+    const behind = name.endsWith('_background');
+    const color = name.replace(/_background$/, '');
+    if (style) {
+      if (on) next[style] = true;
+      else delete next[style];
+    } else if (color === 'default') {
+      delete next[behind ? 'background' : 'color'];
+    } else if ((COLORS as readonly string[]).includes(color)) {
+      const key = behind ? 'background' : 'color';
+      if (on) next[key] = color as ColorName;
+      else if (next[key] === color) delete next[key];
+    } else throw new Error(`There is no style called “${name}”`);
+  }
+  return next;
+}
+
+// notion's formats for a number written as text, always in english, the way it stores them
+const CURRENCY_NAMES: Record<string, string> = {
+  dollar: 'usd',
+  euro: 'eur',
+  pound: 'gbp',
+  yen: 'jpy',
+  real: 'brl',
+};
+function asFormat(value: number, format: string, precision: number | null): string {
+  const digits =
+    precision === null ? undefined : { minimumFractionDigits: precision, maximumFractionDigits: precision };
+  const write = (options: Intl.NumberFormatOptions) =>
+    new Intl.NumberFormat('en-US', options).format(value).replace(/\u00a0/g, ' ');
+  const bytes = (step: number, units: string[]) => {
+    let size = value;
+    let unit = 0;
+    while (Math.abs(size) >= step && unit < units.length - 1) {
+      size /= step;
+      unit++;
+    }
+    return `${Number(size.toFixed(precision ?? 2))} ${units[unit]}`;
+  };
+  switch (format) {
+    case 'commas':
+    case 'number_with_commas':
+      return write(digits ?? { maximumFractionDigits: 10 });
+    case 'number':
+      return write({ useGrouping: false, ...(digits ?? { maximumFractionDigits: 10 }) });
+    case 'percent':
+      return write({ style: 'percent', ...(digits ?? { maximumFractionDigits: 10 }) });
+    case 'humanize':
+    case 'compact':
+      return write({ notation: 'compact', maximumFractionDigits: 1 });
+    case 'bytes_decimal':
+      return bytes(1000, ['B', 'kB', 'MB', 'GB', 'TB', 'PB']);
+    case 'bytes':
+    case 'bytes_binary':
+      return bytes(1024, ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']);
+  }
+  const currency = (Object.hasOwn(CURRENCY_NAMES, format) ? CURRENCY_NAMES[format]! : format).toUpperCase();
+  if (/^[A-Z]{3}$/.test(currency) && currencies().has(currency))
+    return write({ style: 'currency', currency, ...digits });
+  throw new Error(
+    `formatNumber() has no format called “${format}”, try commas, percent, compact, bytes or usd`,
+  );
+}
+let known: ReadonlySet<string> | null = null;
+const currencies = () => (known ??= new Set(Intl.supportedValuesOf('currency')));
+
+// an email address among some words, such as ana@example.org in Ana <ana@example.org>
+const ADDRESS = /[^\s<>()[\],;:"]+@[^\s<>()[\],;:"@]+\.[^\s<>()[\],;:"@.]+/;
 
 const pad = (value: number) => String(value).padStart(2, '0');
 const dateText = (date: Date) => {
@@ -374,7 +543,7 @@ function pattern(source: FormulaInput, flags = ''): RegExp {
   }
 }
 
-const flatten = (value: FormulaInput): FormulaValue[] =>
+const flatten = (value: FormulaInput): Exclude<FormulaInput, FormulaInput[]>[] =>
   Array.isArray(value) ? value.flatMap(flatten) : [value];
 const numbers = (args: FormulaInput[]) =>
   args
@@ -391,8 +560,7 @@ const FUNCTIONS: Record<string, (args: FormulaInput[], now: Date) => FormulaInpu
   or: (args) => args.some(truthy),
   not: ([value = null]) => !truthy(value),
   // numbers
-  add: ([a = null, b = null]) =>
-    typeof a === 'string' || typeof b === 'string' ? toText(a) + toText(b) : toNumber(a) + toNumber(b),
+  add: ([a = null, b = null]) => (isText(a) || isText(b) ? together([a, b]) : toNumber(a) + toNumber(b)),
   subtract: ([a = null, b = null]) => toNumber(a) - toNumber(b),
   multiply: ([a = null, b = null]) => toNumber(a) * toNumber(b),
   divide: ([a = null, b = null]) => (toNumber(b) === 0 ? null : toNumber(a) / toNumber(b)),
@@ -432,24 +600,35 @@ const FUNCTIONS: Record<string, (args: FormulaInput[], now: Date) => FormulaInpu
   number: ([value = null]) => toNumber(value),
   // a date as a number is its time, as in notion
   tonumber: ([value = null]) =>
-    typeof value === 'string' && Number.isNaN(toNumber(value)) && toDate(value)
+    isText(value) && Number.isNaN(toNumber(value)) && toDate(value)
       ? toDate(value)!.getTime()
       : toNumber(value),
+  formatnumber: ([value = null, format = null, precision = null]) => {
+    const number = toNumber(value);
+    if (Number.isNaN(number)) return null;
+    const places =
+      precision === null ? null : Math.max(0, Math.min(12, Math.trunc(toNumber(precision)) || 0));
+    return asFormat(number, toText(format).trim().toLowerCase() || 'commas', places);
+  },
   // text
   length: ([value = null]) => (Array.isArray(value) ? value.length : toText(value).length),
   // lists joined into one, or text put together
   concat: (args) =>
-    args.length && args.every(Array.isArray)
-      ? args.flatMap((arg) => arg as FormulaInput[])
-      : args.map(toText).join(''),
+    args.length && args.every(Array.isArray) ? args.flatMap((arg) => arg as FormulaInput[]) : together(args),
   // notion's join(list, separator), and the older join(separator, text, text)
   join: ([first = null, ...rest]) =>
     Array.isArray(first)
-      ? first.map(toText).join(toText(rest[0] ?? ''))
-      : rest.map(toText).filter(Boolean).join(toText(first)),
-  upper: ([value = null]) => toText(value).toUpperCase(),
-  lower: ([value = null]) => toText(value).toLowerCase(),
-  trim: ([value = null]) => toText(value).trim(),
+      ? together(first, rest[0] ?? '')
+      : together(
+          rest.filter((item) => toText(item) !== ''),
+          first,
+        ),
+  upper: ([value = null]) => eachRun(value, (text) => text.toUpperCase()),
+  lower: ([value = null]) => eachRun(value, (text) => text.toLowerCase()),
+  trim: ([value = null]) => {
+    const text = toText(value);
+    return cut(value, text.length - text.trimStart().length, text.trimEnd().length);
+  },
   contains: ([text = null, part = null]) => toText(text).toLowerCase().includes(toText(part).toLowerCase()),
   startswith: ([text = null, part = null]) => toText(text).startsWith(toText(part)),
   endswith: ([text = null, part = null]) => toText(text).endsWith(toText(part)),
@@ -457,22 +636,70 @@ const FUNCTIONS: Record<string, (args: FormulaInput[], now: Date) => FormulaInpu
   match: ([text = null, find = null]) => toText(text).match(pattern(find, 'g')) ?? [],
   replace: ([text = null, find = null, to = null]) => toText(text).replace(pattern(find), toText(to)),
   replaceall: ([text = null, find = null, to = null]) => toText(text).replace(pattern(find, 'g'), toText(to)),
-  substring: ([text = null, start = 0, end = null]) =>
-    toText(text).substring(toNumber(start), end === null ? undefined : toNumber(end)),
-  slice: ([value = null, start = 0, end = null]) => {
-    const to = end === null ? undefined : toNumber(end);
-    return Array.isArray(value) ? value.slice(toNumber(start), to) : toText(value).slice(toNumber(start), to);
+  // the two ends in either order, as javascript's own substring takes them
+  substring: ([text = null, start = 0, end = null]) => {
+    const { length } = toText(text);
+    const within = (at: number) => Math.min(length, Math.max(0, Math.trunc(at) || 0));
+    const from = within(toNumber(start));
+    const to = end === null ? length : within(toNumber(end));
+    return cut(text, Math.min(from, to), Math.max(from, to));
   },
-  repeat: ([text = null, times = 1]) => toText(text).repeat(sizeOf(times)),
-  padstart: ([text = null, size = 0, fill = ' ']) => toText(text).padStart(sizeOf(size), toText(fill) || ' '),
-  padend: ([text = null, size = 0, fill = ' ']) => toText(text).padEnd(sizeOf(size), toText(fill) || ' '),
+  slice: ([value = null, start = 0, end = null]) => {
+    if (Array.isArray(value)) return value.slice(toNumber(start), end === null ? undefined : toNumber(end));
+    const { length } = toText(value);
+    return cut(value, place(start, length, 0), place(end, length, length));
+  },
+  repeat: ([text = null, times = 1]) =>
+    text instanceof FormulaText
+      ? new FormulaText(Array.from({ length: Math.trunc(sizeOf(times)) }, () => text.runs).flat())
+      : toText(text).repeat(sizeOf(times)),
+  // what is added at either end is plain, the words keep their styles
+  padstart: ([text = null, size = 0, fill = ' ']) => {
+    const { length } = toText(text);
+    return together([''.padStart(sizeOf(size) - length, toText(fill) || ' '), text]);
+  },
+  padend: ([text = null, size = 0, fill = ' ']) => {
+    const { length } = toText(text);
+    return together([text, ''.padEnd(sizeOf(size) - length, toText(fill) || ' ')]);
+  },
   split: ([text = null, separator = '']) => toText(text).split(toText(separator)),
-  text: ([value = null]) => toText(value),
-  format: ([value = null]) => toText(value),
-  // colours, styles and links are notion's way of showing text, here they are its words
-  style: ([value = null]) => toText(value),
-  unstyle: ([value = null]) => toText(value),
-  link: ([label = null, url = null]) => toText(label) || toText(url),
+  text: ([value = null]) => (value instanceof FormulaText ? value : toText(value)),
+  format: ([value = null]) => (value instanceof FormulaText ? value : toText(value)),
+  style: ([value = null, ...styles]) =>
+    new FormulaText(runsOf(value).map((run) => restyle(run, styles, true))),
+  // without any style named it takes off all of them. a link is no style and stays
+  unstyle: ([value = null, ...styles]) =>
+    new FormulaText(
+      runsOf(value).map((run) =>
+        styles.length
+          ? restyle(run, styles, false)
+          : { text: run.text, ...(run.href ? { href: run.href } : {}) },
+      ),
+    ),
+  link: ([label = null, url = null]) => {
+    const href = toText(url).trim();
+    const words = toText(label) ? label : href;
+    return href ? new FormulaText(runsOf(words).map((run) => ({ ...run, href }))) : words;
+  },
+  // morrow has no people, so these read the words that name one: a name, an address or Ana <ana@example.org>
+  name: ([value = null]) => {
+    const one = (item: FormulaInput): FormulaInput => {
+      const words = toText(item);
+      const address = ADDRESS.exec(words)?.[0];
+      const rest = address
+        ? words
+            .replace(address, ' ')
+            .replace(/[<>()[\]]/g, ' ')
+            .trim()
+        : '';
+      return rest || (words ? item : null);
+    };
+    return Array.isArray(value) ? value.map(one) : one(value);
+  },
+  email: ([value = null]) => {
+    const one = (item: FormulaInput) => ADDRESS.exec(toText(item))?.[0] ?? null;
+    return Array.isArray(value) ? value.map(one) : one(value);
+  },
   // dates
   now: (_args, now) => now.getTime(),
   today: (_args, now) => dateText(new Date(now.getFullYear(), now.getMonth(), now.getDate())),
@@ -496,9 +723,18 @@ const FUNCTIONS: Record<string, (args: FormulaInput[], now: Date) => FormulaInpu
   },
   // a date with an end is two with a slash between, 2026-01-05/2026-01-08, and one without ends where it starts
   datestart: ([date = null]) => (toDate(date) ? dateText(toDate(date)!) : null),
-  dateend: ([date = null]) => {
+  dateend: ([given = null]) => {
+    const date = plain(given);
     const end = typeof date === 'string' && date.includes('/') ? date.slice(date.indexOf('/') + 1) : date;
     return toDate(end) ? dateText(toDate(end)!) : null;
+  },
+  // a date from one day to another, the earlier one first. without an end it is the start alone
+  daterange: ([from = null, to = null]) => {
+    const start = toDate(from);
+    const end = toDate(to);
+    if (!start || !end) return start ? dateText(start) : null;
+    const [first, last] = start <= end ? [start, end] : [end, start];
+    return dateText(first) === dateText(last) ? dateText(first) : `${dateText(first)}/${dateText(last)}`;
   },
   formatdate: ([date = null, how = 'MMMM D, YYYY']) => {
     const value = toDate(date);
@@ -520,13 +756,19 @@ const FUNCTIONS: Record<string, (args: FormulaInput[], now: Date) => FormulaInpu
   at: ([list = null, index = 0]) => toList(list).at(toNumber(index)) ?? null,
   first: ([list = null]) => toList(list)[0] ?? null,
   last: ([list = null]) => toList(list).at(-1) ?? null,
-  sort: ([list = null]) => [...toList(list)].sort(order),
   reverse: ([list = null]) => [...toList(list)].reverse(),
   unique: ([list = null]) =>
     toList(list).filter((item, index, all) => all.findIndex((other) => same(other, item)) === index),
   includes: ([list = null, value = null]) =>
     Array.isArray(list) ? list.some((item) => same(item, value)) : toText(list).includes(toText(value)),
   flat: ([list = null]) => flatten(toList(list)),
+  // some items taken out at a place in the list and others put there
+  splice: ([list = null, start = 0, count, ...items]) => {
+    const next = [...toList(list)];
+    const at = Math.trunc(toNumber(start)) || 0;
+    next.splice(at, count === undefined ? next.length : Math.max(0, toNumber(count) || 0), ...items);
+    return next;
+  },
 };
 
 // the functions, by the names formulas use, for the help under a formula
@@ -549,7 +791,22 @@ export const FORMULA_NAMES = [
   'mod',
   'pow',
   'sqrt',
+  'cbrt',
+  'exp',
+  'ln',
+  'log10',
+  'log2',
+  'sign',
+  'pi',
+  'e',
+  'add',
+  'subtract',
+  'multiply',
+  'divide',
+  'equal',
+  'unequal',
   'toNumber',
+  'formatNumber',
   'length',
   'concat',
   'join',
@@ -568,14 +825,23 @@ export const FORMULA_NAMES = [
   'slice',
   'repeat',
   'padStart',
+  'padEnd',
   'format',
+  'style',
+  'unstyle',
+  'link',
+  'name',
+  'email',
+  'id',
   'today',
   'now',
   'dateAdd',
   'dateSubtract',
   'dateBetween',
+  'dateRange',
   'dateStart',
   'dateEnd',
+  'parseDate',
   'formatDate',
   'timestamp',
   'fromTimestamp',
@@ -593,9 +859,11 @@ export const FORMULA_NAMES = [
   'reverse',
   'unique',
   'includes',
+  'splice',
   'map',
   'filter',
   'find',
+  'findIndex',
   'some',
   'every',
   'count',
@@ -608,12 +876,19 @@ export type Rollup = (relation: string, prop: string, how: string) => FormulaInp
 
 type Scope = ReadonlyMap<string, FormulaInput>;
 
-export function evaluateFormula(
+// a formula's value, and its words with their styles and links when it gives any
+export interface FormulaAnswer {
+  value: FormulaValue;
+  runs?: readonly FormulaRun[];
+}
+
+function evaluateFormula(
   expr: Expr,
   prop: (name: string) => FormulaInput,
-  now = new Date(),
+  now: Date,
   rollup?: Rollup,
-): FormulaValue {
+  self?: string,
+): FormulaAnswer {
   let steps = 0;
   const run = (node: Expr, scope: Scope): FormulaInput => {
     if (++steps > 50_000) throw new Error('This formula takes too long');
@@ -708,7 +983,21 @@ export function evaluateFormula(
   };
   // functions that only run the parts they need, or run a part once for each item of a list
   const SPECIAL: Record<string, (args: Expr[], scope: Scope) => FormulaInput> = {
-    prop: (args, scope) => prop(args[0] ? toText(run(args[0], scope)) : ''),
+    // current.prop("Price") is a property of one of the pages a relation names, prop("Price") of the row
+    prop: (args, scope) => {
+      if (args.length < 2) return prop(args[0] ? toText(run(args[0], scope)) : '');
+      const of = run(args[0]!, scope);
+      const name = toText(run(args[1]!, scope));
+      const one = (item: FormulaInput) => (item instanceof FormulaText && item.page?.prop(name)) || null;
+      return Array.isArray(of) ? of.map(one) : one(of);
+    },
+    // the id of the row's own page, or of a page a relation names
+    id: (args, scope) => {
+      if (!args[0]) return self ?? null;
+      const of = run(args[0], scope);
+      const one = (item: FormulaInput) => (item instanceof FormulaText && item.page?.id()) || null;
+      return Array.isArray(of) ? of.map(one) : one(of);
+    },
     rollup: (args, scope) => {
       const [relation, target, how] = args.map((arg) => toText(run(arg, scope)));
       return rollup ? rollup(relation ?? '', target ?? '', how || 'count') : null;
@@ -742,6 +1031,15 @@ export function evaluateFormula(
       const { list, check } = eachItem(args, scope);
       return list.findIndex((item, index) => truthy(check(item, index)));
     },
+    // in their own order, or by what is worked out for each
+    sort: (args, scope) => {
+      if (args.length < 2) return [...toList(args[0] ? run(args[0], scope) : null)].sort(order);
+      const { list, check } = eachItem(args, scope);
+      return list
+        .map((item, index) => ({ item, by: check(item, index) }))
+        .sort((a, b) => order(a.by, b.by))
+        .map(({ item }) => item);
+    },
     some: (args, scope) => {
       const { list, check } = eachItem(args, scope);
       return list.some((item, index) => truthy(check(item, index)));
@@ -757,8 +1055,11 @@ export function evaluateFormula(
     },
   };
   const result = run(expr, new Map());
-  if (Array.isArray(result)) return toText(result);
-  return typeof result === 'number' && !Number.isFinite(result) ? null : result;
+  if (typeof result === 'number' && !Number.isFinite(result)) return { value: null };
+  if (!Array.isArray(result) && !(result instanceof FormulaText)) return { value: result };
+  const runs = runsOf(result).filter((part) => part.text);
+  // only text on its own keeps nothing worth showing apart from its words
+  return { value: toText(result), ...(runs.some((part) => Object.keys(part).length > 1) ? { runs } : {}) };
 }
 
 const cache = new Map<string, Expr | Error>();
@@ -769,7 +1070,9 @@ export function computeFormula(
   prop: (name: string) => FormulaInput,
   now = new Date(),
   rollup?: Rollup,
-): { value: FormulaValue; error: string | null } {
+  // the id of the row's page
+  self?: string,
+): FormulaAnswer & { error: string | null } {
   if (!source.trim()) return { value: null, error: null };
   let parsed = cache.get(source);
   if (!parsed) {
@@ -783,7 +1086,7 @@ export function computeFormula(
   }
   if (parsed instanceof Error) return { value: null, error: parsed.message };
   try {
-    return { value: evaluateFormula(parsed, prop, now, rollup), error: null };
+    return { ...evaluateFormula(parsed, prop, now, rollup, self), error: null };
   } catch (error) {
     return { value: null, error: error instanceof Error ? error.message : String(error) };
   }

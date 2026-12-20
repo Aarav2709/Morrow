@@ -943,6 +943,14 @@ textarea.text-input.small {
   display: block;
   margin: 0 auto;
 }
+/* words a formula puts a colour behind, and its words in the preview under the formula */
+.formula-shade {
+  padding: 0 2px;
+  border-radius: 3px;
+}
+.formula-preview {
+  color: var(--text);
+}
 /* nobody can tick a formula's box, so it does not look like it can be clicked */
 .formula-check {
   cursor: default;

@@ -5,7 +5,6 @@ import type { Command } from '../../../core/commands';
 import {
   colorRulesWithout,
   convertValue,
-  formatValue,
   formatNumber,
   formulaResult,
   numericProp,
@@ -57,6 +56,7 @@ import { makeTwoWay, relationTargets, stopTwoWay, unlinkBack } from './relations
 import { RelationLimit, SelfTwoWay } from './RelationOptions';
 import { RollupFields } from './RollupOptions';
 import { ButtonEditor } from './ButtonEditor';
+import { FormulaWords, formulaText } from './FormulaWords';
 import { DraftInput, FormulaCheck } from './PropertyValue';
 import { DateSettings } from './DateProperty';
 import { dateLocale, t } from '../../i18n';
@@ -718,6 +718,9 @@ const FORMULA_EXAMPLES = [
   'dateBetween(prop("Due"), today(), "days")',
   'concat(prop("Name"), " · ", prop("Status"))',
   'prop("Tags").filter(current != "Old").length()',
+  'prop("Tasks").map(current.prop("Hours")).sum()',
+  'style(prop("Name"), "b", prop("Done") ? "green" : "red")',
+  'link("Map", "https://www.openstreetmap.org/search?query=" + prop("City"))',
   'formatDate(prop("Due"), "ddd, MMM D")',
 ];
 
@@ -733,13 +736,13 @@ function FormulaField({ dbId, prop, database }: { dbId: PageId; prop: PropDef; d
   };
   return (
     <div className="field formula-field">
-      <span>{t('slash.items.math.title')}</span>
+      <span>{propLabel('formula')}</span>
       <textarea
         className="text-input small formula-input"
         spellCheck={false}
         value={draft}
         placeholder='prop("Price") * prop("Count")'
-        aria-label={t('slash.items.math.title')}
+        aria-label={propLabel('formula')}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={save}
         onKeyDown={(event) => {
@@ -757,8 +760,12 @@ function FormulaField({ dbId, prop, database }: { dbId: PageId; prop: PropDef; d
             value:
               typeof preview.value === 'boolean' ? (
                 <FormulaCheck checked={preview.value} label={prop.name} />
+              ) : preview.runs ? (
+                <span className="formula-preview">
+                  <FormulaWords runs={preview.runs} />
+                </span>
               ) : (
-                <strong>{formatValue(prop, preview.value, dateLocale()) || t('database.emptyValue')}</strong>
+                <strong>{formulaText(prop, preview.value) || t('database.emptyValue')}</strong>
               ),
           })}
         </span>

@@ -8,6 +8,7 @@ import {
   formatNumber,
   formatValue,
   formulaResult,
+  formulaRuns,
   progressMax,
   rollupRelation,
   rollupResult,
@@ -38,6 +39,7 @@ import type {
 import { openExternal } from '../../platform/desktop';
 import { Menu } from '../Menu';
 import { Popover } from '../Popover';
+import { FormulaWords, formulaText } from './FormulaWords';
 import { PROP_ICONS } from './propIcons';
 import { FileChips, FilesInput } from './FilesProperty';
 import { PlaceInput, PlaceLink } from './PlaceInput';
@@ -138,11 +140,14 @@ export function PropertyDisplay({
   prop,
   value,
   database,
+  row,
 }: {
   prop: PropDef;
   value: PropValue;
   // the database the property is one of, so a rollup finds the pages its relation links to among their rows
   database?: DatabaseDef;
+  // the row the value is of, so a formula shows the styles and links it gives its words
+  row?: PageMeta;
 }) {
   if (value === null || value === undefined || value === '' || value === false) return null;
   if ((prop.type === 'number' || prop.type === 'formula') && typeof value === 'number')
@@ -169,14 +174,18 @@ export function PropertyDisplay({
         </span>
       );
     // a formula that gives true is ticked like a checkbox property, false already shows nothing above
-    case 'formula':
-      return value === true ? (
-        <span className="prop-check">
-          <Check size={12} /> {prop.name}
-        </span>
-      ) : (
-        <span className="prop-text">{formatValue(prop, value)}</span>
+    case 'formula': {
+      if (value === true)
+        return (
+          <span className="prop-check">
+            <Check size={12} /> {prop.name}
+          </span>
+        );
+      const runs = row && database ? formulaRuns(row, prop, database) : null;
+      return (
+        <span className="prop-text">{runs ? <FormulaWords runs={runs} /> : formulaText(prop, value)}</span>
       );
+    }
     case 'date':
       return <span className="prop-text">{describeDateValue(prop, value)}</span>;
     case 'createdTime':
@@ -1117,7 +1126,11 @@ function FormulaCell({ dbId, prop, row }: { dbId: PageId; prop: PropDef; row: Pa
     ) : (
       <span className="prop-text formula-value">{numberText(prop, result.value)}</span>
     );
-  return <span className="prop-text formula-value">{formatValue(prop, result.value)}</span>;
+  return (
+    <span className="prop-text formula-value">
+      {result.runs ? <FormulaWords runs={result.runs} /> : formulaText(prop, result.value)}
+    </span>
+  );
 }
 
 // a rollup's value for a row, worked out from the pages its relation links to. nothing until it has a relation

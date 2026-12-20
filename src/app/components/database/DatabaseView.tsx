@@ -2217,7 +2217,12 @@ function Card({
       <span className="db-card-props">
         {props.map((prop) => (
           <TintedValue key={prop.id} color={tint?.cells[prop.id]}>
-            <PropertyDisplay prop={prop} value={valueOf(row, prop.id, database)} database={database} />
+            <PropertyDisplay
+              prop={prop}
+              value={valueOf(row, prop.id, database)}
+              database={database}
+              row={row}
+            />
           </TintedValue>
         ))}
       </span>
@@ -2571,6 +2576,7 @@ function ListView({
                       prop={prop}
                       value={valueOf(row, prop.id, database)}
                       database={database}
+                      row={row}
                     />
                   </TintedValue>
                 ))}

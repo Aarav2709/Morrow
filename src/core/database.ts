@@ -34,8 +34,8 @@ import type {
   Widget,
   WorkspaceState,
 } from './model';
-import { computeFormula } from './formula';
-import type { FormulaValue } from './formula';
+import { computeFormula, FormulaText } from './formula';
+import type { FormulaAnswer, FormulaInput, FormulaRun, FormulaValue } from './formula';
 import { dateKey } from './daily';
 import { resolveLinkTarget } from './search';
 import { childrenOf } from './tree';
@@ -693,7 +693,7 @@ export function formulaResult(
   prop: PropDef,
   database: DatabaseDef,
   depth = 0,
-): { value: FormulaValue; error: string | null } {
+): FormulaAnswer & { error: string | null } {
   if (depth > 8) return { value: null, error: FORMULA_LOOP };
   const rollup = (relationName: string, targetName: string, how: string): PropValue => {
     const relation = database.properties.find(
@@ -718,45 +718,80 @@ export function formulaResult(
   };
   return computeFormula(
     prop.formula ?? '',
-    (name) => {
-      const wanted = name.trim().toLowerCase();
-      const other = database.properties.find((candidate) => candidate.name.toLowerCase() === wanted);
-      if (!other) {
-        if (['title', 'name'].includes(wanted)) return displayTitle(page);
-        if (wanted === 'created') return page.createdAt;
-        if (wanted === 'updated' || wanted === 'edited') return page.updatedAt;
-        return null;
-      }
-      // a loop stops the whole formula at once, or a rollup in it would work out every linked row's rows again
-      // at each step round the loop
-      if (other.type === 'formula') {
-        const result = formulaResult(page, other, database, depth + 1);
-        if (result.error === FORMULA_LOOP || result.error === ROLLUP_LOOP) throw new Error(result.error);
-        return result.value;
-      }
-      if (other.type === 'rollup') {
-        const result = rollupResult(page, other, database, depth + 1);
-        if (result.error) throw new Error(result.error);
-        return result.value;
-      }
-      // a created or edited time reads as yyyy-mm-dd hh:mm below, which the date functions take
-      const value = valueOf(page, other.id, database);
-      if (other.type === 'checkbox') return value === true;
-      // a property holding several things is a list, as in notion, so prop("Tags").length() counts them
-      if (other.type === 'multiSelect')
-        return (Array.isArray(value) ? value : [])
-          .map((id) => other.options.find((option) => option.id === id)?.name ?? '')
-          .filter(Boolean);
-      if (other.type === 'relation') return (Array.isArray(value) ? value : value ? [value] : []).map(String);
-      if (other.type === 'number' || typeof value === 'boolean') return value as FormulaValue;
-      // a unique id without a prefix is a plain number, so it can be counted with
-      if (other.type === 'uniqueId' && !other.prefix && typeof value === 'number') return value;
-      const text = formatValue(other, value);
-      return text === '' ? null : text;
-    },
+    (name) => formulaProp(page, database, name, depth),
     new Date(),
     rollup,
+    page.id,
   );
+}
+
+// what prop("Name") gives in a formula for a page, a row of the database it is given with when it is one
+function formulaProp(
+  page: PageMeta,
+  database: DatabaseDef | null,
+  name: string,
+  depth: number,
+): FormulaInput {
+  const wanted = name.trim().toLowerCase();
+  const other = database?.properties.find((candidate) => candidate.name.toLowerCase() === wanted);
+  if (!other || !database) {
+    if (['title', 'name'].includes(wanted)) return displayTitle(page);
+    if (wanted === 'created') return page.createdAt;
+    if (wanted === 'updated' || wanted === 'edited') return page.updatedAt;
+    return null;
+  }
+  // a loop stops the whole formula at once, or a rollup in it would work out every linked row's rows again
+  // at each step round the loop
+  if (other.type === 'formula') {
+    const result = formulaResult(page, other, database, depth + 1);
+    if (result.error === FORMULA_LOOP || result.error === ROLLUP_LOOP) throw new Error(result.error);
+    return result.runs ? new FormulaText(result.runs) : result.value;
+  }
+  if (other.type === 'rollup') {
+    const result = rollupResult(page, other, database, depth + 1);
+    if (result.error) throw new Error(result.error);
+    return result.value;
+  }
+  // a created or edited time reads as yyyy-mm-dd hh:mm below, which the date functions take
+  const value = valueOf(page, other.id, database);
+  if (other.type === 'checkbox') return value === true;
+  // a property holding several things is a list, as in notion, so prop("Tags").length() counts them
+  if (other.type === 'multiSelect')
+    return (Array.isArray(value) ? value : [])
+      .map((id) => other.options.find((option) => option.id === id)?.name ?? '')
+      .filter(Boolean);
+  // the names of the pages, each with its page behind it, so prop("Tasks").map(current.prop("Price")) reads
+  // a property of every one
+  if (other.type === 'relation')
+    return (Array.isArray(value) ? value : value ? [value] : []).map(String).map((title) => {
+      const linked = () => relatedLookup?.([title], other.relation)[0];
+      return new FormulaText([{ text: title }], {
+        id: () => linked()?.page.id ?? null,
+        prop: (of) => {
+          const found = linked();
+          return found ? formulaProp(found.page, found.database, of, depth + 1) : null;
+        },
+      });
+    });
+  if (other.type === 'number' || typeof value === 'boolean') return value as FormulaValue;
+  // a unique id without a prefix is a plain number, so it can be counted with
+  if (other.type === 'uniqueId' && !other.prefix && typeof value === 'number') return value;
+  const text = formatValue(other, value);
+  return text === '' ? null : text;
+}
+
+const STYLES_WORDS = /\b(?:style|link)\s*\(/i;
+
+// a formula's words with the styles and links its style() and link() give them, nothing when it has none. the
+// formula it reads from another property may be the one that has them
+export function formulaRuns(
+  page: PageMeta,
+  prop: PropDef,
+  database: DatabaseDef,
+): readonly FormulaRun[] | null {
+  if (prop.type !== 'formula' || !database.properties.some((item) => STYLES_WORDS.test(item.formula ?? '')))
+    return null;
+  return formulaResult(page, prop, database).runs ?? null;
 }
 
 export function propType(database: DatabaseDef, propId: string): PropType | 'title' | null {
