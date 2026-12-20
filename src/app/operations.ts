@@ -894,6 +894,11 @@ export async function exportPagePdf(id: PageId): Promise<void> {
   const spelling = root.spellcheck;
   root.spellcheck = false;
   for (const [element] of checked) element.spellcheck = false;
+  // the page's title names the pdf itself, its bookmarks are the headings under it
+  const titles = document.querySelectorAll('.page-title-heading');
+  for (const title of titles) title.setAttribute('role', 'presentation');
+  const windowTitle = document.title;
+  document.title = displayTitle(page);
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   try {
     const result = await desktop.exportPdf(displayTitle(page));
@@ -902,6 +907,8 @@ export async function exportPagePdf(id: PageId): Promise<void> {
   } finally {
     root.classList.remove('is-printing');
     delete root.dataset.printPane;
+    document.title = windowTitle;
+    for (const title of titles) title.removeAttribute('role');
     root.spellcheck = spelling;
     for (const [element, was] of checked) {
       if (was === null) element.removeAttribute('spellcheck');

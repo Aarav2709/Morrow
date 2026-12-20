@@ -204,7 +204,8 @@ const BlockBackground = Extension.create({
 });
 
 // a toggle's title can be a heading, the way notion's toggle headings fold a whole section away. the level
-// lives on the title, so opening and closing the toggle never touches it
+// lives on the title, so opening and closing the toggle never touches it. it is a heading to a screen reader too,
+// and to the bookmarks of a page saved as a pdf
 const ToggleSummary = DetailsSummary.extend({
   addAttributes() {
     return {
@@ -214,7 +215,8 @@ const ToggleSummary = DetailsSummary.extend({
           const level = Number(element.getAttribute('data-level'));
           return level >= 1 && level <= 6 ? level : null;
         },
-        renderHTML: (attributes) => (attributes.level ? { 'data-level': String(attributes.level) } : {}),
+        renderHTML: ({ level }) =>
+          level ? { 'data-level': String(level), role: 'heading', 'aria-level': String(level) } : {},
       },
     };
   },

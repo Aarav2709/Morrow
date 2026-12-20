@@ -985,6 +985,15 @@
   margin-top: 0.45em;
 }
 
+/* paper can't be opened, so every toggle of a page saved as a pdf is */
+.is-printing .prose [data-type='detailsContent'][hidden] {
+  display: block;
+}
+.is-printing .prose .toggle > button::before {
+  transform: rotate(45deg);
+  transition: none;
+}
+
 .prose summary.is-empty::before {
   content: attr(data-placeholder);
   float: left;
