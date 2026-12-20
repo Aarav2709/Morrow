@@ -9,9 +9,14 @@ export interface SerializeOptions {
   linkTarget?: (id: PageId) => string | null;
   // relative path an exported file is written to, null when it is not exported
   filePath?: (fileId: string) => string | null;
+  // words copied for other apps to paste. lines break where they break and nothing is written as html or in
+  // comments, which a file keeps so the page comes back the same, but would show as they are elsewhere
+  plain?: boolean;
 }
 
 const MARK_ORDER = ['link', 'bold', 'italic', 'strike', 'underline', 'highlight', 'textColor'];
+// marks markdown has nothing for, written as html tags
+const HTML_MARKS = new Set(['underline', 'highlight', 'textColor']);
 const hexOf = (palette: Record<ColorName, string>, mark: DocMark) =>
   typeof mark.attrs?.color === 'string' ? (palette[mark.attrs.color as ColorName] ?? null) : null;
 const MARK_OPEN: Record<string, (mark: DocMark) => string> = {
@@ -58,9 +63,19 @@ function blocks(nodes: DocNode[], options: SerializeOptions): string {
   while (last >= 0 && isEmptyParagraph(nodes[last])) last--;
   const parts: string[] = [];
   const turned = otherMarkers(nodes);
+  let gap = '';
   for (const node of nodes.slice(0, last + 1)) {
+    if (options.plain && isEmptyParagraph(node)) {
+      gap += '\n';
+      continue;
+    }
     const text = isEmptyParagraph(node) ? '<br>' : block(node, options, turned.has(node));
     if (text === null) continue;
+    if (options.plain) {
+      parts.push(gap + text);
+      gap = '';
+      continue;
+    }
     const background = blockBackground(node);
     const notes = [
       ...(background ? [BACKGROUND_COMMENT(background)] : []),
@@ -86,7 +101,7 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
   switch (node.type) {
     case 'paragraph': {
       const text = escapeLineStart(inline(node.content ?? [], options));
-      const id = node.attrs?.blockId;
+      const id = options.plain ? null : node.attrs?.blockId;
       return typeof id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(id) && text ? `${text} ^${id}` : text;
     }
     case 'heading': {
@@ -122,6 +137,7 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
     case 'webEmbed': {
       // the way obsidian shows a website in a note
       const src = String(node.attrs?.src ?? '').replace(/"/g, '%22');
+      if (options.plain) return src;
       const height = Number(node.attrs?.height);
       return `<iframe src="${src}"${Number.isFinite(height) && height > 0 ? ` height="${Math.round(height)}"` : ''}></iframe>`;
     }
@@ -134,7 +150,8 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
         .trim();
       const title =
         escapeText(String(node.attrs?.title ?? '').replace(/[[\]]/g, '')) || String(node.attrs?.href ?? '');
-      return `${BOOKMARK_COMMENT(description)}\n[${title}](${formatHref(String(node.attrs?.href ?? ''))})`;
+      const link = `[${title}](${formatHref(String(node.attrs?.href ?? ''))})`;
+      return options.plain ? link : `${BOOKMARK_COMMENT(description)}\n${link}`;
     }
     case 'table':
       return table(node, options);
@@ -178,8 +195,13 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
       return prefixLines(`[!${kind}${metadata}]${fold}${title}\n${body}`, '> ', '>');
     }
     case 'tableOfContents':
-      return '<!-- toc -->';
+      return options.plain ? null : '<!-- toc -->';
     case 'columns': {
+      if (options.plain)
+        return blocks(
+          (node.content ?? []).flatMap((column) => column.content ?? []),
+          options,
+        );
       // plain html wrappers, other markdown apps show the columns one after another
       const columns = (node.content ?? []).map((column) => {
         // a column dragged to a width of its own, the others left as they were keep the file the same
@@ -190,6 +212,12 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
       return `<div data-columns>\n${columns.join('\n')}\n</div>`;
     }
     case 'tabs': {
+      if (options.plain)
+        return (node.content ?? [])
+          .map((tab) => [String(tab.attrs?.title ?? ''), blocks(tab.content ?? [], options)])
+          .flat()
+          .filter(Boolean)
+          .join('\n\n');
       // the same wrappers as columns, each tab's title on its own. other apps show the tabs one after another
       const tabs = (node.content ?? []).map((tab) => {
         const title = String(tab.attrs?.title ?? '')
@@ -203,11 +231,14 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
     }
     case 'details': {
       const [summary, content] = node.content ?? [];
-      const text = summary ? escapeHtml(inline(summary.content ?? [], options)) : '';
-      // a toggle heading wraps its title in a heading tag, which browsers and other apps show as one
+      const words = summary ? inline(summary.content ?? [], options) : '';
       const level = toggleLevel(summary?.attrs?.level);
-      const title = level ? `<h${level}>${text}</h${level}>` : text;
       const body = content ? blocks(content.content ?? [], options) : '';
+      if (options.plain)
+        return [level ? `${'#'.repeat(level)} ${words}` : words, body].filter(Boolean).join('\n\n');
+      // a toggle heading wraps its title in a heading tag, which browsers and other apps show as one
+      const text = escapeHtml(words);
+      const title = level ? `<h${level}>${text}</h${level}>` : text;
       // an open toggle is written open, so it is still open when the page comes back
       return `<details${node.attrs?.open === true ? ' open' : ''}>
 <summary>${title}</summary>
@@ -250,12 +281,12 @@ function listItems(
       if (isEmptyParagraph(children[0]) && /^[-*] $/.test(bullet)) {
         if (children[1]?.type === 'image') children = children.slice(1);
         else {
-          parts.push('<br>');
+          parts.push(options.plain ? '' : '<br>');
           children = children.slice(1);
         }
       }
       // an item's own background is a comment at the end of its first line, other apps hide it
-      const background = blockBackground(item);
+      const background = options.plain ? null : blockBackground(item);
       const turned = otherMarkers(children);
       children.forEach((child, childIndex) => {
         let text = block(child, options, turned.has(child)) ?? '';
@@ -385,7 +416,8 @@ function cellBlocks(nodes: DocNode[], options: SerializeOptions): string {
   for (const node of nodes) {
     const text = cellBlock(node, options);
     // lines between paragraphs are <br>, a list's own tags already start and end a line
-    if (previous && !isList(previous) && !isList(node)) out += '<br>';
+    if (previous && options.plain) out += ' ';
+    else if (previous && !isList(previous) && !isList(node)) out += '<br>';
     out += text;
     previous = node;
   }
@@ -401,6 +433,8 @@ function cellBlock(node: DocNode, options: SerializeOptions): string {
 }
 
 function listHtml(list: DocNode, options: SerializeOptions): string {
+  if (options.plain)
+    return (list.content ?? []).map((item) => cellBlocks(item.content ?? [], options)).join(', ');
   const ordered = list.type === 'orderedList';
   const task = list.type === 'taskList';
   const start = typeof list.attrs?.start === 'number' ? Math.max(0, Math.floor(list.attrs.start)) : 1;
@@ -431,6 +465,7 @@ function table(node: DocNode, options: SerializeOptions): string {
   const line = (row: string[]) => `| ${pad(row).join(' | ')} |`;
   const [header, ...body] = rows;
   const lines = [line(header!), line(Array.from({ length: width }, () => '---')), ...body.map(line)];
+  if (options.plain) return lines.join('\n');
   // markdown has no header column, a comment above the table keeps it. every row past the first starts
   // with a header cell when it is on
   const later = grid.slice(1).filter((row) => row[0]);
@@ -478,7 +513,7 @@ function inline(nodes: DocNode[], options: SerializeOptions, inTable = false): s
   for (const node of nodes) {
     if (node.type === 'hardBreak') {
       closeTo(0);
-      out += pendingSpace + (inTable ? '<br>' : '\\\n');
+      out += options.plain ? (inTable ? ' ' : '\n') : pendingSpace + (inTable ? '<br>' : '\\\n');
       pendingSpace = '';
       continue;
     }
@@ -519,7 +554,7 @@ function inline(nodes: DocNode[], options: SerializeOptions, inTable = false): s
     }
     if (node.type !== 'text' || !node.text) continue;
 
-    const marks = sortMarks(node.marks ?? []);
+    const marks = sortMarks(node.marks ?? []).filter((mark) => !options.plain || !HTML_MARKS.has(mark.type));
     const isCode = marks.some((mark) => mark.type === 'code');
     const wrapping = marks.filter((mark) => mark.type !== 'code');
     const [, lead = '', core = '', trail = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(node.text) ?? [];

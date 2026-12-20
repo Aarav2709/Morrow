@@ -43,6 +43,35 @@ const answer = 42;
 | Piranesi | Susanna Clarke |
 `;
 
+describe('copying as plain text', () => {
+  const plain = (text: string) => docToMarkdown(markdownToDoc(text), { plain: true });
+
+  it('breaks lines where they break, without html or a mark at their end', () => {
+    expect(plain('One\\\ntwo\n\n<br>\n\n<br>\n\nThree ^abc12\n')).toBe('One\ntwo\n\n\n\nThree\n');
+    expect(plain('- item\\\n  more\n- <br>\n\n  under\n')).toBe('- item\n  more\n- \n\n  under\n');
+    expect(plain('> quote\\\n> on\n')).toBe('> quote\n> on\n');
+  });
+
+  it('keeps a table row on its line', () => {
+    const table =
+      '<!-- column-widths: 90 0 -->\n| A | B |\n| --- | --- |\n| x<br>y | <ul><li>1</li><li>2</li></ul> |\n';
+    expect(plain(table)).toBe('| A | B |\n| --- | --- |\n| x y | 1, 2 |\n');
+  });
+
+  it('writes blocks other apps have no markdown for as their words', () => {
+    expect(
+      plain('<details open>\n<summary><h2>More</h2></summary>\n\nInside & <u>under</u>\n\n</details>\n'),
+    ).toBe('## More\n\nInside & under\n');
+    const columns =
+      '<div data-columns>\n<div data-column>\n\nLeft\n\n</div>\n<div data-column>\n\nRight\n\n</div>\n</div>\n';
+    expect(plain(columns)).toBe('Left\n\nRight\n');
+    expect(plain('<!-- background: red -->\nShaded\n\n<!-- toc -->\n\n<!-- letters -->\n1. a\n')).toBe(
+      'Shaded\n\n1. a\n',
+    );
+    expect(plain('<iframe src="https://a.example/x" height="300"></iframe>\n')).toBe('https://a.example/x\n');
+  });
+});
+
 describe('markdown import', () => {
   const doc = markdownToDoc(NOTE);
   const types = doc.content!.map((node) => node.type);

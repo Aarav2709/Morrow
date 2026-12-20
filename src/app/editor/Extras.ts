@@ -272,7 +272,8 @@ const InlineMathDollar = Extension.create({
 // of everything on a page of maths, which the browser still has to style and lay out when the page opens
 export function mathExtensions() {
   return [
-    InlineMath.configure({
+    // copied as text an equation is what it was written as, between dollar signs
+    InlineMath.extend({ renderText: ({ node }) => `$${String(node.attrs.latex)}$` }).configure({
       katexOptions: { throwOnError: false, strict: false, output: 'html' },
       onClick: (node, pos) => {
         const view = currentView(node);
