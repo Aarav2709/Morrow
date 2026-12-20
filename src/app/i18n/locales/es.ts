@@ -1387,6 +1387,7 @@ export const es: TranslationSchema = {
   },
   tasks: {
     details: 'Detalles de la tarea',
+    deleted: 'Tarea eliminada',
     detailsTitle: 'Tarea',
     starts: 'Empieza',
     ends: 'Termina',

@@ -1377,6 +1377,7 @@ export const en = {
   },
   tasks: {
     details: 'Task details',
+    deleted: 'Task deleted',
     detailsTitle: 'Task',
     starts: 'Starts',
     ends: 'Ends',

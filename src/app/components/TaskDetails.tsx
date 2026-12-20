@@ -1,11 +1,11 @@
-import { ExternalLink, FilePlus2, X } from 'lucide-react';
+import { ExternalLink, FilePlus2, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { dateKey, parseDateKey } from '../../core/daily';
 import { displayTitle } from '../../core/model';
 import { formatRepeat, parseRepeat } from '../../core/repeat';
 import type { NthDay, NthKind, RepeatRule, RepeatUnit } from '../../core/repeat';
-import { updateTask } from '../../core/tasks';
+import { removeTask, tasksInDoc, updateTask } from '../../core/tasks';
 import type { TaskRef } from '../../core/tasks';
 import { dateLocale, t } from '../i18n';
 import { createPage } from '../operations';
@@ -17,6 +17,7 @@ import {
   taskReminders,
 } from '../reminders';
 import { openPage } from '../router';
+import { toast } from '../ui';
 import { getState, run } from '../workspace';
 import { zonedMoment } from '../zones';
 import { DateField } from './MonthPicker';
@@ -247,6 +248,40 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
       );
     }
     onClose();
+  };
+
+  // the task goes from the page it is written in, with what is under it and its reminders
+  const remove = () => {
+    const before = getState().docs[task.pageId];
+    const there = before && tasksInDoc(task.pageId, before).find((item) => item.index === task.index);
+    const removed = there?.text === task.text ? removeTask(before!, task.index) : null;
+    onClose();
+    if (!removed) return;
+    run({ type: 'page.setDoc', id: task.pageId, doc: removed.doc, now: Date.now() });
+    if (task.date) {
+      removeReminders(task.pageId, task.date, taskReminderKey(task.text));
+      if (kept.untold) forgetReminders(kept.list.map((item) => item.id));
+    }
+    const left = getState().docs[task.pageId];
+    const undo = () => {
+      const now = getState().docs[task.pageId];
+      if (!now) return;
+      // with something written since, the task comes back at the end of the page rather than undoing that too
+      const doc =
+        now === left
+          ? before!
+          : { ...now, content: [...(now.content ?? []), { type: 'taskList', content: [removed.task] }] };
+      run({ type: 'page.setDoc', id: task.pageId, doc, now: Date.now() });
+      if (task.date && kept.list.length)
+        setRemindersAt(
+          task.pageId,
+          task.date,
+          kept.list.map((item) => item.at),
+          task.repeat,
+          taskReminderKey(task.text),
+        );
+    };
+    toast(t('tasks.deleted'), { action: { label: t('toasts.undo'), run: undo } });
   };
 
   const makePage = () => {
@@ -503,6 +538,9 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
           </button>
           <button type="button" className="button small" onClick={makePage}>
             <FilePlus2 size={13} /> {t('tasks.createPage')}
+          </button>
+          <button type="button" className="button small" onClick={remove}>
+            <Trash2 size={13} /> {t('common.delete')}
           </button>
           <span className="task-details-actions">
             <button type="button" className="button" onClick={onClose}>

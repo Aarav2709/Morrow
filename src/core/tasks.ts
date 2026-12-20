@@ -191,6 +191,33 @@ export interface TaskChange {
 
 // a task's line written again from its details: its words, when it is, and how it repeats. words that
 // stay the same keep their formatting and links, new words replace them. null when the task is gone
+// the page without one of its tasks, by its place among them, and the task with what is under it. a list left with
+// nothing in it goes too, and a block that held only the list keeps a line to write in
+export function removeTask(doc: DocNode, index: number): { doc: DocNode; task: DocNode } | null {
+  let seen = 0;
+  let task: DocNode | null = null;
+  const visit = (node: DocNode): DocNode => {
+    if (task || !node.content) return node;
+    const content: DocNode[] = [];
+    let changed = false;
+    for (const child of node.content) {
+      if (!task && child.type === 'taskItem' && seen++ === index) {
+        task = child;
+        changed = true;
+        continue;
+      }
+      const next = visit(child);
+      if (next !== child) changed = true;
+      if (next === child || next.type !== 'taskList' || next.content?.length) content.push(next);
+    }
+    if (!changed) return node;
+    const bare = content.length === 0 && node.type !== 'taskList';
+    return { ...node, content: bare ? [{ type: 'paragraph', content: [] }] : content };
+  };
+  const next = visit(doc);
+  return task ? { doc: next, task } : null;
+}
+
 export function updateTask(doc: DocNode, index: number, change: TaskChange, oldText: string): DocNode | null {
   let seen = 0;
   let found = false;

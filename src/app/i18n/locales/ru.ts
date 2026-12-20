@@ -1387,6 +1387,7 @@ export const ru: TranslationSchema = {
   },
   tasks: {
     details: 'Подробности задачи',
+    deleted: 'Задача удалена',
     detailsTitle: 'Задача',
     starts: 'Начало',
     ends: 'Конец',
