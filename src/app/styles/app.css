@@ -1939,7 +1939,14 @@ input[type='checkbox']:checked::after {
 [data-desktop] .sidebar-resizer,
 [data-desktop] .dialog-backdrop,
 [data-desktop] .menu,
-[data-desktop] .popover {
+[data-desktop] .popover,
+[data-desktop] .acp-floating-window {
+  -webkit-app-region: no-drag;
+}
+
+/* windows lays a title bar of its own over every part that drags. what floats over the bars is left out, the
+   window's own buttons first of all: under it they are pointed at one moment and not the next, and blink */
+[data-desktop] body > :not(#root) {
   -webkit-app-region: no-drag;
 }
 
