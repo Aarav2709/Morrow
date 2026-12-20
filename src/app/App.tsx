@@ -48,7 +48,7 @@ import {
 } from './tabs';
 import type { PaneId } from './tabs';
 import { flushPlaces } from './readingPlace';
-import { clearPropertyHistory, getSession, getState } from './workspace';
+import { getSession, getState, movePropertyHistory } from './workspace';
 
 const AUTO_BACKUP_MS = 10 * 60 * 1000;
 
@@ -570,8 +570,7 @@ export function App() {
 
   useEffect(() => {
     setUi({ mobileSidebar: false, sidebarPeek: false });
-    // undoing a property change on a page no longer in view would happen out of sight
-    clearPropertyHistory();
+    movePropertyHistory(route.name === 'page' ? route.id : route.name);
   }, [route]);
   useSidebarPeek(!prefs.sidebarOpen && prefs.sidebarPeek && ui.sidebarPeek);
   const sliding = useSidebarSlide(prefs.sidebarOpen);

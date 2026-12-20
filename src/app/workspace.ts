@@ -7,13 +7,14 @@ import { dateKey } from '../core/daily';
 import { duplicateRow, relatedPages, setRelatedLookup } from '../core/database';
 import { renamedTemplateLinks } from '../core/templates';
 import { displayTitle } from '../core/model';
-import type { PageId, PageMeta, PropValue, WorkspaceState } from '../core/model';
+import type { DocNode, PageId, PageMeta, PropValue, WorkspaceState } from '../core/model';
 import type { Result } from '../core/result';
+import { childrenOf } from '../core/tree';
 import type { SaveStatus } from '../storage/saveQueue';
 import type { WorkspaceSession } from '../storage/session';
 import { newId } from './platform/files';
 import { toast } from './ui';
-import { t } from './i18n';
+import { t, tp } from './i18n';
 
 let session: WorkspaceSession | null = null;
 
@@ -225,7 +226,8 @@ function runAutomations(
 }
 
 // property values and types live outside a page's text, so the editor's undo never sees them. ctrl+z away
-// from the text steps back through them here, a type change and the values it converted as one step
+// from the text steps back through them here, a type change and the values it converted as one step. rows
+// added to a database are a step too, however many were added at once
 const PROPERTY_COMMANDS = new Set<Command['type']>(['database.set', 'page.setProperties', 'page.setFields']);
 const MAX_PROPERTY_STEPS = 100;
 type Snapshot = Array<{
@@ -234,8 +236,11 @@ type Snapshot = Array<{
   properties: PageMeta['properties'];
   extra: PageMeta['extra'];
 }>;
-let undoStack: Array<{ before: Snapshot; after: Snapshot }> = [];
-let redoStack: Array<{ before: Snapshot; after: Snapshot }> = [];
+// a row as it was when it was added
+type AddedRow = { page: PageMeta; doc: DocNode };
+type Step = { before: Snapshot; after: Snapshot; rows: AddedRow[] };
+let undoStack: Step[] = [];
+let redoStack: Step[] = [];
 let replaying = false;
 let recorded = 0;
 
@@ -247,21 +252,82 @@ function snapshot(ids: PageId[]): Snapshot {
   });
 }
 
-function propertySnapshots(commands: Command[]): Snapshot | null {
+// what the commands are about to change, null when none of it is for this history
+function propertySnapshots(commands: Command[]): { before: Snapshot; adds: PageId[] } | null {
   if (replaying || !session) return null;
   const ids = commands
     .filter((command) => PROPERTY_COMMANDS.has(command.type))
     .map((command) => ('id' in command ? command.id : null));
-  return ids.length > 0 ? snapshot([...new Set(ids.filter((id): id is PageId => id !== null))]) : null;
+  const pages = getState().pages;
+  const inDatabase = (parentId: PageId | null | undefined) =>
+    !!parentId && pages[parentId]?.kind === 'database';
+  const adds = commands.flatMap((command): PageId[] => {
+    if (command.type === 'page.create') return inDatabase(command.parentId) ? [command.id] : [];
+    if (command.type === 'page.duplicate')
+      return inDatabase(pages[command.id]?.parentId) ? [command.newId] : [];
+    if (command.type !== 'pages.insert') return [];
+    return command.pages.filter((page) => inDatabase(page.parentId)).map((page) => page.id);
+  });
+  if (ids.length === 0 && adds.length === 0) return null;
+  return { before: snapshot([...new Set(ids.filter((id): id is PageId => id !== null))]), adds };
 }
 
-function recordProperties(before: Snapshot): void {
+function recordProperties({ before, adds }: { before: Snapshot; adds: PageId[] }): void {
   const after = snapshot(before.map((page) => page.id));
-  if (JSON.stringify(before) === JSON.stringify(after)) return;
-  undoStack = [...undoStack, { before, after }].slice(-MAX_PROPERTY_STEPS);
+  const { pages, docs } = getState();
+  const rows = adds.flatMap((id) => (pages[id] && docs[id] ? [{ page: pages[id], doc: docs[id] }] : []));
+  if (rows.length === 0 && JSON.stringify(before) === JSON.stringify(after)) return;
+  undoStack = [...undoStack, { before, after, rows }].slice(-MAX_PROPERTY_STEPS);
   redoStack = [];
   recorded += 1;
 }
+
+// takes the rows a step added away again. one left as it was made goes for good, as if it was never added,
+// one written in since goes to the trash
+function withoutRows(rows: AddedRow[]): { commands: Command[]; trashed: PageId[] } {
+  const { pages, docs } = getState();
+  const now = Date.now();
+  const trashed: PageId[] = [];
+  const asMade = ({ order: _order, updatedAt: _updatedAt, ...page }: PageMeta) => page;
+  const commands = rows.flatMap((row): Command[] => {
+    const id = row.page.id;
+    const page = pages[id];
+    if (!page || page.trashedAt !== null || page.parentId !== row.page.parentId) return [];
+    const untouched =
+      sameContent(asMade(page), asMade(row.page)) &&
+      sameContent(docs[id], row.doc) &&
+      childrenOf(pages, id, true).length === 0;
+    if (untouched)
+      return [
+        { type: 'page.trash', id, now },
+        { type: 'page.deleteForever', id },
+      ];
+    trashed.push(id);
+    return [{ type: 'page.trash', id, now }];
+  });
+  return { commands, trashed };
+}
+
+function withRows(rows: AddedRow[]): Command[] {
+  const pages = getState().pages;
+  const gone = rows.filter(({ page }) => !pages[page.id] && page.parentId && pages[page.parentId]);
+  return [
+    ...rows.flatMap(({ page }): Command[] =>
+      pages[page.id]?.trashedAt != null ? [{ type: 'page.restore', id: page.id }] : [],
+    ),
+    ...(gone.length
+      ? [
+          {
+            type: 'pages.insert' as const,
+            pages: gone.map((row) => row.page),
+            docs: Object.fromEntries(gone.map((row) => [row.page.id, row.doc])),
+          },
+        ]
+      : []),
+  ];
+}
+
+const sameContent = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // how many property changes have been recorded, so a field can tell whether its own change was one
 export function propertyChangeCount(): number {
@@ -271,14 +337,37 @@ export function propertyChangeCount(): number {
 export function clearPropertyHistory(): void {
   undoStack = [];
   redoStack = [];
+  leftRows.clear();
 }
 
-// puts the properties back as they were before the last change, false when there is nothing to undo
+// undoing a property change on a page no longer in view would happen out of sight, and by the time it is in
+// view again its values may have changed elsewhere, so those steps are let go. the rows added there can still
+// be taken back once it is, as adding one to a board or a calendar opens it
+const leftRows = new Map<string, Step[]>();
+let inView = '';
+export function movePropertyHistory(view: string): void {
+  leftRows.set(
+    inView,
+    undoStack.filter((step) => step.rows.length > 0 && step.before.length === 0),
+  );
+  undoStack = leftRows.get(view) ?? [];
+  redoStack = [];
+  inView = view;
+}
+
+// puts the properties back as they were before the last change and takes the rows it added away, false when
+// there is nothing to undo
 export function stepProperties(direction: 'undo' | 'redo'): boolean {
   const [from, to] = direction === 'undo' ? [undoStack, redoStack] : [redoStack, undoStack];
-  const step = from.pop();
+  let step = from.pop();
+  // rows gone since, such as ones moved to the trash by hand, leave nothing to take back
+  const done = (candidate: Step) =>
+    candidate.before.length === 0 &&
+    (direction === 'undo' ? withoutRows(candidate.rows).commands : withRows(candidate.rows)).length === 0;
+  while (step && done(step)) step = from.pop();
   if (!step) return false;
   const target = direction === 'undo' ? step.before : step.after;
+  const taken = direction === 'undo' ? withoutRows(step.rows) : null;
   const pages = getState().pages;
   const commands: Command[] = target.flatMap(({ id, database, properties, extra }): Command[] => {
     const page = pages[id];
@@ -289,6 +378,7 @@ export function stepProperties(direction: 'undo' | 'redo'): boolean {
       { type: 'page.setFields' as const, id, properties, extra, now },
     ];
   });
+  commands.unshift(...(taken ? taken.commands : withRows(step.rows)));
   replaying = true;
   try {
     const result = getSession().executeAll(commands);
@@ -300,6 +390,14 @@ export function stepProperties(direction: 'undo' | 'redo'): boolean {
     replaying = false;
   }
   to.push(step);
+  const trashed = taken?.trashed ?? [];
+  if (trashed.length)
+    toast(tp('toasts.rowsMovedToTrash', trashed.length), {
+      action: {
+        label: t('toasts.undo'),
+        run: () => void runAll(trashed.map((id) => ({ type: 'page.restore' as const, id }))),
+      },
+    });
   return true;
 }
 
