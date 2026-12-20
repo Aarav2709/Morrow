@@ -163,13 +163,17 @@ function replacementFor(
   return pattern ? found.replace(new RegExp(pattern.source, find.caseSensitive ? '' : 'i'), text) : text;
 }
 
-// opens every folded toggle around a position, so a match found inside one can be seen
+// opens every folded toggle and callout around a position, so a match found inside one can be seen. a match
+// in a toggle's own title shows while it is folded
 export function revealAt(tr: Transaction, pos: number): Transaction {
   const $pos = tr.doc.resolve(Math.min(pos, tr.doc.content.size));
   for (let depth = $pos.depth; depth > 0; depth--) {
     const node = $pos.node(depth);
-    if (node.type.name === 'details' && !node.attrs.open)
+    const inTitle = depth < $pos.depth && $pos.node(depth + 1).type.name === 'detailsSummary';
+    if (node.type.name === 'details' && !node.attrs.open && !inTitle)
       tr.setNodeMarkup($pos.before(depth), undefined, { ...node.attrs, open: true });
+    if (node.type.name === 'callout' && node.attrs.fold === '-')
+      tr.setNodeMarkup($pos.before(depth), undefined, { ...node.attrs, fold: '+' });
   }
   return tr;
 }
@@ -224,10 +228,12 @@ export function stepFind(state: EditorState, dispatch: (tr: Transaction) => void
       ? indexes[direction === 1 ? 0 : indexes.length - 1]!
       : indexes[(at + direction + indexes.length) % indexes.length]!;
   const match = find.matches[current]!;
+  // the page as it is once what folded the match away is open, the one before it is no longer the one selected in
+  const tr = revealAt(state.tr, match.from);
   dispatch(
-    revealAt(state.tr, match.from)
+    tr
       .setMeta(findKey, { ...find, current })
-      .setSelection(TextSelection.create(state.doc, match.from, match.to))
+      .setSelection(TextSelection.create(tr.doc, match.from, match.to))
       .scrollIntoView(),
   );
 }

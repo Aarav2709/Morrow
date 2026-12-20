@@ -5,12 +5,24 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from '../ui';
 import { t } from '../i18n';
 import { getFindState, replaceAll, replaceCurrent, setFindQuery, setFindRange, stepFind } from './Blocks';
+import { showAround } from './showAround';
 
 interface Props {
   editor: Editor;
   // the words picked on the page when ctrl f was pressed, n tells each press apart
   seed: { text: string; n: number };
   onClose: () => void;
+}
+
+// the match being looked at is brought into view, also while the cursor stays in the find bar
+function revealCurrent(editor: Editor, behavior: ScrollBehavior = 'auto'): void {
+  requestAnimationFrame(() => {
+    if (editor.isDestroyed) return;
+    const match = editor.view.dom.querySelector('.find-match.is-current');
+    if (!match) return;
+    showAround(match);
+    match.scrollIntoView({ block: 'center', behavior });
+  });
 }
 
 export function FindBar({ editor, seed, onClose }: Props) {
@@ -50,21 +62,13 @@ export function FindBar({ editor, seed, onClose }: Props) {
   useEffect(() => {
     if (seed.text) {
       setFindQuery(editor.state, editor.view.dispatch, seed.text);
-      requestAnimationFrame(() =>
-        editor.view.dom.querySelector('.find-match.is-current')?.scrollIntoView({ block: 'center' }),
-      );
+      revealCurrent(editor);
     }
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [editor, seed]);
 
-  // the match being looked at is brought into view, also while the cursor stays in the find bar
-  const reveal = () =>
-    requestAnimationFrame(() =>
-      editor.view.dom
-        .querySelector('.find-match.is-current')
-        ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
-    );
+  const reveal = () => revealCurrent(editor, 'smooth');
   // the numbers typed for the range narrow the search as they are typed, an empty one means the first or
   // the last match
   const narrow = (next: { from: string; to: string }) => {

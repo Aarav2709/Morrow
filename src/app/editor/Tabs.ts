@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
 import { t } from '../i18n';
+import { SHOW_EVENT } from './showAround';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -230,6 +231,11 @@ export const Tabs = Node.create({
         }
       };
       editor.on('selectionUpdate', follow);
+      // a match the find bar is at while its words are still being typed, which moves no cursor
+      contentDOM.addEventListener(SHOW_EVENT, (event) => {
+        const index = [...contentDOM.children].findIndex((panel) => panel.contains(event.target as Element));
+        if (index !== -1 && index !== active) show(index);
+      });
       draw();
 
       return {

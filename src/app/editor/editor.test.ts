@@ -434,6 +434,76 @@ describe('finding words in a folded toggle', () => {
     setFindQuery(target.state, target.view.dispatch, 'treasure');
     expect(json(target).content![0]!.attrs?.open).toBe(true);
   });
+
+  it('steps on to matches in folded toggles and callouts, and leaves one matched by its title folded', async () => {
+    const { getFindState, setFindQuery, stepFind } = await import('./Blocks');
+    const toggle = (title: string, inside: string) => ({
+      type: 'details',
+      attrs: { open: false },
+      content: [
+        { type: 'detailsSummary', content: [{ type: 'text', text: title }] },
+        { type: 'detailsContent', content: [p(inside)] },
+      ],
+    });
+    const target = make({
+      type: 'doc',
+      content: [
+        p('treasure'),
+        toggle('treasure map', 'nothing'),
+        toggle('Chest', 'treasure'),
+        { type: 'callout', attrs: { tone: 'note', fold: '-', title: 'Cave' }, content: [p('treasure')] },
+        p('last treasure'),
+      ],
+    });
+    target.commands.setTextSelection(1);
+    setFindQuery(target.state, target.view.dispatch, 'treasure');
+    const seen: string[] = [];
+    for (let step = 0; step < 5; step++) {
+      stepFind(target.state, target.view.dispatch, 1);
+      const { from, to } = target.state.selection;
+      seen.push(`${getFindState(target.state).current} ${target.state.doc.textBetween(from, to)}`);
+    }
+    expect(seen).toEqual([1, 2, 3, 4, 0].map((index) => `${index} treasure`));
+    const blocks = json(target).content!;
+    expect(blocks.slice(1, 4).map((block) => block.attrs?.open ?? block.attrs?.fold)).toEqual([
+      false,
+      true,
+      '+',
+    ]);
+  });
+
+  it('shows the tab and the code a match is in while it is still being typed', async () => {
+    const { setFindQuery } = await import('./Blocks');
+    const { showAround } = await import('./showAround');
+    const target = make({
+      type: 'doc',
+      content: [
+        {
+          type: 'tabs',
+          content: [
+            { type: 'tab', attrs: { title: 'One' }, content: [p('nothing')] },
+            { type: 'tab', attrs: { title: 'Two' }, content: [p('treasure')] },
+          ],
+        },
+        {
+          type: 'codeBlock',
+          attrs: { language: 'mermaid' },
+          content: [{ type: 'text', text: 'graph TD; gold-->B;' }],
+        },
+      ],
+    });
+    const dom = target.view.dom;
+    const find = (words: string) => {
+      setFindQuery(target.state, target.view.dispatch, words);
+      showAround(dom.querySelector('.find-match.is-current')!);
+    };
+    expect(dom.querySelector('.tabs-panels')!.getAttribute('data-active')).toBe('1');
+    find('treasure');
+    expect(dom.querySelector('.tabs-panels')!.getAttribute('data-active')).toBe('2');
+    expect(dom.querySelector('.is-mermaid')!.classList.contains('hide-code')).toBe(true);
+    find('gold');
+    expect(dom.querySelector('.is-mermaid')!.classList.contains('hide-code')).toBe(false);
+  });
 });
 
 describe('pasting a list', () => {

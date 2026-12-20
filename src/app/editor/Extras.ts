@@ -5,6 +5,7 @@ import type { Root } from 'react-dom/client';
 import { EmbeddedAgentButton, EmbeddedAgentChat } from '../assistant/EmbeddedAgentBlock';
 import { ButtonBlock } from './ButtonBlock';
 import { onPagesChange, renderBase } from './bases';
+import { SHOW_EVENT } from './showAround';
 import {
   Extension,
   InputRule,
@@ -709,6 +710,10 @@ export const CodeBlock = CodeBlockLowlight.extend({
         layout();
       });
       diagram.addEventListener('dblclick', () => {
+        showCode = true;
+        layout();
+      });
+      dom.addEventListener(SHOW_EVENT, () => {
         showCode = true;
         layout();
       });
