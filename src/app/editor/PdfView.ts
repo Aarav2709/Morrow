@@ -6,11 +6,12 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { EventBus, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import viewerCss from 'pdfjs-dist/web/pdf_viewer.css?inline';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { writePdfNotes } from '../../core/pdfNote';
 import { t } from '../i18n';
 import { getSession } from '../workspace';
 import { toast } from '../ui';
 import { pdfNotes } from './pdfNotes';
-import type { PdfNotes } from './pdfNotes';
+import { NOTE_COLOR, pdfStickies } from './pdfSticky';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -44,9 +45,9 @@ const LABELS: Record<string, Label> = {
   'pdfjs-editor-add-comment-button': { name: () => t('editor.pdf.addNote'), as: 'label' },
   'pdfjs-show-comment-button': { name: () => t('editor.pdf.showNote'), as: 'label' },
   'pdfjs-comment-floating-button-label': { name: () => t('editor.pdf.addNote'), as: 'text' },
-  'pdfjs-free-text2': { name: () => t('editor.pdf.noteTitle'), as: 'label' },
-  'pdfjs-editor-remove-freetext-button': { name: () => t('editor.pdf.deleteNote'), as: 'label' },
-  'pdfjs-editor-freetext-added-alert': { name: () => t('editor.pdf.noteAdded'), as: 'text' },
+  'pdfjs-free-text2': { name: () => t('editor.pdf.text'), as: 'label' },
+  'pdfjs-editor-remove-freetext-button': { name: () => t('editor.pdf.deleteText'), as: 'label' },
+  'pdfjs-editor-freetext-added-alert': { name: () => t('editor.pdf.textAdded'), as: 'text' },
 };
 
 function label(element: Element) {
@@ -128,7 +129,7 @@ export async function mountPdf(
   const canHighlight = editable && session.canReplaceFiles;
   // set once saving is ready below, notes written before that are saved with the next change
   let noteChanged = () => {};
-  const notes: PdfNotes | null = canHighlight ? pdfNotes(() => noteChanged()) : null;
+  const notes = pdfNotes(() => noteChanged());
   const eventBus = new EventBus();
   const linkService = new PDFLinkService({ eventBus });
   const viewer = new PDFViewer({
@@ -142,9 +143,19 @@ export async function mountPdf(
     // text selected without turning highlighting on offers a highlight button beside it. pdf.js reads this
     // option but leaves it out of its types
     ...({ enableHighlightFloatingButton: canHighlight } as object),
-    ...(notes ? { commentManager: notes.manager as never } : {}),
+    ...(canHighlight ? { commentManager: notes.manager as never } : {}),
   });
   linkService.setViewer(viewer);
+  // sticky notes stand on the pages themselves, and one is put there with a click while their button is on
+  let placing = (_on: boolean) => {};
+  const stickies = pdfStickies({
+    pdf,
+    eventBus,
+    notes,
+    editable: canHighlight,
+    changed: () => noteChanged(),
+    placed: () => placing(false),
+  });
   // the pages fit the block's width. a block not yet in the window, or on a page being left, has none, and
   // fitting to that fails, so it waits until it has one
   const fit = () => {
@@ -175,7 +186,10 @@ export async function mountPdf(
       pdf.annotationStorage.resetModified();
       // the pdf as it was opened, plus every highlight there is now. with none left, as after the only one is
       // deleted, that is the pdf as it was opened
-      const bytes = pdf.annotationStorage.size > 0 ? await pdf.saveDocument() : await pdf.getData();
+      const bytes =
+        pdf.annotationStorage.size > 0
+          ? writePdfNotes(await pdf.saveDocument(), stored.data.byteLength, NOTE_COLOR, stickies.rewritten())
+          : await pdf.getData();
       const result = await session.replaceFile(fileId, bytes.slice().buffer);
       if (result.ok) {
         status.textContent = t('editor.pdf.saved');
@@ -209,10 +223,12 @@ export async function mountPdf(
       remove(key);
       if (had) changed();
     };
-    // highlighting picks text to mark, a note is a box of text put anywhere on a page with a click
+    // highlighting picks text to mark, text is written straight on a page, and a note is an icon that opens to its
+    // words. the first two are pdf.js's own, a note has no mode there
     const modes = [
       { mode: AnnotationEditorType.HIGHLIGHT, name: 'highlight', help: 'highlightHelp' },
-      { mode: AnnotationEditorType.FREETEXT, name: 'note', help: 'noteHelp' },
+      { mode: AnnotationEditorType.FREETEXT, name: 'text', help: 'textHelp' },
+      { mode: null, name: 'note', help: 'noteHelp' },
     ] as const;
     const buttons = modes.map(({ mode, name, help }) => {
       const button = document.createElement('button');
@@ -223,10 +239,24 @@ export async function mountPdf(
       button.title = t(`editor.pdf.${help}`);
       button.addEventListener('click', () => {
         const on = button.getAttribute('aria-pressed') !== 'true';
-        viewer.annotationEditorMode = { mode: on ? mode : AnnotationEditorType.NONE };
+        viewer.annotationEditorMode = { mode: (on && mode) || AnnotationEditorType.NONE };
+        placing(on && mode === null);
       });
       return { mode, button };
     });
+    // escape puts the note away that was about to be placed, before it closes full view or anything else
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      placing(false);
+    };
+    placing = (on) => {
+      stickies.setPlacing(on);
+      buttons.at(-1)!.button.setAttribute('aria-pressed', String(on));
+      window.removeEventListener('keydown', onEscape, true);
+      if (on) window.addEventListener('keydown', onEscape, true);
+    };
     // pdf.js changes mode itself too: the button beside selected text turns highlighting on, and escape or
     // clicking an existing highlight asks for a mode. its own viewer app answers these, here morrow does
     eventBus.on('showannotationeditorui', ({ mode }: { mode: number }) => {
@@ -236,9 +266,11 @@ export async function mountPdf(
       viewer.annotationEditorMode = request;
     });
     eventBus.on('annotationeditormodechanged', ({ mode }: { mode: number }) => {
-      for (const { mode: own, button } of buttons) button.setAttribute('aria-pressed', String(mode === own));
+      for (const { mode: own, button } of buttons)
+        if (own !== null) button.setAttribute('aria-pressed', String(mode === own));
+      if (mode !== AnnotationEditorType.NONE) placing(false);
       shell.classList.toggle('is-highlighting', mode === AnnotationEditorType.HIGHLIGHT);
-      shell.classList.toggle('is-noting', mode === AnnotationEditorType.FREETEXT);
+      shell.classList.toggle('is-writing', mode === AnnotationEditorType.FREETEXT);
     });
     bar.append(...buttons.map(({ button }) => button));
   }
@@ -256,7 +288,7 @@ export async function mountPdf(
   let mode: number = AnnotationEditorType.NONE;
   eventBus.on('annotationeditormodechanged', (changed: { mode: number }) => (mode = changed.mode));
   const onKey = (event: KeyboardEvent) => {
-    // escape first leaves highlighting or writing a note, then full view
+    // escape first leaves highlighting or writing text, then full view
     if (event.key !== 'Escape') return;
     // a note being written, or a highlight's own bar, takes escape for itself
     if (
@@ -274,7 +306,7 @@ export async function mountPdf(
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', stored.meta.name);
-    for (const kind of ['is-highlighting', 'is-noting'])
+    for (const kind of ['is-highlighting', 'is-writing'])
       overlay.classList.toggle(kind, shell.classList.contains(kind));
     overlay.append(bar, frame);
     document.body.append(overlay);
@@ -295,7 +327,7 @@ export async function mountPdf(
   // the classes for what mode is on follow the pdf into full view
   const mirror = new MutationObserver(() => {
     if (!overlay) return;
-    for (const kind of ['is-highlighting', 'is-noting'])
+    for (const kind of ['is-highlighting', 'is-writing'])
       overlay.classList.toggle(kind, shell.classList.contains(kind));
   });
   mirror.observe(shell, { attributes: true, attributeFilter: ['class'] });
@@ -308,7 +340,9 @@ export async function mountPdf(
     async destroy() {
       leave();
       mirror.disconnect();
-      notes?.destroy();
+      placing(false);
+      stickies.destroy();
+      notes.destroy();
       resize.disconnect();
       labeller.disconnect();
       if (timer) {
