@@ -23,6 +23,7 @@ import {
   Pencil,
   Paintbrush,
   Plus,
+  Settings,
   Settings2,
   Table2,
   Trash2,
@@ -99,6 +100,7 @@ import { ColorRulesPanel, TintedValue, tintStyle, titleTint, useRowTints } from 
 import { FilterRuleEditor } from './FilterRuleEditor';
 import { ChartSettings, ChartView } from './ChartView';
 import { DashboardView } from './DashboardView';
+import { DatabaseSettings } from './DatabaseSettings';
 import { FormView } from './FormView';
 import { TimelineView } from './TimelineView';
 import { LinkedRowsSettings, NestToggle, nestIndent, useExpanded } from './SubItems';
@@ -701,7 +703,7 @@ function ViewSettings({
   );
 }
 
-type ToolPanel = 'filter' | 'sort' | 'colors' | 'properties' | 'layout' | 'automations';
+type ToolPanel = 'filter' | 'sort' | 'colors' | 'properties' | 'layout' | 'automations' | 'settings';
 
 // the frontmatter keys rows already have but no column shows yet, such as the properties of notes that
 // came from obsidian, offered once until they are added or dismissed
@@ -835,6 +837,17 @@ function Toolbar({
         >
           <Zap size={13} /> {t('database.automations')}
           {database.automations?.length ? ` ${database.automations.length}` : ''}
+        </button>
+      )}
+      {editable && (
+        <button
+          type="button"
+          className="icon-button small"
+          aria-label={t('database.settings')}
+          title={t('database.settings')}
+          onClick={open('settings')}
+        >
+          <Settings size={14} />
         </button>
       )}
       {panel?.kind === 'colors' && (
@@ -1162,20 +1175,16 @@ function Toolbar({
             </label>
           )}
           <LinkedRowsSettings dbId={dbId} database={database} view={view} />
-          {/* the whole database's, every view of it warns */}
-          <label className="field-inline" title={t('database.uniqueNamesHelp')}>
-            <span>{t('database.uniqueNames')}</span>
-            <Switch
-              label={t('database.uniqueNames')}
-              checked={database.uniqueNames === true}
-              onChange={(uniqueNames) =>
-                updateDatabase(dbId, (current) => {
-                  const { uniqueNames: _old, ...rest } = current;
-                  return uniqueNames ? { ...rest, uniqueNames: true } : rest;
-                })
-              }
-            />
-          </label>
+        </Popover>
+      )}
+      {panel?.kind === 'settings' && (
+        <Popover
+          anchor={panel.anchor}
+          onClose={() => setPanel(null)}
+          label={t('database.settings')}
+          className="db-panel"
+        >
+          <DatabaseSettings dbId={dbId} database={database} />
         </Popover>
       )}
       {panel?.kind === 'properties' && (

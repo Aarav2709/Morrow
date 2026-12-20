@@ -2451,6 +2451,7 @@ export const en = {
     addAView: 'Add a view',
     new: 'New',
     viewSettings: 'View settings',
+    settings: 'Database settings',
     name: 'Name',
     viewName: 'View name',
     deleteView: 'Delete view',

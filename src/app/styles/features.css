@@ -781,6 +781,9 @@ textarea.text-input.small {
 .db-new-prop .field-inline {
   margin-top: 0;
 }
+.db-setting-help {
+  margin: 0;
+}
 .db-prop-list {
   list-style: none;
   margin: 0;
@@ -1648,8 +1651,9 @@ span.prop-place-cell {
   flex: none;
   color: var(--text-faint);
 }
-/* every value starts at the same place, whatever it is: words, a link, a box to tick */
-.row-prop-value > .prop-url {
+/* every value starts at the same place, whatever it is: words, a link, a box to tick. a field to type in
+   has room of its own before its words */
+.row-prop-value > .prop-url > a {
   padding-left: 8px;
 }
 .row-prop-value > .prop-checkbox {

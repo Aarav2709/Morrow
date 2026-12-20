@@ -2475,6 +2475,7 @@ export const es: TranslationSchema = {
     addAView: 'Añadir una vista',
     new: 'Nuevo',
     viewSettings: 'Ajustes de la vista',
+    settings: 'Ajustes de la base de datos',
     name: 'Nombre',
     viewName: 'Nombre de la vista',
     deleteView: 'Eliminar la vista',

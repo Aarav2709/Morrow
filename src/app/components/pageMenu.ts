@@ -162,6 +162,10 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
               checked: outlineShown(getPreferences(), pageId),
               onSelect: () => toggleOutline(pageId),
             },
+          ]
+        : []),
+      ...(page.kind === 'page' || page.kind === 'database'
+        ? [
             { heading: t('pageMenu.width') },
             ...PAGE_WIDTHS.map((next) => ({
               label: t(`settings.appearance.widths.${next}`),

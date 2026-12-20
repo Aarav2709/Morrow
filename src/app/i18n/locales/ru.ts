@@ -2466,6 +2466,7 @@ export const ru: TranslationSchema = {
     addAView: 'Добавить представление',
     new: 'Создать',
     viewSettings: 'Настройки представления',
+    settings: 'Настройки базы данных',
     name: 'Название',
     viewName: 'Название представления',
     deleteView: 'Удалить представление',

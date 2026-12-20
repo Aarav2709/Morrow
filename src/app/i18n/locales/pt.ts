@@ -2472,6 +2472,7 @@ export const pt: TranslationSchema = {
     addAView: 'Adicionar uma visualização',
     new: 'Novo',
     viewSettings: 'Configurações da visualização',
+    settings: 'Configurações do banco de dados',
     name: 'Nome',
     viewName: 'Nome da visualização',
     deleteView: 'Excluir a visualização',
