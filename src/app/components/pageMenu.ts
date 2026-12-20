@@ -4,6 +4,7 @@ import {
   ArrowRightLeft,
   Copy,
   Database,
+  Eye,
   FolderOpen,
   Lock,
   LockOpen,
@@ -23,6 +24,7 @@ import {
   MoveHorizontal,
   Pencil,
   Plus,
+  Repeat2,
   Smile,
   Star,
   StarOff,
@@ -66,12 +68,14 @@ import { requestCanvasImage } from '../canvasImage';
 import { getSession, getState, run } from '../workspace';
 import { t } from '../i18n';
 import type { MenuEntry } from './Menu';
+import { menuGroup } from './menuGroup';
 import { addSection, getSidebarSections, togglePageInSection } from '../sidebarSections';
 
 // one menu definition for the sidebar row and the page header
 export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[] {
   const page = getState().pages[pageId];
   if (!page) return [];
+  // what is used now and then sits behind one row for its kind, so the menu stays short enough to scan
   return [
     { label: t('pageMenu.addSubpage'), icon: Plus, onSelect: () => createPage({ parentId: pageId }) },
     { label: t('pageMenu.rename'), icon: Pencil, shortcut: 'F2', onSelect: rename },
@@ -80,21 +84,6 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
       icon: Smile,
       onSelect: () => openDialog({ kind: 'icon', pageId }),
     },
-    {
-      label: t('pageMenu.pageHistory'),
-      icon: History,
-      onSelect: () => openDialog({ kind: 'history', pageId }),
-    },
-    // a page with flashcards on it or inside it can be studied on its own
-    ...(cardsInDeck(collectCards(getState()), getState().pages, pageId).length > 0
-      ? [
-          {
-            label: t('pageMenu.studyFlashcards'),
-            icon: GraduationCap,
-            onSelect: () => navigate({ name: 'review', deck: pageId }),
-          },
-        ]
-      : []),
     page.favorite
       ? { label: t('pageMenu.removeFromFavorites'), icon: StarOff, onSelect: () => toggleFavorite(pageId) }
       : { label: t('pageMenu.addToFavorites'), icon: Star, onSelect: () => toggleFavorite(pageId) },
@@ -115,41 +104,112 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
         },
       ],
     },
+    { separator: true },
     { label: t('pageMenu.duplicate'), icon: Copy, onSelect: () => duplicatePage(pageId) },
     {
       label: t('pageMenu.moveTo'),
       icon: ArrowRightLeft,
       onSelect: () => openDialog({ kind: 'move', pageId }),
     },
+    ...menuGroup(t('editor.turnInto'), Repeat2, [
+      ...(page.kind === 'page'
+        ? [
+            {
+              label: t('pageMenu.saveAsTemplate'),
+              icon: LayoutTemplate,
+              onSelect: () => saveAsTemplate(pageId),
+            },
+          ]
+        : []),
+      // a folder of notes becomes a database of them, like a notion database sitting on the folder
+      ...(page.kind === 'page' && !page.dailyDate && !page.encrypted && !getSession().unreadable.has(pageId)
+        ? [
+            {
+              label: childrenOf(getState().pages, pageId).length
+                ? t('pageMenu.turnSubpagesIntoDatabase')
+                : t('pageMenu.turnIntoDatabase'),
+              icon: Database,
+              onSelect: () => turnIntoDatabase(pageId),
+            },
+          ]
+        : []),
+      ...(page.kind === 'database'
+        ? [{ label: t('pageMenu.turnIntoPage'), icon: FileText, onSelect: () => turnIntoPage(pageId) }]
+        : []),
+    ]),
+    { separator: true },
     {
-      label: t('pageMenu.openLocalGraph'),
-      icon: Network,
-      onSelect: () => navigate({ name: 'graph', focus: pageId }),
+      label: t('pageMenu.pageHistory'),
+      icon: History,
+      onSelect: () => openDialog({ kind: 'history', pageId }),
     },
-    ...(page.kind === 'page'
+    // a page with flashcards on it or inside it can be studied on its own
+    ...(cardsInDeck(collectCards(getState()), getState().pages, pageId).length > 0
       ? [
           {
-            label: t('pageMenu.saveAsTemplate'),
-            icon: LayoutTemplate,
-            onSelect: () => saveAsTemplate(pageId),
+            label: t('pageMenu.studyFlashcards'),
+            icon: GraduationCap,
+            onSelect: () => navigate({ name: 'review', deck: pageId }),
           },
         ]
       : []),
-    // a folder of notes becomes a database of them, like a notion database sitting on the folder
-    ...(page.kind === 'page' && !page.dailyDate && !page.encrypted && !getSession().unreadable.has(pageId)
-      ? [
-          {
-            label: childrenOf(getState().pages, pageId).length
-              ? t('pageMenu.turnSubpagesIntoDatabase')
-              : t('pageMenu.turnIntoDatabase'),
-            icon: Database,
-            onSelect: () => turnIntoDatabase(pageId),
+    ...menuGroup(t('pageMenu.view'), Eye, [
+      ...(page.kind === 'page'
+        ? [
+            {
+              label: t('pageMenu.showOutline'),
+              icon: ListTree,
+              checked: outlineShown(getPreferences(), pageId),
+              onSelect: () => toggleOutline(pageId),
+            },
+            { heading: t('pageMenu.width') },
+            ...PAGE_WIDTHS.map((next) => ({
+              label: t(`settings.appearance.widths.${next}`),
+              icon: MoveHorizontal,
+              checked: (getPreferences().pageWidths[pageId] ?? getPreferences().width) === next,
+              onSelect: () => {
+                const prefs = getPreferences();
+                const { [pageId]: _was, ...others } = prefs.pageWidths;
+                // a page set back to the width every page has needs no width of its own
+                setPreferences({ pageWidths: next === prefs.width ? others : { ...others, [pageId]: next } });
+              },
+            })),
+            { separator: true as const },
+          ]
+        : []),
+      ...(page.kind === 'page' && !getSession().unreadable.has(pageId)
+        ? [
+            getUi().sourceMode === pageId
+              ? {
+                  label: t('pageMenu.backToEditor'),
+                  icon: FileText,
+                  onSelect: () => setUi({ sourceMode: null }),
+                }
+              : {
+                  label: t('pageMenu.editAsMarkdown'),
+                  icon: FileCode2,
+                  onSelect: () => setUi({ sourceMode: pageId }),
+                },
+          ]
+        : []),
+      {
+        label: t('pageMenu.openLocalGraph'),
+        icon: Network,
+        onSelect: () => navigate({ name: 'graph', focus: pageId }),
+      },
+      // checklists that only matter on the page, like a recipe's ingredients, can stay out of Tasks
+      page.hideTasks
+        ? {
+            label: t('pageMenu.showInTasks'),
+            icon: ListChecks,
+            onSelect: () => run({ type: 'page.setHideTasks', id: pageId, hide: false }),
+          }
+        : {
+            label: t('pageMenu.hideFromTasks'),
+            icon: ListX,
+            onSelect: () => run({ type: 'page.setHideTasks', id: pageId, hide: true }),
           },
-        ]
-      : []),
-    ...(page.kind === 'database'
-      ? [{ label: t('pageMenu.turnIntoPage'), icon: FileText, onSelect: () => turnIntoPage(pageId) }]
-      : []),
+    ]),
     ...(desktop?.vault && getSession().pathOf(pageId) !== null
       ? [{ label: t('pageMenu.showInFolder'), icon: FolderOpen, onSelect: () => revealPage(pageId) }]
       : []),
@@ -177,91 +237,49 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
             },
           ]
       : []),
-    ...(page.kind === 'page' && !getSession().unreadable.has(pageId)
-      ? [
-          getUi().sourceMode === pageId
-            ? {
-                label: t('pageMenu.backToEditor'),
-                icon: FileText,
-                onSelect: () => setUi({ sourceMode: null }),
-              }
-            : {
-                label: t('pageMenu.editAsMarkdown'),
-                icon: FileCode2,
-                onSelect: () => setUi({ sourceMode: pageId }),
-              },
-        ]
-      : []),
     { separator: true },
-    { label: t('pageMenu.exportMarkdown'), icon: FileDown, onSelect: () => void exportPageMarkdown(pageId) },
-    // a canvas saves as a picture, drawn by the canvas when it is open
-    ...(page.kind === 'canvas'
-      ? [
-          {
-            label: t('canvas.saveImage'),
-            icon: ImageDown,
-            onSelect: () => {
-              openPage(pageId);
-              requestCanvasImage(pageId);
+    ...menuGroup(t('pageMenu.export'), FileDown, [
+      {
+        label: t('pageMenu.exportMarkdown'),
+        icon: FileDown,
+        onSelect: () => void exportPageMarkdown(pageId),
+      },
+      // a canvas saves as a picture, drawn by the canvas when it is open
+      ...(page.kind === 'canvas'
+        ? [
+            {
+              label: t('canvas.saveImage'),
+              icon: ImageDown,
+              onSelect: () => {
+                openPage(pageId);
+                requestCanvasImage(pageId);
+              },
             },
-          },
-        ]
-      : []),
-    ...(page.kind === 'page'
-      ? [
-          { label: t('pageMenu.exportHtml'), icon: FileCode2, onSelect: () => void exportPageHtml(pageId) },
-          { label: t('pageMenu.exportDocx'), icon: FileType, onSelect: () => void exportPageDocx(pageId) },
-        ]
-      : []),
-    ...(desktop && page.kind !== 'canvas'
-      ? [{ label: t('pageMenu.exportPdf'), icon: FileText, onSelect: () => void exportPagePdf(pageId) }]
-      : []),
-    { label: t('pageMenu.publishWebsite'), icon: Globe, onSelect: () => void publishSite(pageId) },
-    { label: t('pageMenu.importMarkdownHere'), icon: FileUp, onSelect: () => void importMarkdown(pageId) },
-    ...(page.kind === 'database'
-      ? [
-          {
-            label: t('pageMenu.importCsvHere'),
-            icon: Sheet,
-            onSelect: () => void importCsvIntoDatabase(pageId),
-          },
-        ]
-      : []),
-    ...(page.kind === 'page'
-      ? [
-          {
-            label: t('pageMenu.showOutline'),
-            icon: ListTree,
-            checked: outlineShown(getPreferences(), pageId),
-            onSelect: () => toggleOutline(pageId),
-          },
-          { heading: t('pageMenu.width') },
-          ...PAGE_WIDTHS.map((next) => ({
-            label: t(`settings.appearance.widths.${next}`),
-            icon: MoveHorizontal,
-            checked: (getPreferences().pageWidths[pageId] ?? getPreferences().width) === next,
-            onSelect: () => {
-              const prefs = getPreferences();
-              const { [pageId]: _was, ...others } = prefs.pageWidths;
-              // a page set back to the width every page has needs no width of its own
-              setPreferences({ pageWidths: next === prefs.width ? others : { ...others, [pageId]: next } });
+          ]
+        : []),
+      ...(page.kind === 'page'
+        ? [
+            { label: t('pageMenu.exportHtml'), icon: FileCode2, onSelect: () => void exportPageHtml(pageId) },
+            { label: t('pageMenu.exportDocx'), icon: FileType, onSelect: () => void exportPageDocx(pageId) },
+          ]
+        : []),
+      ...(desktop && page.kind !== 'canvas'
+        ? [{ label: t('pageMenu.exportPdf'), icon: FileText, onSelect: () => void exportPagePdf(pageId) }]
+        : []),
+      { label: t('pageMenu.publishWebsite'), icon: Globe, onSelect: () => void publishSite(pageId) },
+    ]),
+    ...menuGroup(t('sidebar.import'), FileUp, [
+      { label: t('pageMenu.importMarkdownHere'), icon: FileUp, onSelect: () => void importMarkdown(pageId) },
+      ...(page.kind === 'database'
+        ? [
+            {
+              label: t('pageMenu.importCsvHere'),
+              icon: Sheet,
+              onSelect: () => void importCsvIntoDatabase(pageId),
             },
-          })),
-          { separator: true as const },
-        ]
-      : []),
-    // checklists that only matter on the page, like a recipe's ingredients, can stay out of Tasks
-    page.hideTasks
-      ? {
-          label: t('pageMenu.showInTasks'),
-          icon: ListChecks,
-          onSelect: () => run({ type: 'page.setHideTasks', id: pageId, hide: false }),
-        }
-      : {
-          label: t('pageMenu.hideFromTasks'),
-          icon: ListX,
-          onSelect: () => run({ type: 'page.setHideTasks', id: pageId, hide: true }),
-        },
+          ]
+        : []),
+    ]),
     { separator: true },
     page.archivedAt === null
       ? { label: t('pageMenu.archive'), icon: Archive, onSelect: () => setArchived(pageId, true) }
