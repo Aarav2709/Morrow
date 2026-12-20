@@ -177,7 +177,7 @@ export function slashBlock(pluginId: string, item: SlashItem): PluginBlock {
 }
 
 // what a plugin is given to work with. everything it adds is taken away again when it is turned off
-function pluginApi(id: string, state: Running) {
+export function pluginApi(id: string, state: Running) {
   const keep = (cleanup: () => void) => {
     state.cleanups.push(cleanup);
     return cleanup;

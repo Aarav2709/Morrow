@@ -1,13 +1,11 @@
 # Writing a Morrow plugin
 
-A plugin is a folder in your vault at `.morrow/plugins/<id>/` with two files:
+A plugin is a folder in your vault at `.morrow/plugins/<id>/`:
 
 - `manifest.json`, which names the plugin
 - `main.js`, a JavaScript module whose default export is a function
-
-It can hold other files too. A `styles.css` is added to the window while the plugin is on, and the rest can
-be read with `morrow.plugin.read(name)`, since a plugin runs from a blob URL where relative imports and
-`fetch()` have nothing to reach.
+- `styles.css`, if it changes how things look
+- any other file it needs, such as a word list or a picture, see [Files of its own](#files-of-its-own)
 
 Morrow calls that function with its API when the plugin starts. Settings → Plugins lists every plugin in the
 vault. Plugins stay off on each computer until **Turn on plugins on this computer** is switched on there,
@@ -60,11 +58,41 @@ export default function (morrow) {
 Everything a plugin adds goes away again when it is turned off or reloaded, so nothing needs cleaning up by
 hand unless the plugin made it itself.
 
+## styles.css
+
+CSS in a `styles.css` beside `main.js` is added to the window when the plugin starts and goes when it is
+turned off, there is nothing to call. For CSS the plugin makes up as it runs, use `morrow.styles.add(css)`.
+
+## Files of its own
+
+A plugin runs from a blob URL, where a relative `import` and `fetch()` have nothing to reach. It reads the
+other files in its folder by name instead, and a name can go into folders, like `data/words.txt`:
+
+```js
+export default async function (morrow) {
+  // text
+  const list = await morrow.plugin.read('data/words.txt');
+  const words = list ? list.split('\n') : [];
+
+  // bytes, as a Uint8Array
+  const dictionary = await morrow.plugin.readBytes('data/dictionary.bin');
+
+  // a URL, for a picture, a font or another module
+  const picture = document.createElement('img');
+  picture.src = await morrow.plugin.url('icon.png');
+  const { count } = await import(await morrow.plugin.url('count.js'));
+}
+```
+
+All three give a promise, with `null` in it when the folder has no such file. They only reach into the
+plugin's own folder, a full path or a name with `..` in it is an error. A URL works until the plugin is
+turned off. The plugin's settings don't need a file of their own, `morrow.storage` keeps them.
+
 ## The API
 
 | Call                                                                  | What it does                                                                           |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `morrow.version`, `morrow.plugin`                                     | Morrow's version and this plugin's id.                                                 |
+| `morrow.version`, `morrow.plugin.id`                                  | Morrow's version and this plugin's id.                                                 |
 | `plugin.read(name)`, `plugin.readBytes(name)`                         | A file in the plugin's folder, such as `data/words.txt`, as text or bytes, or `null`.  |
 | `plugin.url(name)`                                                    | A URL for a file in the plugin's folder, for a picture, a font or a module to import.  |
 | `commands.add({ id, name, shortcut?, run })`                          | A command in the search (Ctrl/Cmd+K), with an optional shortcut such as `Mod+Shift+W`. |
@@ -87,5 +115,5 @@ Every `add` returns a function that takes the thing away again.
 
 ## Trying changes
 
-After editing `main.js`, press the reload button beside the plugin in Settings → Plugins. A plugin that
+After editing any of its files, press the reload button beside the plugin in Settings → Plugins. A plugin that
 fails to start shows why there.

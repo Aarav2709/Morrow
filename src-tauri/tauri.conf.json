@@ -20,7 +20,7 @@
         "img-src": "'self' data: blob: https: morrow-file: http://morrow-file.localhost",
         "media-src": "'self' blob: morrow-file: http://morrow-file.localhost",
         "frame-src": "blob: morrow-file: http://morrow-file.localhost https:",
-        "font-src": "'self' data:",
+        "font-src": "'self' data: blob:",
         "connect-src": "'self' ipc: http://ipc.localhost",
         "object-src": "'none'",
         "base-uri": "'none'",
