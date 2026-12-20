@@ -5,6 +5,7 @@ import type { DueEventReminder } from '../core/icsReminders';
 import { getCalendarReminders, getCalendars, loadCalendarReminders, loadCalendars } from './calendars';
 import { dateLocale, t } from './i18n';
 import { logNotifications, whileAwake } from './notifications';
+import { vaultKey } from './platform/vaultStorage';
 
 const KEY = 'morrow.calendarReminders';
 const CHECK_EVERY_MS = 30_000;
@@ -12,6 +13,7 @@ const CHECK_EVERY_MS = 30_000;
 const CATCH_UP_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_TOLD = 500;
 
+// kept for each vault, one that came due while another vault was open is told when its own opens
 interface Told {
   // when reminders were last looked for on this computer
   checkedAt: number;
@@ -21,7 +23,7 @@ interface Told {
 
 function readTold(): Told | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Told> | null;
+    const raw = JSON.parse(localStorage.getItem(vaultKey(KEY)) ?? 'null') as Partial<Told> | null;
     if (!raw || typeof raw.checkedAt !== 'number') return null;
     return {
       checkedAt: raw.checkedAt,
@@ -34,7 +36,7 @@ function readTold(): Told | null {
 
 function writeTold(told: Told): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...told, keys: told.keys.slice(-MAX_TOLD) }));
+    localStorage.setItem(vaultKey(KEY), JSON.stringify({ ...told, keys: told.keys.slice(-MAX_TOLD) }));
   } catch {
     // looked for again next time, the keys keep any from going off twice
   }

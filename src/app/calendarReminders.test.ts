@@ -115,4 +115,19 @@ describe('reminders for calendars from other apps', () => {
     await app.checkCalendarReminders(new Date(2027, 1, 7, 20, 1).getTime());
     expect(notify.mock.calls.map((call) => call[0])).toEqual(['Carnival', 'Parade']);
   });
+
+  it('that come due while another vault is open go off when their own opens', async () => {
+    const app = await open();
+    const { openVaultStorage } = await import('./platform/vaultStorage');
+    await app.loadCalendars();
+    await app.setFeedReminders(app.getCalendars()[0]!, [1440]);
+    openVaultStorage('C:/Home');
+    await app.checkCalendarReminders(new Date(2027, 1, 6, 9).getTime());
+    openVaultStorage('C:/Work');
+    await app.checkCalendarReminders(new Date(2027, 1, 7, 12).getTime());
+    expect(notify).not.toHaveBeenCalled();
+    openVaultStorage('C:/Home');
+    await app.checkCalendarReminders(new Date(2027, 1, 7, 13).getTime());
+    expect(notify.mock.calls.map((call) => call[0])).toEqual(['Carnival']);
+  });
 });

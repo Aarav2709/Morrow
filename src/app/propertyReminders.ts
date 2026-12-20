@@ -8,8 +8,9 @@ import { displayTitle } from '../core/model';
 import type { WorkspaceState } from '../core/model';
 import { describeDateValue } from './dateValues';
 import { t } from './i18n';
-import { desktop } from './platform/desktop';
+import { logNotifications, whileAwake } from './notifications';
 import { getPreferences } from './platform/preferences';
+import { vaultKey } from './platform/vaultStorage';
 import { getState } from './workspace';
 import { zonedMoment } from './zones';
 
@@ -63,9 +64,10 @@ export function dueDateReminders(
   return out.sort((a, b) => a.at - b.at);
 }
 
+// each vault was last looked at when it was last open, not when any of them was
 function lastLook(): number | null {
   try {
-    const raw = Number(localStorage.getItem(KEY));
+    const raw = Number(localStorage.getItem(vaultKey(KEY)));
     return Number.isFinite(raw) && raw > 0 ? raw : null;
   } catch {
     return null;
@@ -82,16 +84,25 @@ function check(now = Date.now()): void {
   // the first look on this computer starts from now, so dates long past don't all go off at once
   const from = lastLook() ?? now;
   try {
-    localStorage.setItem(KEY, String(now));
+    localStorage.setItem(vaultKey(KEY), String(now));
   } catch {
     // looked at again from the same moment next time, at worst
   }
-  const due = dueDateReminders(state, Math.min(from, now), now);
-  for (const item of due.slice(-MOST_AT_ONCE)) desktop?.notify?.(item.title, item.body, item.pageId);
+  // kept in the notifications like every other reminder, one missed while morrow was closed too
+  logNotifications(
+    dueDateReminders(state, Math.min(from, now), now)
+      .slice(-MOST_AT_ONCE)
+      .map(({ title, body, at, pageId }) => ({
+        kind: 'reminder' as const,
+        title,
+        body,
+        at,
+        target: { pageId },
+      })),
+    now,
+  );
 }
 
 export function startDateReminders(): () => void {
-  check();
-  const timer = setInterval(() => check(), CHECK_EVERY_MS);
-  return () => clearInterval(timer);
+  return whileAwake(() => check(), CHECK_EVERY_MS);
 }

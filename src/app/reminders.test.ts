@@ -148,18 +148,20 @@ describe('reminders of tasks', () => {
   });
 });
 
-const files = new Map<string, string>();
+let files = new Map<string, string>();
 
-// a vault with a fake bridge, read by fresh copies of the modules as when morrow opens
+// a vault with a fake bridge, read by fresh copies of the modules as when morrow opens. what a test before is
+// still saving goes to the files of its own
 function useVault() {
+  const kept = files;
   vi.resetModules();
   const notify = vi.fn();
   (window as { morrow?: unknown }).morrow = {
     notify,
     vault: {
-      readText: async (path: string) => files.get(path) ?? null,
+      readText: async (path: string) => kept.get(path) ?? null,
       apply: async (ops: Array<{ op: string; path: string; text: string }>) => {
-        for (const op of ops) if (op.op === 'write') files.set(op.path, op.text);
+        for (const op of ops) if (op.op === 'write') kept.set(op.path, op.text);
       },
     },
   };
@@ -185,7 +187,7 @@ function mockWorkspace(pages: Record<string, DocNode[]>) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
-  files.clear();
+  files = new Map();
   localStorage.clear();
 });
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyWorkspace, newPageMeta } from '../core/model';
 import type { PageMeta, PropDef, WorkspaceState } from '../core/model';
 import { describeDateValue } from './dateValues';
@@ -53,6 +53,41 @@ describe('reminders of a date property', () => {
     expect(
       dueDateReminders(workspace({ Call: '2026-01-05T14:30' }, quiet), at(5, 13), at(5, 15), null),
     ).toEqual([]);
+  });
+});
+
+describe('date reminders of more than one vault', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.doUnmock('./workspace');
+    vi.resetModules();
+    delete (window as { morrow?: unknown }).morrow;
+    localStorage.clear();
+  });
+
+  it('that come due while another vault is open go off when their own opens, and stay in the notifications', async () => {
+    vi.useFakeTimers();
+    const notify = vi.fn();
+    (window as { morrow?: unknown }).morrow = { notify };
+    // each vault opens in a window started again, as switching between them does
+    const openVault = async (vault: string, state: WorkspaceState, hour: number, minute: number) => {
+      vi.setSystemTime(new Date(2026, 0, 5, hour, minute));
+      vi.resetModules();
+      vi.doMock('./workspace', () => ({ getState: () => state }));
+      (await import('./platform/vaultStorage')).openVaultStorage(vault);
+      (await import('./propertyReminders')).startDateReminders()();
+      return (await import('./notifications')).getNotifications();
+    };
+    const home = workspace({ Call: '2026-01-05T14:30' });
+    await openVault('C:/Home', home, 13, 0);
+    await openVault('C:/Work', workspace({}), 13, 45);
+    expect(notify).not.toHaveBeenCalled();
+    const kept = await openVault('C:/Home', home, 14, 0);
+    expect(notify.mock.calls).toEqual([['Call', expect.stringContaining('Due'), 'Call']]);
+    expect(kept).toMatchObject([
+      { kind: 'reminder', title: 'Call', missed: true, read: false, target: { pageId: 'Call' } },
+    ]);
+    expect(await openVault('C:/Home', home, 14, 1)).toEqual([]);
   });
 });
 
