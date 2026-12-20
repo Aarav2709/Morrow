@@ -66,9 +66,25 @@ describe('date values', () => {
 
   it('are kept from a file exactly as written', () => {
     expect(readDateText(' 2026-01-05 09:00:00 ')).toBe('2026-01-05 09:00:00');
-    expect(readDateText('2026-01-05T09:00Z')).toBeNull();
     expect(readDateText(new Date(Date.UTC(2026, 0, 5)))).toBe('2026-01-05');
     expect(readDateText(20260105)).toBeNull();
+  });
+
+  it('with a time zone are read as the time here, midnight as the day that is written', () => {
+    const here = new Date(Date.UTC(2026, 0, 5, 9, 30));
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const local = `2026-01-${pad(here.getDate())}T${pad(here.getHours())}:${pad(here.getMinutes())}`;
+    for (const text of [
+      '2026-01-05T09:30Z',
+      '2026-01-05T09:30:00.000Z',
+      '2026-01-05T15:00:00+05:30',
+      '2026-01-05 07:30:15 -0200',
+    ])
+      expect(readDateText(text)).toBe(local);
+    for (const text of ['2026-01-05T00:00:00Z', '2026-01-05T00:00:00.000Z', '2026-01-05T00:00:00+05:30'])
+      expect(readDateText(text)).toBe('2026-01-05');
+    for (const text of ['2026-02-31T09:30Z', '2026-01-05T25:00Z', '2026-01-05Z', '2026-01-05T09:30 CET'])
+      expect(readDateText(text)).toBeNull();
   });
 
   it('know the days they start and end on and every day between', () => {
@@ -177,9 +193,9 @@ describe('date properties', () => {
     expect(run('dateBetween(dateEnd(prop("Due")), dateStart(prop("Due")), "days")')).toBe(3);
   });
 
-  it('are found among frontmatter values, but not times with a zone', () => {
+  it('are found among frontmatter values, also with a zone', () => {
     expect(inferFrontmatterType(['2026-01-05T09:00', '2026-01-05/2026-01-08'])).toBe('date');
-    expect(inferFrontmatterType(['2026-01-05T09:00:00Z', '2026-01-06T09:00:00Z'])).not.toBe('date');
+    expect(inferFrontmatterType(['2026-01-05T09:00:00Z', '2026-01-06T09:00:00+02:00'])).toBe('date');
   });
 
   it('go out to a calendar file with their time, end and zone', () => {

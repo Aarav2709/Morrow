@@ -6,6 +6,7 @@ import type { PageId } from '../core/model';
 import { planMarkdownImport } from '../core/portability';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
 import { defaultDatabase } from '../core/database';
+import { readDateText } from '../core/dates';
 import { MemoryVault } from './memoryVault';
 import { WorkspaceSession } from './session';
 import { VaultRepository } from './vaultRepository';
@@ -219,8 +220,10 @@ describe('frontmatter from other apps', () => {
     expect(pages[idOf(session, 'Call')]!.properties).toEqual({ due: '2026-01-05T14:30' });
     expect(pages[idOf(session, 'Trip')]!.properties).toEqual({ due: '2026-01-05/2026-01-08' });
     expect(pages[idOf(session, 'Talk')]!.properties).toEqual({ due: '2026-01-05 09:00:00' });
-    // a time with a zone is no date the property can show right, so it stays as it was
-    expect(pages[idOf(session, 'Zoned')]!.extra).toEqual({ Due: '2026-01-05T09:00:00Z' });
+    // a time with a zone is read as the time here, and its file keeps it as it was written
+    const here = readDateText('2026-01-05T09:00:00Z');
+    expect(here).toMatch(/^2026-01-0[456]T\d\d:\d\d$/);
+    expect(pages[idOf(session, 'Zoned')]!.properties).toEqual({ due: here });
     expect(pages[idOf(session, 'Tasks')]!.database!.properties[0]).toMatchObject({
       dateStyle: 'custom',
       datePattern: 'ddd D MMM',

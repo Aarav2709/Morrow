@@ -145,6 +145,12 @@ export function composeFrontmatter(
     const spelling = existing && (existing === key || !values.has(existing)) ? existing : key;
     named.set(named.has(spelling) ? key : spelling, value);
   }
+  // a date written with a time zone is read as the time here, and its file keeps it as written until it changes
+  for (const [key, value] of named) {
+    const written = source?.rawData?.[key];
+    if (typeof written === 'string' && written !== value && readDateText(written) === value)
+      named.set(key, written);
+  }
   const out: Record<string, unknown> = {};
   for (const key of keyOrder) if (named.has(key)) out[key] = named.get(key);
   for (const [key, value] of named) if (!Object.hasOwn(out, key)) out[key] = value;

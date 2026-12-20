@@ -135,6 +135,21 @@ export function withDateDays(value: unknown, start: string, end: string): string
   });
 }
 
+// a time with a zone, such as 2026-01-05T09:00Z, the way hugo and most scripts write one, as this computer's
+// clock shows that moment. midnight is how they write a whole day, so it stays the day that is written
+const ZONED = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s?(Z|[+-]\d{2}:?\d{2})$/i;
+
+function zonedHere(text: string): string | null {
+  const match = ZONED.exec(text);
+  if (!match || !isDateValue(`${match[1]}T${match[2]}`)) return null;
+  if (/^[0:.]+$/.test(match[2]!)) return match[1]!;
+  const zone = match[3]!.toUpperCase().replace(/^([+-]\d{2})(\d{2})$/, '$1:$2');
+  const at = new Date(`${match[1]}T${match[2]}${zone}`);
+  if (Number.isNaN(at.getTime())) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dateKey(at)}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
 // a date as written in a row's file, kept as it is when it is one, so a time or a range written in another app
 // is never cut off. null when it isn't one, and the text then stays where it is in the file
 export function readDateText(raw: unknown): string | null {
@@ -144,7 +159,7 @@ export function readDateText(raw: unknown): string | null {
   }
   if (typeof raw !== 'string') return null;
   const text = raw.trim();
-  return isDateValue(text) ? text : null;
+  return isDateValue(text) ? text : zonedHere(text);
 }
 
 // a date written some other way, as in a csv from a spreadsheet or from notion: January 5, 2026 2:30 PM, or
