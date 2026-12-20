@@ -129,6 +129,8 @@ export interface Preferences {
   backlinksSection: FooterSection;
   // the button that looks for this page's title written in other pages without a link
   mentionsButton: boolean;
+  // how many words and characters are selected, in the corner of the window
+  selectionCount: boolean;
   // how many rows a database view shows at first once it has more, 0 for all of them
   databaseLimit: number;
   // pages in the trash longer than this many days are deleted for good, 0 keeps them until emptied
@@ -263,6 +265,7 @@ const defaults: Preferences = {
   subpagesSection: 'open',
   backlinksSection: 'open',
   mentionsButton: true,
+  selectionCount: true,
   databaseLimit: 100,
   trashDays: 0,
   attachmentFolder: 'beside',
@@ -447,6 +450,7 @@ function read(): Preferences {
       subpagesSection: FOOTER_SECTIONS.find((value) => value === parsed.subpagesSection) ?? 'open',
       backlinksSection: FOOTER_SECTIONS.find((value) => value === parsed.backlinksSection) ?? 'open',
       mentionsButton: parsed.mentionsButton !== false,
+      selectionCount: parsed.selectionCount !== false,
       databaseLimit: [0, 25, 50, 100, 200, 500].includes(parsed.databaseLimit as number)
         ? (parsed.databaseLimit as number)
         : 100,

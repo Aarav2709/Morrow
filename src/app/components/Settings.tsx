@@ -492,6 +492,16 @@ function PageParts() {
           onChange={(mentionsButton) => setPreferences({ mentionsButton })}
         />
       </SettingRow>
+      <SettingRow
+        label={t('settings.pageParts.selectionCount')}
+        help={t('settings.pageParts.selectionCountHelp')}
+      >
+        <Switch
+          label={t('settings.pageParts.selectionCount')}
+          checked={prefs.selectionCount}
+          onChange={(selectionCount) => setPreferences({ selectionCount })}
+        />
+      </SettingRow>
       <SettingRow label={t('settings.pageParts.webContent')} help={t('settings.pageParts.webContentHelp')}>
         <Switch
           label={t('settings.pageParts.webContent')}

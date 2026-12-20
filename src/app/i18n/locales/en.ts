@@ -162,6 +162,8 @@ export const en = {
       backlinks: 'Linked from',
       mentions: 'Find mentions',
       mentionsHelp: "The button at the bottom that looks for the page's title written in other pages.",
+      selectionCount: 'Count what is selected',
+      selectionCountHelp: 'How many words and characters are selected, shown in the bottom right corner.',
       webContent: 'Load websites by themselves',
       webContentHelp:
         "Websites and posts on X shown in a page load as it opens, and links show their site's icon. Off, they wait for a click and opening a page contacts no one.",

@@ -38,6 +38,7 @@ import type { LightboxPicture } from './Lightbox';
 import { SyncedBlock } from './SyncedBlock';
 import { forgetSpelling, misspelledAt, ownSpelling } from './Spelling';
 import { desktop } from '../platform/desktop';
+import { usePreferences } from '../platform/preferences';
 import { Menu } from '../components/Menu';
 import type { MenuEntry } from '../components/Menu';
 import { dateLocale, getLocale, t, tp } from '../i18n';
@@ -524,6 +525,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   const [viewing, setViewing] = useState<{ pictures: LightboxPicture[]; start: number } | null>(null);
   // how many words and characters are selected, shown in the corner while there are some
   const [selected, setSelected] = useState<{ words: number; characters: number } | null>(null);
+  const countsSelection = usePreferences().selectionCount;
   // /linked view asks which database to show a view of
   const [databasePicker, setDatabasePicker] = useState<{ pos: number; rect: DOMRect } | null>(null);
   const [languagePicker, setLanguagePicker] = useState<{
@@ -876,7 +878,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   }, [editor, anchor, pageId, pane]);
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || !countsSelection) return;
     let frame = 0;
     const count = () => {
       cancelAnimationFrame(frame);
@@ -897,7 +899,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
       editor.off('selectionUpdate', count);
       editor.off('blur', count);
     };
-  }, [editor]);
+  }, [editor, countsSelection]);
 
   // a picture's menu asks for it to be cropped
   useEffect(() => {
@@ -992,7 +994,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
         />
       )}
       {cropping !== null && <CropDialog editor={editor} pos={cropping} onClose={() => setCropping(null)} />}
-      {selected && (
+      {selected && countsSelection && (
         <div className="selection-count" role="status">
           {tp('editor.selectedWords', selected.words, { count: selected.words.toLocaleString(getLocale()) })}
           {' · '}

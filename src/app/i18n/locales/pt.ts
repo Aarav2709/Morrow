@@ -165,6 +165,8 @@ export const pt: TranslationSchema = {
       backlinks: 'Vinculada de',
       mentions: 'Encontrar menções',
       mentionsHelp: 'O botão no final que procura o título da página escrito em outras páginas.',
+      selectionCount: 'Contar o que está selecionado',
+      selectionCountHelp: 'Quantas palavras e caracteres estão selecionados, no canto inferior direito.',
       webContent: 'Carregar sites sozinhos',
       webContentHelp:
         'Sites e posts do X numa página carregam ao abri-la, e os links mostram o ícone do site. Desligado, esperam um clique e abrir uma página não contacta ninguém.',
