@@ -3,6 +3,7 @@
 // comes in with it the way it would from markdown
 import { BACKGROUND_HEX, TEXT_HEX } from '../core/model';
 import type { ColorName } from '../core/model';
+import { BACKGROUND_COMMENT, LARGE_QUOTE_COMMENT } from '../core/markdown/serialize';
 
 // notion's colour names as morrow's, its teal is morrow's green
 const FROM_NOTION: Record<string, ColorName> = {
@@ -30,6 +31,37 @@ function notionColor(element: Element): { color: ColorName; background: boolean 
   const background = named.endsWith('_background');
   const color = FROM_NOTION[named.replace(/_background$/, '')];
   return color ? { color, background } : null;
+}
+
+// notion colours the words of a whole block with a class on the block, morrow colours the words themselves.
+// words with a colour of their own keep it, a callout takes the colour as its tone
+function colourWords(root: Element): void {
+  for (const block of root.querySelectorAll('[class*="block-color-"]')) {
+    const found = notionColor(block);
+    if (!found || found.background || block.matches('aside, nav, [data-notion-callout]')) continue;
+    const walker = block.ownerDocument.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    const words: Text[] = [];
+    while (walker.nextNode()) words.push(walker.currentNode as Text);
+    for (const text of words) {
+      if (!text.data.trim()) continue;
+      let holder = text.parentElement!;
+      while (holder !== block && (notionColor(holder)?.background ?? true)) holder = holder.parentElement!;
+      if (holder !== block) continue;
+      const mark = block.ownerDocument.createElement('mark');
+      mark.className = `highlight-${found.color}`;
+      text.replaceWith(mark);
+      mark.append(text);
+    }
+  }
+}
+
+// the notes morrow keeps above a block for what markdown cannot say about it
+function notesOf(element: Element): string[] {
+  const found = notionColor(element);
+  return [
+    ...(found?.background ? [BACKGROUND_COMMENT(found.color)] : []),
+    ...(element.matches('blockquote.quote-large') ? [LARGE_QUOTE_COMMENT] : []),
+  ];
 }
 
 const BLOCK = new Set([
@@ -201,7 +233,7 @@ function blocks(parent: Element): string[] {
     if (heading) {
       flush();
       const text = [...node.childNodes].map(inline).join('').replace(/\s+/g, ' ').trim();
-      if (text) out.push(`${'#'.repeat(Number(heading[1]))} ${text}`);
+      if (text) out.push([...notesOf(node), `${'#'.repeat(Number(heading[1]))} ${text}`].join('\n'));
     } else if (tag === 'UL' || tag === 'OL') {
       flush();
       const text = list(node, 0);
@@ -217,10 +249,7 @@ function blocks(parent: Element): string[] {
       const inner = blocks(node).join('\n\n');
       if (inner)
         out.push(
-          inner
-            .split('\n')
-            .map((line) => (line ? `> ${line}` : '>'))
-            .join('\n'),
+          [...notesOf(node), ...inner.split('\n').map((line) => (line ? `> ${line}` : '>'))].join('\n'),
         );
     } else if (tag === 'HR') {
       flush();
@@ -253,7 +282,8 @@ function blocks(parent: Element): string[] {
       flush();
     } else if (BLOCK.has(tag) || tag === 'FIGCAPTION') {
       flush();
-      out.push(...blocks(node));
+      const [first, ...rest] = blocks(node);
+      if (first) out.push([...(tag === 'P' ? notesOf(node) : []), first].join('\n'), ...rest);
     } else if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'TITLE', 'META', 'LINK'].includes(tag)) {
       continue;
     } else {
@@ -284,7 +314,7 @@ function callout(element: Element): string {
     .split('\n')
     .map((line) => (line ? `> ${line}` : '>'))
     .join('\n');
-  return found ? `<!-- background: ${found.color} -->\n${quote}` : quote;
+  return found ? `${BACKGROUND_COMMENT(found.color)}\n${quote}` : quote;
 }
 
 // an html page as markdown, with its title from the page's own title or first heading
@@ -293,6 +323,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
   const title = doc.querySelector('title')?.textContent?.trim() || null;
   // notion puts its own heading with the page's title at the top, which is the page's title here
   const main = doc.querySelector('article .page-body') ?? doc.body;
+  colourWords(main);
   const parts = blocks(main);
   if (title && parts[0] === `# ${escapeText(title)}`) parts.shift();
   return { title, markdown: parts.join('\n\n') + (parts.length ? '\n' : '') };

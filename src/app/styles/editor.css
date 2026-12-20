@@ -162,6 +162,11 @@
   margin-right: 0;
   padding-inline-start: 1em;
   border-inline-start: 3px solid var(--border-strong);
+}
+
+/* the colours of a quote sit in :where, which any other rule wins over. a colour given to quotes in
+   someone's own css then holds for a large one as well */
+:where(.prose blockquote) {
   color: var(--text-muted);
 }
 
@@ -173,6 +178,9 @@
 .prose blockquote.quote-large {
   font-size: 1.35em;
   line-height: 1.45;
+}
+
+:where(.prose blockquote.quote-large) {
   color: var(--text);
 }
 

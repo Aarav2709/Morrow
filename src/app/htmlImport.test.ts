@@ -57,6 +57,38 @@ describe('importing html', () => {
     ]);
   });
 
+  it('keeps a large quote large, and the colour notion gave a whole block', () => {
+    const doc = markdownToDoc(
+      htmlToMarkdown(`<article><div class="page-body">
+      <blockquote class="quote-large">Said</blockquote>
+      <blockquote class="block-color-red quote-large">All <strong>red</strong> but <mark class="highlight-blue">this</mark><br>and more</blockquote>
+      <blockquote class="block-color-blue_background">Shaded</blockquote>
+      <h2 class="block-color-green_background">Green</h2><p class="block-color-purple">Purple</p>
+      <p class="">Plain</p></div></article>`).markdown,
+    );
+    const [large, red, shaded, heading, purple, plain] = doc.content!;
+    expect(large).toMatchObject({ type: 'blockquote', attrs: { size: 'large' } });
+    expect(red).toMatchObject({ type: 'blockquote', attrs: { size: 'large' } });
+    const colours = red!
+      .content![0]!.content!.filter((node) => node.text?.trim())
+      .map((node) => [
+        node.text!.trim(),
+        node.marks?.find((mark) => mark.type === 'textColor')?.attrs?.color,
+      ]);
+    expect(colours).toEqual([
+      ['All', 'red'],
+      ['red', 'red'],
+      ['but', 'red'],
+      ['this', 'blue'],
+      ['and more', 'red'],
+    ]);
+    expect(shaded).toMatchObject({ type: 'blockquote', attrs: { backgroundColor: 'blue' } });
+    expect(shaded!.attrs?.size ?? null).toBeNull();
+    expect(heading).toMatchObject({ type: 'heading', attrs: { backgroundColor: 'green' } });
+    expect(purple!.content![0]!.marks).toEqual([{ type: 'textColor', attrs: { color: 'purple' } }]);
+    expect(plain!.content![0]!.marks ?? []).toEqual([]);
+  });
+
   it('keeps the caption under a picture', () => {
     const { markdown } = htmlToMarkdown(
       '<figure class="image"><a href="a.png"><img src="a.png" alt="A"></a><figcaption>The view</figcaption></figure>',
