@@ -65,9 +65,9 @@ import { storeFiles } from './platform/attachments';
 import { desktop } from './platform/desktop';
 import { newId, pickFiles, saveFile, stamp } from './platform/files';
 import { getPreferences, setPreferences } from './platform/preferences';
-import { navigate, openPage, parseRoute } from './router';
+import { activeRoute, navigate, openPage, parseRoute } from './router';
 import type { Route } from './router';
-import { getTabs } from './tabs';
+import { closePeek, getTabs, targetPane } from './tabs';
 import type { PaneId } from './tabs';
 import { dateLocale, t, tp } from './i18n';
 import { confirmAction, openDialog, setUi, toast } from './ui';
@@ -542,11 +542,12 @@ export function revealPage(id: PageId): void {
   if (path !== null) void desktop?.vault?.reveal(path);
 }
 
-// the sides of the open tab that show something, a split tab has two
+// the sides of the open tab that show something, a split tab has two. the window over them comes first
 function panesShowing(match: (route: Route) => boolean): PaneId[] {
   const { tabs, active } = getTabs();
   const side = tabs.find((tab) => tab.id === active)?.side;
   const panes: PaneId[] = [];
+  if (targetPane() === 'peek' && match(activeRoute())) panes.push('peek');
   if (match(parseRoute(window.location.hash))) panes.push('main');
   if (side && match(parseRoute(side.hash))) panes.push('side');
   return panes;
@@ -563,7 +564,9 @@ export function trashPage(id: PageId): void {
   );
   const result = run({ type: 'page.trash', id, now: Date.now() });
   if (!result.ok) return;
+  if (affected[0] === 'peek') closePeek();
   for (const pane of affected) {
+    if (pane === 'peek') continue;
     if (page.parentId && !isEffectivelyTrashed(result.value.pages, page.parentId))
       navigate({ name: 'page', id: page.parentId, find: null }, { pane });
     else navigate({ name: 'home' }, { pane });
@@ -573,7 +576,9 @@ export function trashPage(id: PageId): void {
       label: t('toasts.undo'),
       run: () => {
         const restored = run({ type: 'page.restore', id });
-        if (restored.ok) for (const pane of affected) navigate({ name: 'page', id, find: null }, { pane });
+        if (!restored.ok) return;
+        for (const pane of affected)
+          if (pane !== 'peek') navigate({ name: 'page', id, find: null }, { pane });
       },
     },
   });

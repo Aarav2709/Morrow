@@ -6,6 +6,7 @@ import {
   Check,
   Columns2,
   Loader2,
+  Maximize2,
   Menu as MenuIcon,
   MoreHorizontal,
   PanelLeftOpen,
@@ -23,7 +24,7 @@ import { ACTION_SHORTCUTS, formatShortcut, runAction } from '../actions';
 import { toggleFavorite } from '../operations';
 import { usePreferences } from '../platform/preferences';
 import { openPage } from '../router';
-import { canGo, closeSide, goBack, goForward, swapSides, usePane, useTabs } from '../tabs';
+import { canGo, closePeek, closeSide, goBack, goForward, swapSides, usePane, useTabs } from '../tabs';
 import { setUi } from '../ui';
 import { getSession, useSaveStatus, useWorkspace } from '../workspace';
 import { Menu } from './Menu';
@@ -118,6 +119,18 @@ function SplitButtons() {
   const pane = usePane();
   const { tabs, active } = useTabs();
   const split = Boolean(tabs.find((item) => item.id === active)?.side);
+  if (pane === 'peek')
+    return (
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={t('common.close')}
+        title={t('common.close')}
+        onClick={closePeek}
+      >
+        <X size={16} strokeWidth={1.75} />
+      </button>
+    );
   if (pane === 'side')
     return (
       <>
@@ -229,7 +242,18 @@ export function TopBar({
     <header className="topbar">
       <div className="topbar-nav">
         {pane === 'main' && <SidebarToggle />}
-        <HistoryButtons />
+        {pane !== 'peek' && <HistoryButtons />}
+        {pane === 'peek' && page && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('database.openAsAFullPage')}
+            title={t('database.openAsAFullPage')}
+            onClick={() => openPage(page.id)}
+          >
+            <Maximize2 size={15} strokeWidth={1.75} />
+          </button>
+        )}
       </div>
       <div className="topbar-center">
         {page ? (
@@ -263,7 +287,7 @@ export function TopBar({
       </div>
       <div className="topbar-actions">
         {/* saving is the same for both sides of a split, so it shows once */}
-        {pane === 'main' && <SaveIndicator editing={editing ?? false} />}
+        {pane !== 'side' && <SaveIndicator editing={editing ?? false} />}
         {page && (
           <>
             <span

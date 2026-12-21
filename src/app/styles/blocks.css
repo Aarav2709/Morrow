@@ -627,6 +627,8 @@
   .pane,
   .view,
   .page-scroll,
+  .peek-backdrop,
+  .peek,
   .page,
   .editor-host,
   .editor-surface,
@@ -793,8 +795,19 @@
 /* a pdf of a split tab shows only the side with the page */
 html[data-print-pane='main'] .pane[data-pane='side'],
 html[data-print-pane='side'] .pane[data-pane='main'],
+html[data-print-pane='peek'] .main,
+html.is-printing:not([data-print-pane='peek']) .peek-backdrop,
 html.is-printing .split-resizer {
   display: none !important;
+}
+html.is-printing .peek-backdrop {
+  position: static;
+  padding: 0;
+}
+html.is-printing .peek {
+  max-width: none;
+  border: 0;
+  box-shadow: none;
 }
 /* the pointer lets go of whatever it was hovering, so no hover highlight is printed */
 html.is-printing body {

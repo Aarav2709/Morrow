@@ -2245,6 +2245,8 @@ export const pt: TranslationSchema = {
     frozenHeaderAndFirst: 'O cabeçalho e a primeira linha',
     frozenHeaderAndCount: 'O cabeçalho e as primeiras {count} linhas',
     uniqueNames: 'Avisar sobre nomes repetidos',
+    openIn: 'Abrir páginas em',
+    openInPlaces: { page: 'Página inteira', side: 'Visualização lateral', center: 'Visualização central' },
     uniqueNamesHelp: 'Avisa quando uma linha recebe um nome que outra já tem',
     subItems: 'Subitens',
     subItemsHelp:

@@ -18,7 +18,7 @@ import {
 } from '../../../core/database';
 import { displayTitle } from '../../../core/model';
 import { findPagesByTitle, resolveLinkTarget } from '../../../core/search';
-import { openPage } from '../../router';
+import { openRow } from '../../openRow';
 import { propertyChangeCount, stepProperties, useWorkspace } from '../../workspace';
 import { PageIcon } from '../Sidebar';
 import { PROP_TYPES } from '../../../core/model';
@@ -293,9 +293,9 @@ export function RelationChips({ targets, prop }: { targets: string[]; prop?: Pro
             onClick={(event) => {
               if (!page) return;
               event.stopPropagation();
-              openPage(page.id);
+              openRow(page.id);
             }}
-            onKeyDown={(event) => event.key === 'Enter' && page && openPage(page.id)}
+            onKeyDown={(event) => event.key === 'Enter' && page && openRow(page.id)}
           >
             {page && <PageIcon page={page} />}
             {page ? displayTitle(page) : wanted}

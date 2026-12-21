@@ -391,6 +391,10 @@ export interface ViewDef {
   chart?: ChartDef;
 }
 
+// where a row opens when it is clicked: beside its database, or in a window over it
+export const OPEN_ROWS_IN = ['side', 'center'] as const;
+export type OpenRowsIn = (typeof OPEN_ROWS_IN)[number];
+
 export interface DatabaseDef {
   properties: PropDef[];
   views: ViewDef[];
@@ -398,6 +402,8 @@ export interface DatabaseDef {
   automations?: Automation[];
   // warns when a row is given a name another row of the database already has
   uniqueNames?: boolean;
+  // in the database's place, as any other page, when missing
+  openIn?: OpenRowsIn;
   // what the rows' names are called in its header, Name when missing
   titleName?: string;
   // the template a new row starts from, one of the templates for this database

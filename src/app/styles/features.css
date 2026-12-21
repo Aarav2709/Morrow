@@ -784,6 +784,9 @@ textarea.text-input.small {
 .db-setting-help {
   margin: 0;
 }
+.db-setting-place > span {
+  flex: none;
+}
 .db-prop-list {
   list-style: none;
   margin: 0;

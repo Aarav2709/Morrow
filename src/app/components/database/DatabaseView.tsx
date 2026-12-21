@@ -81,6 +81,7 @@ import { fileUrl } from '../../platform/attachments';
 import { newId, pickFiles, saveFile } from '../../platform/files';
 import { eventsToIcs, parseIcs } from '../../../core/ics';
 import { toast } from '../../ui';
+import { openRow } from '../../openRow';
 import { openPage } from '../../router';
 import { createRowFromTemplate, newDatabaseTemplate, trashRows } from '../../operations';
 import { databaseTemplates, defaultTemplate } from '../../../core/templates';
@@ -541,7 +542,7 @@ function FromTemplate({ dbId }: { dbId: PageId }) {
           icon: FileText,
           onSelect: () => {
             const id = createRowFromTemplate(dbId, template.id);
-            if (id) openPage(id);
+            if (id) openRow(id);
           },
         })),
         { separator: true },
@@ -608,7 +609,7 @@ function newRow(dbId: PageId, values: Record<string, PropValue> = {}): PageId | 
 
 function newRowAndOpen(dbId: PageId, values: Record<string, PropValue>): void {
   const id = newRow(dbId, values);
-  if (id) openPage(id);
+  if (id) openRow(id);
 }
 
 function ViewSettings({
@@ -1558,7 +1559,7 @@ function RowTitle({
         className="icon-button tiny db-open"
         aria-label={t('database.openTitle', { title: displayTitle(row) })}
         title={t('common.open')}
-        onClick={() => openPage(row.id)}
+        onClick={() => openRow(row.id)}
       >
         <Maximize2 size={13} />
       </button>
@@ -2203,7 +2204,7 @@ function Card({
       type="button"
       className={`db-card${wrap ? '' : ' is-clipped'}${tint?.row ? ' has-tint' : ''}`}
       style={tintStyle(tint?.row)}
-      onClick={() => openPage(row.id)}
+      onClick={() => openRow(row.id)}
     >
       {cover && (
         <span className="db-cover">
@@ -2507,7 +2508,7 @@ function CalendarView({ dbId, database, view, rows, editable }: Omit<ViewProps, 
                   }}
                   // a drag let go outside the calendar leaves no day behind for the next one
                   onDragEnd={() => (draggedFrom.current = null)}
-                  onClick={() => openPage(row.id)}
+                  onClick={() => openRow(row.id)}
                 >
                   {(() => {
                     // the time it starts, on the day it starts
@@ -2561,7 +2562,7 @@ function ListView({
               type="button"
               className={`link-row${tint?.row ? ' has-tint' : ''}`}
               style={tintStyle(tint?.row)}
-              onClick={() => openPage(row.id)}
+              onClick={() => openRow(row.id)}
             >
               <span className="tree-icon">
                 <PageIcon page={row} />

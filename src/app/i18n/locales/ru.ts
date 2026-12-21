@@ -2239,6 +2239,8 @@ export const ru: TranslationSchema = {
     frozenHeaderAndFirst: 'Заголовки и первая строка',
     frozenHeaderAndCount: 'Заголовки и первые строки: {count}',
     uniqueNames: 'Предупреждать о повторяющихся названиях',
+    openIn: 'Открывать страницы',
+    openInPlaces: { page: 'На всю страницу', side: 'Сбоку', center: 'В окне по центру' },
     uniqueNamesHelp: 'Сообщает, когда строке дают название, которое уже есть у другой строки',
     subItems: 'Подэлементы',
     subItemsHelp:

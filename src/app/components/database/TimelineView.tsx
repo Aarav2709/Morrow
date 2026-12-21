@@ -11,7 +11,7 @@ import type { DatabaseDef, PageId, PageMeta, PropValue, ViewDef } from '../../..
 import { addDays, daysBetween, rowSpan, shiftSpan, spanValues } from '../../../core/timeline';
 import type { Span } from '../../../core/timeline';
 import { dateLocale, t, tp } from '../../i18n';
-import { openPage } from '../../router';
+import { openRow } from '../../openRow';
 import { toast } from '../../ui';
 import { run, runAll } from '../../workspace';
 import { Menu } from '../Menu';
@@ -166,7 +166,7 @@ export function TimelineView({
       window.removeEventListener('pointerup', up);
       setDrag(null);
       // a click without a drag opens the row
-      if (days === 0 && part === 'move') openPage(row.id);
+      if (days === 0 && part === 'move') openRow(row.id);
       else if (days !== 0) save(row, shiftSpan(span, part, days));
     };
     window.addEventListener('pointermove', move);
@@ -437,7 +437,7 @@ export function TimelineView({
                       onToggle={() => nesting.toggle(row.id)}
                     />
                   )}
-                  <button type="button" className="db-timeline-name" onClick={() => openPage(row.id)}>
+                  <button type="button" className="db-timeline-name" onClick={() => openRow(row.id)}>
                     {title}
                   </button>
                 </div>
@@ -515,7 +515,7 @@ export function TimelineView({
                         values: { [startProp.id]: dateKey(new Date()) },
                         now: Date.now(),
                       });
-                    } else openPage(row.id);
+                    } else openRow(row.id);
                   }}
                 >
                   {displayTitle(row)}

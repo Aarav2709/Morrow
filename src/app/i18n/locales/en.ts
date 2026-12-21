@@ -2226,6 +2226,8 @@ export const en = {
     frozenHeaderAndFirst: 'The header and first row',
     frozenHeaderAndCount: 'The header and first {count} rows',
     uniqueNames: 'Warn about duplicate names',
+    openIn: 'Open pages in',
+    openInPlaces: { page: 'Full page', side: 'Side peek', center: 'Center peek' },
     uniqueNamesHelp: 'Says so when a row is given a name another row already has',
     subItems: 'Sub-items',
     subItemsHelp:

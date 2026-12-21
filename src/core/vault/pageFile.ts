@@ -402,6 +402,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
         }
       : {}),
     ...(database.uniqueNames ? { uniqueNames: true } : {}),
+    ...(database.openIn ? { openIn: database.openIn } : {}),
     ...(database.titleName ? { titleName: database.titleName } : {}),
     ...(database.defaultTemplate ? { defaultTemplate: database.defaultTemplate } : {}),
     ...(database.subItems

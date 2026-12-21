@@ -23,6 +23,7 @@ import {
   validCover,
   VIEW_TYPES,
   WIDGET_KINDS,
+  OPEN_ROWS_IN,
 } from './model';
 import type {
   ChartDef,
@@ -51,6 +52,7 @@ import type {
   ViewType,
   Widget,
   WidgetKind,
+  OpenRowsIn,
 } from './model';
 import { fail, ok } from './result';
 import { guessStatusGroup } from './status';
@@ -442,6 +444,7 @@ export function normalizeDatabase(raw: unknown): DatabaseDef | null {
       ? { automations: normalizeAutomations(raw.automations) }
       : {}),
     ...(raw.uniqueNames === true ? { uniqueNames: true } : {}),
+    ...(OPEN_ROWS_IN.includes(raw.openIn as OpenRowsIn) ? { openIn: raw.openIn as OpenRowsIn } : {}),
     ...(typeof raw.titleName === 'string' && raw.titleName.trim()
       ? { titleName: raw.titleName.trim().slice(0, 200) }
       : {}),

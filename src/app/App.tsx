@@ -12,6 +12,7 @@ import { TabBar } from './components/TabBar';
 import { SearchView } from './components/SearchView';
 import { Sidebar } from './components/Sidebar';
 import { HomeView } from './components/Home';
+import { Peek } from './components/Peek';
 import { ArchiveView, TasksView, TrashView } from './components/Views';
 import { NotificationsView } from './components/NotificationsView';
 import { flushNotifications } from './notifications';
@@ -21,6 +22,7 @@ import { FilesView } from './components/FilesView';
 import { commitEditors, ownsUndo, undoRedo } from './editor/commits';
 import { captureFilesToToday, captureToToday, ensureToday, writeAutoBackup } from './operations';
 import { dateKey, findDailyNote } from '../core/daily';
+import { displayTitle } from '../core/model';
 import { startAutoSync, syncWith } from './sync';
 import { startUpdateChecks } from './updates';
 import { desktop, isMac, watchTitleBar } from './platform/desktop';
@@ -44,6 +46,7 @@ import {
   PaneContext,
   setActivePane,
   startTabs,
+  usePeek,
   useTabs,
 } from './tabs';
 import type { PaneId } from './tabs';
@@ -377,7 +380,7 @@ function usePaneSize(ref: React.RefObject<HTMLElement | null>): PaneSize {
   return size;
 }
 
-// one side of the window's content, a split tab shows two of these
+// one side of the window's content, a split tab shows two of these. the window over the page is one as well
 function Pane({
   pane,
   route,
@@ -400,8 +403,8 @@ function Pane({
         data-size={size}
         style={style}
         aria-label={pane === 'side' ? t('tabs.secondPage') : undefined}
-        onPointerDownCapture={() => setActivePane(pane)}
-        onFocusCapture={() => setActivePane(pane)}
+        onPointerDownCapture={() => pane !== 'peek' && setActivePane(pane)}
+        onFocusCapture={() => pane !== 'peek' && setActivePane(pane)}
       >
         <ErrorBoundary resetKey={routeHash(route)}>
           <Suspense fallback={<div className="view" aria-busy="true" />}>{viewFor(route)}</Suspense>
@@ -577,6 +580,9 @@ export function App() {
 
   const side = tabs.tabs.find((tab) => tab.id === tabs.active)?.side ?? null;
   const sideRoute = useMemo(() => (side ? parseRoute(side.hash) : null), [side]);
+  const peek = usePeek();
+  const peekRoute = useMemo(() => (peek ? parseRoute(peek) : null), [peek]);
+  const peekPage = peekRoute?.name === 'page' ? getState().pages[peekRoute.id] : undefined;
 
   return (
     <div
@@ -613,6 +619,11 @@ export function App() {
           )}
         </div>
       </main>
+      {peekRoute && (
+        <Peek label={peekPage ? displayTitle(peekPage) : ''}>
+          <Pane pane="peek" route={peekRoute} active />
+        </Peek>
+      )}
       {prefs.assistant && prefs.assistantOpen && (desktop?.assistant || desktop?.acp) && (
         <Suspense fallback={null}>
           <AssistantPanel />

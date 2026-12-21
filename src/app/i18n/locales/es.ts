@@ -2247,6 +2247,8 @@ export const es: TranslationSchema = {
     frozenHeaderAndFirst: 'El encabezado y la primera fila',
     frozenHeaderAndCount: 'El encabezado y las primeras {count} filas',
     uniqueNames: 'Avisar de nombres repetidos',
+    openIn: 'Abrir páginas en',
+    openInPlaces: { page: 'Página completa', side: 'Vista lateral', center: 'Vista central' },
     uniqueNamesHelp: 'Lo indica cuando una fila recibe un nombre que ya tiene otra',
     subItems: 'Subelementos',
     subItemsHelp:

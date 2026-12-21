@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { PageId } from '../core/model';
-import { activeHash, getTabs, showInMain, showInSide, subscribeTabs, targetPane } from './tabs';
+import { activeHash, closePeek, getTabs, showInMain, showInSide, subscribeTabs } from './tabs';
 import type { PaneId } from './tabs';
 
 export type Route =
@@ -100,10 +100,11 @@ export function routeHash(route: Route): string {
   }
 }
 
-// goes to the side of a split tab that was used last, or the one named
+// goes to the side of a split tab that was used last, or the one named. a window open over the page closes
 export function navigate(route: Route, options: { replace?: boolean; pane?: PaneId } = {}): void {
   const hash = routeHash(route);
-  const pane = options.pane ?? targetPane();
+  const pane = options.pane ?? getTabs().pane;
+  closePeek();
   if (pane === 'side' && getTabs().tabs.find((tab) => tab.id === getTabs().active)?.side) {
     showInSide(hash, options.replace);
     return;

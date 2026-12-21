@@ -3,7 +3,8 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { vaultKey } from './platform/vaultStorage';
 
-export type PaneId = 'main' | 'side';
+// peek is the window over the page a database opens its rows in
+export type PaneId = 'main' | 'side' | 'peek';
 
 export interface PaneHistory {
   hash: string;
@@ -99,8 +100,13 @@ export function placeLeftIn(vault: string): string | null {
 let state: TabState | null = null;
 const current = (): TabState => (state ??= load());
 
-function set(next: TabState): void {
+// what the window over the page shows, while it is open. it is there for a look, so it isn't remembered, and
+// going anywhere else closes it
+let peek: string | null = null;
+
+function set(next: TabState, keepPeek = false): void {
   state = next;
+  if (!keepPeek) peek = null;
   try {
     localStorage.setItem(vaultKey(KEY), JSON.stringify(next));
   } catch {
@@ -201,17 +207,21 @@ export function startTabs(): () => void {
 
 function paneAt(target: EventTarget | null): PaneId {
   const element = target instanceof Element ? target.closest<HTMLElement>('[data-pane]') : null;
-  return element?.dataset.pane === 'side' ? 'side' : element ? 'main' : current().pane;
+  const pane = element?.dataset.pane;
+  return pane === 'side' || pane === 'peek' ? pane : element ? 'main' : targetPane();
 }
 
-// where navigation goes: the side of a split tab when that side was used last
+// what is being used: the window over the page while there is one, or the side of a split tab when that side was
+// used last
 export function targetPane(): PaneId {
+  if (peek) return 'peek';
   const now = current();
   return now.pane === 'side' && activeTab(now).side ? 'side' : 'main';
 }
 
-// the hash shown in the pane navigation goes to
+// the hash shown in the pane that is being used
 export function activeHash(): string {
+  if (peek) return peek;
   const tab = activeTab();
   return targetPane() === 'side' ? tab.side!.hash : window.location.hash || '#/';
 }
@@ -252,6 +262,27 @@ export function openSide(hash = activeHash()): void {
   updateActive((item) => ({ ...item, side: { hash, back: [], forward: [] } }), { pane: 'side' });
 }
 
+// shows a place in the side of the tab, which is split for it when it isn't yet. the page it was opened from
+// stays the one that is used
+export function openBeside(hash: string): void {
+  updateActive(
+    (item) => ({
+      ...item,
+      side: item.side ? visit(item.side, hash, false) : { hash, back: [], forward: [] },
+    }),
+    { pane: 'main' },
+  );
+}
+
+function setPeek(hash: string | null): void {
+  if (peek === hash) return;
+  peek = hash;
+  for (const listener of listeners) listener();
+}
+
+export const openPeek = (hash: string): void => setPeek(hash);
+export const closePeek = (): void => setPeek(null);
+
 export function closeSide(): void {
   if (!activeTab().side) return;
   updateActive((item) => ({ ...item, side: null }), { pane: 'main' });
@@ -275,6 +306,11 @@ export function canGo(tab: Tab, pane: PaneId, direction: 'back' | 'forward'): bo
 }
 
 function step(pane: PaneId, direction: 'back' | 'forward'): void {
+  // back from the window over the page is the page
+  if (pane === 'peek') {
+    if (direction === 'back') closePeek();
+    return;
+  }
   const tab = activeTab();
   const history = paneOf(tab, pane);
   if (!history || history[direction].length === 0) return;
@@ -318,7 +354,7 @@ export function openTab(hash = '#/', options: { background?: boolean } = {}): vo
   tabs.splice(index + 1, 0, tab);
   if (options.background) {
     backgroundRun = { from: now.active, last: tab.id };
-    set({ ...now, tabs });
+    set({ ...now, tabs }, true);
     return;
   }
   backgroundRun = null;
@@ -433,6 +469,10 @@ export function useTabs(): TabState {
     listeners.add(listener);
     return () => listeners.delete(listener);
   }, current);
+}
+
+export function usePeek(): string | null {
+  return useSyncExternalStore(subscribeTabs, () => peek);
 }
 
 export function subscribeTabs(listener: () => void): () => void {
