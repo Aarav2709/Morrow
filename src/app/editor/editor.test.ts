@@ -1151,6 +1151,90 @@ describe('dropping a dragged block', () => {
   });
 });
 
+describe('adding a divider', () => {
+  const add = async (target: Editor, text: string, from = 0) => {
+    const { runSlashItem } = await import('./SlashCommand');
+    let at = -1;
+    target.state.doc.descendants((node, pos) => {
+      if (at < 0 && node.isTextblock && node.textContent === text) at = pos + 1 + from;
+    });
+    target.commands.setTextSelection(at + 4);
+    runSlashItem(target, { from: at, to: at + 4 }, 'divider', { createChild: () => null });
+  };
+  const caret = (target: Editor) => {
+    const { selection } = target.state;
+    expect(selection.constructor.name).toBe('TextSelection');
+    return [selection.$from.parent.textContent, selection.$from.parentOffset, selection.empty];
+  };
+  const item = (text: string) => ({ type: 'listItem', content: [p(text)] });
+
+  it('leaves an empty line under it with the caret, whatever comes after', async () => {
+    const below = [
+      p('Below'),
+      { type: 'bulletList', content: [item('Item')] },
+      { type: 'callout', content: [p('Words')] },
+      { type: 'horizontalRule' },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Head' }] },
+    ];
+    for (const block of below) {
+      const target = make({ type: 'doc', content: [p('Above'), p('/div'), block] });
+      await add(target, '/div');
+      expect(json(target).content!.map((node) => node.type)).toEqual([
+        'paragraph',
+        'horizontalRule',
+        'paragraph',
+        block.type,
+      ]);
+      expect(caret(target)).toEqual(['', 0, true]);
+      target.destroy();
+    }
+  });
+
+  it('uses the empty line that is there, and makes one at the end of the page', async () => {
+    for (const lines of [[p('/div'), p('')], [p('/div')]]) {
+      const target = make({ type: 'doc', content: lines });
+      await add(target, '/div');
+      expect(target.state.doc.toString()).toBe('doc(horizontalRule, paragraph)');
+      expect(caret(target)).toEqual(['', 0, true]);
+      target.destroy();
+    }
+  });
+
+  it('comes after the words before it, and before the words after it', async () => {
+    const end = make({ type: 'doc', content: [p('Words /div'), p('Below')] });
+    await add(end, 'Words /div', 6);
+    expect(end.state.doc.toString()).toBe(
+      'doc(paragraph("Words "), horizontalRule, paragraph, paragraph("Below"))',
+    );
+    expect(caret(end)).toEqual(['', 0, true]);
+    end.destroy();
+    const middle = make({ type: 'doc', content: [p('One /divtwo')] });
+    await add(middle, 'One /divtwo', 4);
+    expect(middle.state.doc.toString()).toBe('doc(paragraph("One "), horizontalRule, paragraph("two"))');
+    expect(caret(middle)).toEqual(['two', 0, true]);
+  });
+
+  it('stays in the list item or quote it was asked for in', async () => {
+    const list = make({
+      type: 'doc',
+      content: [{ type: 'bulletList', content: [item('/div'), item('Two')] }],
+    });
+    await add(list, '/div');
+    expect(list.state.doc.childCount).toBe(1);
+    expect(caret(list)).toEqual(['', 0, true]);
+    list.destroy();
+    const quote = make({
+      type: 'doc',
+      content: [{ type: 'blockquote', content: [p('One'), p('/div')] }, p('B')],
+    });
+    await add(quote, '/div');
+    expect(quote.state.doc.toString()).toBe(
+      'doc(blockquote(paragraph("One"), horizontalRule, paragraph), paragraph("B"))',
+    );
+    expect(caret(quote)).toEqual(['', 0, true]);
+  });
+});
+
 describe('backspace and delete beside a divider', () => {
   const hr = { type: 'horizontalRule' };
   const quote = (...lines: unknown[]) => ({ type: 'blockquote', content: lines });

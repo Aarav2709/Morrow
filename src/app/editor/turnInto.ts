@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import type { Editor } from '@tiptap/core';
+import type { CommandProps, Editor } from '@tiptap/core';
 import { Fragment } from '@tiptap/pm/model';
 import type { Node as PMNode, Schema } from '@tiptap/pm/model';
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
@@ -381,6 +381,29 @@ export const IndentedLines = Extension.create({
 });
 
 const isDivider = (node: PMNode | null | undefined) => node?.type.name === 'horizontalRule';
+
+// a divider at the caret, which goes on to an empty line under it the way typing --- leaves it. tiptap's own
+// command moves to the block below instead, and picks it whole when it is a list, a callout or a picture, where
+// the next letter typed would replace it
+export function addDivider({ state, tr, chain }: CommandProps): boolean {
+  const { $to } = state.selection;
+  // the rest of a line cut in two is what goes on under it
+  const rest = $to.parent.isTextblock && $to.parentOffset < $to.parent.content.size;
+  return chain()
+    .insertContent({ type: 'horizontalRule' })
+    .command(({ dispatch }) => {
+      const { $to: end } = tr.selection;
+      // the divider is right before the selection, or before the line it is in
+      const under = end.parent.isTextblock ? end.before() : end.pos;
+      const next = tr.doc.resolve(under).nodeAfter;
+      if (!dispatch) return true;
+      if (!next?.isTextblock || (!rest && next.content.size > 0))
+        tr.insert(under, state.schema.nodes.paragraph!.create());
+      tr.setSelection(TextSelection.create(tr.doc, under + 1)).scrollIntoView();
+      return true;
+    })
+    .run();
+}
 
 // backspace at the start of a line right under a divider takes the divider away and leaves the caret where
 // it is. on an empty line prosemirror would take the line instead and pick the divider, and a divider never

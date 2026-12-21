@@ -46,7 +46,7 @@ import { editMathNear } from './Extras';
 import { insertFiles } from './Media';
 import type { MenuItem } from './SuggestionMenu';
 import { renderSuggestion } from './SuggestionMenu';
-import { listItemAtCursor, turnListItem } from './turnInto';
+import { addDivider, listItemAtCursor, turnListItem } from './turnInto';
 import type { TurnTarget } from './turnInto';
 
 interface BlockItem extends MenuItem {
@@ -217,7 +217,7 @@ export const BLOCK_ITEMS: BlockItem[] = [
     icon: Minus,
     hint: '---',
     keywords: 'hr rule separator line',
-    run: (e, r) => chain(e, r).setHorizontalRule().run(),
+    run: (e, r) => chain(e, r).command(addDivider).run(),
   },
   {
     id: 'callout',
