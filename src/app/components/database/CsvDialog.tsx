@@ -6,6 +6,7 @@ import {
   csvFillable,
   matchRows,
   pickTarget,
+  splitCsv,
   suggestMapping,
   titleColumnOf,
   unreadableCells,
@@ -16,8 +17,9 @@ import { displayTitle } from '../../../core/model';
 import type { DatabaseDef, PageId, PropType } from '../../../core/model';
 import { t } from '../../i18n';
 import { propLabel } from '../../i18n/labels';
-import { importCsvAsDatabase, mergeCsvIntoDatabase } from '../../operations';
+import { besidePage, importCsvAsDatabase, mergeCsvIntoDatabase, takesCsv } from '../../operations';
 import { closeDialog } from '../../ui';
+import type { CsvPlace } from '../../ui';
 import { useWorkspace } from '../../workspace';
 import { Dialog, Switch } from '../primitives';
 import { Select } from '../Select';
@@ -34,22 +36,33 @@ function targetKey(target: CsvTarget): string {
 // every column of a csv and where it goes, picked before its rows join a database or become one of their own
 export function CsvDialog({
   fileName,
-  header,
-  rows,
+  lines,
   dropped,
   into,
 }: {
   fileName: string;
-  header: string[];
-  rows: string[][];
+  lines: string[][];
   dropped: number;
-  into: { dbId: PageId } | { parentId: PageId | null };
+  into: CsvPlace;
 }) {
   const state = useWorkspace();
-  const dbId = 'dbId' in into ? into.dbId : null;
-  const page = dbId ? state.pages[dbId] : undefined;
-  const database: DatabaseDef | null = page?.kind === 'database' ? (page.database ?? null) : null;
+  const page = into.pageId ? state.pages[into.pageId] : undefined;
+  const [here, setHere] = useState(into.here);
+  // a file of a single line has no names above it
+  const [headed, setHeaded] = useState(lines.length > 1);
+  const { header, rows } = useMemo(() => splitCsv(lines, headed), [lines, headed]);
+  const databaseOf = (inPage: boolean): DatabaseDef | null =>
+    inPage && page?.kind === 'database' ? page.database : null;
+  const database = databaseOf(here);
+  const dbId: PageId | null = database ? into.pageId : null;
   const [picked, setPicked] = useState<CsvTarget[]>(() => suggestMapping(database, header, rows));
+  // other names, or another database for the columns to go into, and every column is matched again
+  const start = (inPage: boolean, withNames: boolean) => {
+    setHere(inPage);
+    setHeaded(withNames);
+    const next = splitCsv(lines, withNames);
+    setPicked(suggestMapping(databaseOf(inPage), next.header, next.rows));
+  };
   const [matchByName, setMatchByName] = useState(false);
   const [title, setTitle] = useState(fileName.replace(/\.csv$/i, ''));
   // a property deleted while the dialog is open takes nothing
@@ -69,7 +82,27 @@ export function CsvDialog({
     const titles = rows.map((row) => row[titleColumn] ?? '');
     return matchRows(rowsOf(state, dbId), titles).filter(Boolean).length;
   }, [state, dbId, matchByName, titleColumn, rows]);
-  if (dbId && !database) return null;
+  // the page went away or was locked while this was open
+  if (here && !takesCsv(page)) return null;
+  const beside = besidePage(state.pages, into.pageId);
+  const places: Array<SelectOption<'here' | 'new'>> = [
+    ...(page && takesCsv(page)
+      ? [
+          {
+            value: 'here' as const,
+            label: displayTitle(page),
+            detail: t(page.kind === 'database' ? 'csvImport.inDatabase' : 'csvImport.onPage'),
+          },
+        ]
+      : []),
+    {
+      value: 'new',
+      label: t('csvImport.newPage'),
+      detail: beside
+        ? t('csvImport.newPageIn', { page: displayTitle(state.pages[beside]) })
+        : t('csvImport.newPageTop'),
+    },
+  ];
 
   const targets: Array<SelectOption<string>> = [
     { value: 'title', label: t('csvImport.asName') },
@@ -96,7 +129,7 @@ export function CsvDialog({
     const done = dbId
       ? mergeCsvIntoDatabase(dbId, header, rows, mapping, matchByName)
       : importCsvAsDatabase(
-          'parentId' in into ? into.parentId : null,
+          here && into.pageId ? { on: into.pageId } : { parentId: beside },
           title.trim() || fileName,
           header,
           rows,
@@ -107,11 +140,7 @@ export function CsvDialog({
 
   return (
     <Dialog
-      title={
-        page
-          ? t('csvImport.mergeTitle', { file: fileName, database: displayTitle(page) })
-          : t('csvImport.title', { file: fileName })
-      }
+      title={t('csvImport.title', { file: fileName })}
       size="large"
       onClose={closeDialog}
       footer={
@@ -130,17 +159,39 @@ export function CsvDialog({
       }
     >
       <div className="csv-dialog">
-        {!dbId && (
-          <label className="field">
-            <span>{t('csvImport.databaseName')}</span>
-            <input
-              className="text-input"
-              type="text"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
+        <div className="csv-place">
+          <div className="field">
+            <span>{t('csvImport.location')}</span>
+            <Select<'here' | 'new'>
+              label={t('csvImport.location')}
+              value={here ? 'here' : 'new'}
+              options={places}
+              onChange={(value) => start(value === 'here', headed)}
             />
+          </div>
+          {!dbId && (
+            <label className="field">
+              <span>{t('csvImport.databaseName')}</span>
+              <input
+                className="text-input"
+                type="text"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            </label>
+          )}
+        </div>
+        <div className="csv-step">
+          <h3>{t('csvImport.map')}</h3>
+          <label className="field-inline">
+            <Switch
+              label={t('csvImport.firstRow')}
+              checked={headed}
+              onChange={(value) => start(here, value)}
+            />
+            <span>{t('csvImport.firstRow')}</span>
           </label>
-        )}
+        </div>
         <p className="muted small">{t('csvImport.intro')}</p>
         {dropped > 0 && (
           <p className="field-error">{t('csvImport.dropped', { count: rows.length, dropped })}</p>

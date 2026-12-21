@@ -11,7 +11,7 @@ import {
   findJournal,
   JOURNAL_TITLE,
 } from '../core/daily';
-import { fileIdsInDoc, remapFileIds } from '../core/doc';
+import { fileIdsInDoc, isBlankBlock, isBlankDoc, remapFileIds } from '../core/doc';
 import { parseCsv } from '../core/importer';
 import { canvasDoc, emptyCanvas } from '../core/canvas';
 import type { Command } from '../core/commands';
@@ -19,7 +19,17 @@ import { applyCsvMapping, databaseFromCsv } from '../core/csvMerge';
 import type { CsvTarget } from '../core/csvMerge';
 import { defaultDatabase, fileIdsInProperties, findDatabaseOf, rowsOf } from '../core/database';
 import { displayTitle } from '../core/model';
-import type { FileId, FileMeta, PageId, PageKind, PropValue, Snapshot } from '../core/model';
+import type {
+  DocNode,
+  FileId,
+  FileMeta,
+  PageId,
+  PageKind,
+  PageMeta,
+  PropValue,
+  Snapshot,
+  WorkspaceState,
+} from '../core/model';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
 import { buildSite, docToHtml, standalonePage } from '../core/site';
 import {
@@ -1036,25 +1046,60 @@ export function message(error: unknown): string {
 // a csv has at most this many of its lines read, so a huge file can't stall the app
 const MAX_CSV_ROWS = 5000;
 
-// a picked csv's header and lines, or null once a toast has said why there is nothing to read
-export async function readCsvFile(
-  file: Pick<File, 'name' | 'size' | 'text'>,
-): Promise<{ fileName: string; header: string[]; rows: string[][]; dropped: number } | null> {
+export interface CsvFile {
+  fileName: string;
+  lines: string[][];
+  // how many lines were past the most that are read
+  dropped: number;
+}
+
+// a picked csv's lines, or null once a toast has said why there is nothing to read
+async function readCsvFile(file: Pick<File, 'name' | 'size' | 'text'>): Promise<CsvFile | null> {
   if (file.size > MAX_IMPORT_BYTES) {
     toast(t('toasts.importTooLarge'), { tone: 'error' });
     return null;
   }
-  const [header, ...body] = parseCsv(await file.text());
-  if (!header || body.length === 0) {
+  const lines = parseCsv(await file.text());
+  if (lines.length === 0) {
     toast(t('toasts.csvEmpty'), { tone: 'error' });
     return null;
   }
-  return {
-    fileName: file.name,
-    header,
-    rows: body.slice(0, MAX_CSV_ROWS),
-    dropped: Math.max(0, body.length - MAX_CSV_ROWS),
-  };
+  // the first line is most often the names of the columns
+  const kept = lines.slice(0, MAX_CSV_ROWS + 1);
+  return { fileName: file.name, lines: kept, dropped: lines.length - kept.length };
+}
+
+// whether the rows of a csv can go on a page itself: into a database, or on an ordinary page as a database shown
+// there. the text of a locked page can't be added to
+export function takesCsv(page: PageMeta | undefined): boolean {
+  return page?.kind === 'database' ? page.database !== null : page?.kind === 'page' && !page.encrypted;
+}
+
+// asks for a csv's columns to be mapped. on a page that has something on it already it first asks whether the
+// rows go there or on a page of their own, the way notion does
+export async function importCsv(
+  file: Pick<File, 'name' | 'size' | 'text'>,
+  pageId: PageId | null,
+): Promise<void> {
+  const csv = await readCsvFile(file);
+  if (!csv) return;
+  commitEditors();
+  const state = getState();
+  const page = pageId ? state.pages[pageId] : undefined;
+  const open = (here: boolean) => openDialog({ kind: 'csv', ...csv, into: { pageId, here } });
+  if (!page || !takesCsv(page)) return open(false);
+  const started =
+    page.kind === 'database' ? rowsOf(state, page.id).length > 0 : !isBlankDoc(state.docs[page.id]);
+  if (!started) return open(true);
+  confirmAction({
+    title: t('csvImport.askTitle'),
+    body: t(page.kind === 'database' ? 'csvImport.askDatabase' : 'csvImport.askPage', {
+      page: displayTitle(page),
+    }),
+    confirmLabel: t('csvImport.askNew'),
+    onConfirm: () => open(false),
+    other: { label: t('csvImport.askHere'), run: () => open(true) },
+  });
 }
 
 // the rows of a csv added to a database, once its columns are mapped to the database's properties
@@ -1062,9 +1107,7 @@ export async function importCsvIntoDatabase(dbId: PageId): Promise<void> {
   const page = getState().pages[dbId];
   if (page?.kind !== 'database' || !page.database) return;
   const [file] = await pickFiles('.csv,text/csv', false);
-  if (!file) return;
-  const csv = await readCsvFile(file);
-  if (csv) openDialog({ kind: 'csv', ...csv, into: { dbId } });
+  if (file) await importCsv(file, dbId);
 }
 
 // the mapped rows of a csv added to a database. with matchByName a line naming a row the database has fills
@@ -1121,17 +1164,38 @@ export function mergeCsvIntoDatabase(
   return true;
 }
 
-// a csv as a database of its own under parentId, named after its file, its columns mapped to new properties
+// where a page made beside another goes: in the same place, or beside the database when the other is one of its rows
+export function besidePage(pages: WorkspaceState['pages'], pageId: PageId | null): PageId | null {
+  let parentId = pageId ? (pages[pageId]?.parentId ?? null) : null;
+  while (parentId && pages[parentId]?.kind === 'database') parentId = pages[parentId]!.parentId;
+  return parentId;
+}
+
+// a csv as a database of its own, named after its file, its columns mapped to new properties. it goes under
+// parentId, or is shown at the end of the page given as on, which is then the one it is under
 export function importCsvAsDatabase(
-  parentId: PageId | null,
+  place: { parentId: PageId | null } | { on: PageId },
   title: string,
   header: string[],
   rows: string[][],
   mapping: CsvTarget[],
 ): PageId | null {
+  const on = 'on' in place ? place.on : null;
+  const parentId = 'on' in place ? place.on : place.parentId;
+  // what is being written on the page is kept, the database goes after it
+  commitEditors();
+  const below = on ? (getState().docs[on]?.content ?? []) : [];
+  const last = below[below.length - 1];
   const made = databaseFromCsv(header, rows, mapping, newId);
   const id = newId();
   const now = Date.now();
+  const link: DocNode = { type: 'pageLink', attrs: { id, label: title, embed: true } };
+  const content: DocNode[] = [
+    ...(last && isBlankBlock(last) ? below.slice(0, -1) : below),
+    { type: 'paragraph', content: [link] },
+    { type: 'paragraph' },
+  ];
+  const shown: Command[] = on ? [{ type: 'page.setDoc', id: on, doc: { type: 'doc', content }, now }] : [];
   const result = runAll([
     {
       type: 'page.create',
@@ -1152,10 +1216,11 @@ export function importCsvAsDatabase(
       properties: row.values,
       index,
     })),
+    ...shown,
   ]);
   if (!result.ok) return null;
   expandPage(parentId);
-  openPage(id);
+  openPage(on ?? id);
   toast(t('toasts.csvImported', { count: made.rows.length, database: displayTitle({ title }) }));
   return id;
 }

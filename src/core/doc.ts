@@ -60,6 +60,15 @@ function readableDate(key: string): string {
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+// a line with nothing on it, and a page nothing was written on yet
+export function isBlankBlock(node: DocNode): boolean {
+  return node.type === 'paragraph' && !node.content?.length;
+}
+
+export function isBlankDoc(doc: DocNode | undefined): boolean {
+  return (doc?.content ?? []).every(isBlankBlock);
+}
+
 export function inlineText(node: DocNode): string {
   if (node.type === 'text') return node.text ?? '';
   if (node.type === 'hardBreak') return '\n';

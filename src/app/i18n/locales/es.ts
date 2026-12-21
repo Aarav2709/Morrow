@@ -2690,7 +2690,6 @@ export const es: TranslationSchema = {
   },
   csvImport: {
     title: 'Importar {file}',
-    mergeTitle: 'Importar {file} en {database}',
     databaseName: 'Nombre de la base de datos',
     intro:
       'Elige adónde va cada columna del archivo: el nombre de cada fila, una propiedad, una propiedad nueva o ninguna parte.',
@@ -2712,6 +2711,21 @@ export const es: TranslationSchema = {
     toAdd: 'Filas que se añaden: {count}',
     toUpdate: 'Filas que se actualizan: {count}',
     import: 'Importar',
+    askTitle: '¿Importar en una página nueva?',
+    askDatabase:
+      '«{page}» ya tiene filas. El archivo puede ser una base de datos en su propia página, o sus filas pueden añadirse después de las que hay aquí.',
+    askPage:
+      'Ya hay algo en «{page}». El archivo puede ser una base de datos en su propia página, o una base de datos que se muestra al final de esta.',
+    askNew: 'Sí, continuar',
+    askHere: 'No, importar aquí',
+    location: 'Dónde se importa',
+    inDatabase: 'Se añade después de sus filas',
+    onPage: 'Como base de datos al final de esta página',
+    newPage: 'Página nueva',
+    newPageIn: 'En {page}',
+    newPageTop: 'Con las demás páginas de la bóveda',
+    map: 'Asignar los encabezados del CSV',
+    firstRow: 'La primera fila es el encabezado',
   },
   buttons: {
     untitled: 'Botón',

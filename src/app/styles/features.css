@@ -5654,6 +5654,30 @@ video.file-preview-player {
 .csv-dialog p {
   margin: 0;
 }
+.csv-place {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.csv-place .select-button {
+  max-width: none;
+  width: 100%;
+}
+.csv-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-top: 6px;
+}
+.csv-step h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.csv-step .field-inline {
+  margin: 0;
+}
 .csv-map {
   display: flex;
   flex-direction: column;

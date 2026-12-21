@@ -5,6 +5,7 @@ import {
   databaseFromCsv,
   matchRows,
   pickTarget,
+  splitCsv,
   suggestMapping,
   unreadableCells,
 } from './csvMerge';
@@ -35,6 +36,18 @@ const rows = [
   ['Dune', 'Read', '412', 'about sand and spice', '9', ''],
   ['Emma', 'Someday', 'very long indeed really', '', '7', ''],
 ];
+
+describe('the lines of a csv', () => {
+  it('are its columns and rows, or all rows when nothing names the columns', () => {
+    const lines = [
+      ['Name', 'Age'],
+      ['Ada', '36', 'London'],
+    ];
+    expect(splitCsv(lines, true)).toEqual({ header: ['Name', 'Age'], rows: [['Ada', '36', 'London']] });
+    expect(splitCsv(lines, false)).toEqual({ header: ['', '', ''], rows: lines });
+    expect(splitCsv([], true)).toEqual({ header: [], rows: [] });
+  });
+});
 
 describe('a csv mapped onto a database', () => {
   it('suggests the first column for the names, matching names for properties and nothing for formulas', () => {

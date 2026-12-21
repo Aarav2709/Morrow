@@ -62,8 +62,16 @@ function ConfirmDialog({ confirm }: { confirm: Confirm }) {
       onClose={cancel}
       footer={
         <>
-          <button type="button" className="button" onClick={cancel}>
-            {t('common.cancel')}
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              if (!confirm.other) return cancel();
+              closeConfirm();
+              confirm.other.run();
+            }}
+          >
+            {confirm.other?.label ?? t('common.cancel')}
           </button>
           <button
             type="button"
@@ -135,8 +143,7 @@ function OpenDialog({ dialog }: { dialog: NonNullable<ReturnType<typeof useUi>['
       return (
         <CsvDialog
           fileName={dialog.fileName}
-          header={dialog.header}
-          rows={dialog.rows}
+          lines={dialog.lines}
           dropped={dialog.dropped}
           into={dialog.into}
         />

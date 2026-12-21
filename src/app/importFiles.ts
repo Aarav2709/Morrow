@@ -8,11 +8,11 @@ import type { NewFile } from '../storage/repository';
 import { htmlFileToMarkdown } from './htmlImport';
 import { dateLocale, t, tp } from './i18n';
 import { ImportJob } from './importJob';
-import { expandPage, MAX_IMPORT_BYTES, message, readCsvFile } from './operations';
+import { expandPage, importCsv, MAX_IMPORT_BYTES, message } from './operations';
 import { desktop } from './platform/desktop';
 import { newId, pickFiles } from './platform/files';
 import { openPage } from './router';
-import { openDialog, setUi, toast } from './ui';
+import { setUi, toast } from './ui';
 import { getSession, getState, run } from './workspace';
 
 interface Picked {
@@ -70,8 +70,7 @@ export async function importMarkdown(parentId: PageId | null = null): Promise<vo
   if (!first) return;
   // a csv picked on its own has its columns mapped first, a csv in a folder or an archive comes in as it is
   if (picked.length === 1 && /\.csv$/i.test(first.name)) {
-    const csv = await readCsvFile({ ...first, text: async () => decode(await first.bytes()) });
-    if (csv) openDialog({ kind: 'csv', ...csv, into: { parentId } });
+    await importCsv({ ...first, text: async () => decode(await first.bytes()) }, parentId);
     return;
   }
   const native = desktop?.imports;

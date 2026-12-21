@@ -2666,7 +2666,6 @@ export const en = {
   },
   csvImport: {
     title: 'Import {file}',
-    mergeTitle: 'Import {file} into {database}',
     databaseName: 'Database name',
     intro:
       'Choose where each column of the file goes: the name of each row, a property, a new property or nowhere.',
@@ -2688,6 +2687,21 @@ export const en = {
     toAdd: 'Rows to add: {count}',
     toUpdate: 'Rows to update: {count}',
     import: 'Import',
+    askTitle: 'Import into new page?',
+    askDatabase:
+      '“{page}” already has rows. The file can become a database page of its own, or its rows can be added after the ones here.',
+    askPage:
+      'There is already something on “{page}”. The file can become a database page of its own, or a database shown at the end of this page.',
+    askNew: 'Yes, continue',
+    askHere: 'No, import here',
+    location: 'Import location',
+    inDatabase: 'Added after the rows it has',
+    onPage: 'As a database at the end of this page',
+    newPage: 'New page',
+    newPageIn: 'In {page}',
+    newPageTop: 'With the other pages of the vault',
+    map: 'Map CSV headers',
+    firstRow: 'First row is header',
   },
   buttons: {
     untitled: 'Button',

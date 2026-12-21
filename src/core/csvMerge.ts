@@ -52,6 +52,14 @@ export function csvFillable(prop: PropDef): boolean {
   return FROM_TEXT.includes(prop.type);
 }
 
+// the lines of a csv as the names of its columns and its rows. without a line of names there is an empty name for
+// each column the longest line has
+export function splitCsv(lines: string[][], headed: boolean): { header: string[]; rows: string[][] } {
+  if (headed) return { header: lines[0] ?? [], rows: lines.slice(1) };
+  const columns = lines.reduce((most, line) => Math.max(most, line.length), 0);
+  return { header: Array.from({ length: columns }, () => ''), rows: lines };
+}
+
 export function columnName(header: string[], column: number): string {
   return header[column]?.trim() || `Column ${column + 1}`;
 }

@@ -61,7 +61,82 @@ function button(text: string): HTMLButtonElement {
   return found;
 }
 
+const location = () => document.body.querySelector<HTMLButtonElement>('[aria-label="Import location"]')!;
+
 describe('the csv dialog', () => {
+  it('adds every line after the rows there are, also one of the same name, without a line of names', async () => {
+    const session = await start();
+    const lines = [
+      ['Dune', '412'],
+      ['Emma', '474', 'Austen'],
+    ];
+    await render({ fileName: 'books.csv', lines, dropped: 0, into: { pageId: 'db', here: true } });
+    // the first line is taken for the names until it is said not to be
+    expect(document.body.querySelector('.csv-summary')?.textContent).toBe('Rows to add: 1');
+    await act(async () =>
+      document.body.querySelector<HTMLButtonElement>('[aria-label="First row is header"]')!.click(),
+    );
+    expect(document.body.querySelector('.csv-summary')?.textContent).toBe('Rows to add: 2');
+    const names = [...document.body.querySelectorAll('.csv-map-column strong')].map((el) => el.textContent);
+    expect(names).toEqual(['Column 1', 'Column 2', 'Column 3']);
+    await act(async () =>
+      document.body.querySelector<HTMLButtonElement>('[aria-label="Where Column 2 goes"]')!.click(),
+    );
+    await act(async () => button('PagesNumber').click());
+    await act(async () => button('Import').click());
+    const rows = childrenOf(session.getState().pages, 'db');
+    expect(rows.map((row) => [row.title, row.properties.pages])).toEqual([
+      ['Dune', 1],
+      ['Dune', 412],
+      ['Emma', 474],
+    ]);
+    await session.close();
+  });
+
+  it('can go to a page of its own instead, or be shown on the page it was imported on', async () => {
+    const session = await start();
+    const lines = [
+      ['Name', 'Pages'],
+      ['Emma', '474'],
+    ];
+    await render({ fileName: 'books.csv', lines, dropped: 0, into: { pageId: 'db', here: true } });
+    expect(document.body.querySelector('[aria-label="Where Pages goes"]')?.textContent).toBe('Pages');
+    await act(async () => location().click());
+    await act(async () => button('New pageWith the other pages of the vault').click());
+    // the columns are matched again, to a database that is not there yet
+    expect(document.body.querySelector('[aria-label="Where Pages goes"]')?.textContent).toBe('New property');
+    await act(async () => button('Import').click());
+    let pages = session.getState().pages;
+    const alone = Object.values(pages).find((page) => page.title === 'books')!;
+    expect(alone).toMatchObject({ kind: 'database', parentId: null });
+    expect(childrenOf(pages, 'db')).toHaveLength(1);
+
+    await act(async () => root?.unmount());
+    document.body.innerHTML = '';
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Notes' }] }, { type: 'paragraph' }],
+    };
+    session.executeAll([
+      { type: 'page.create', id: 'note', parentId: null, title: 'Note', now: 1 },
+      { type: 'page.setDoc', id: 'note', doc, now: 1 },
+    ]);
+    await render({ fileName: 'more.csv', lines, dropped: 0, into: { pageId: 'note', here: true } });
+    await act(async () => button('Import').click());
+    pages = session.getState().pages;
+    const shown = Object.values(pages).find((page) => page.title === 'more')!;
+    expect(shown).toMatchObject({ kind: 'database', parentId: 'note' });
+    expect(session.getState().docs.note!.content).toEqual([
+      doc.content[0],
+      {
+        type: 'paragraph',
+        content: [{ type: 'pageLink', attrs: { id: shown.id, label: 'more', embed: true } }],
+      },
+      { type: 'paragraph' },
+    ]);
+    await session.close();
+  });
+
   it('maps a column by hand and fills the row a line names', async () => {
     const session = await start();
     const header = ['Title', 'Length', 'Shelf'];
@@ -69,9 +144,16 @@ describe('the csv dialog', () => {
       ['Dune', '412', 'Sci-fi'],
       ['Emma', 'long', 'Classics'],
     ];
-    openDialog({ kind: 'csv', fileName: 'books.csv', header, rows, dropped: 0, into: { dbId: 'db' } });
-    await render({ fileName: 'books.csv', header, rows, dropped: 0, into: { dbId: 'db' } });
-    expect(document.body.querySelector('h2')?.textContent).toBe('Import books.csv into Books');
+    const props = {
+      fileName: 'books.csv',
+      lines: [header, ...rows],
+      dropped: 0,
+      into: { pageId: 'db', here: true },
+    };
+    openDialog({ kind: 'csv', ...props });
+    await render(props);
+    expect(document.body.querySelector('h2')?.textContent).toBe('Import books.csv');
+    expect(location().textContent).toBe('Books');
     // Length has no property of that name, so it starts as a new one, and is mapped onto Pages by hand
     const length = document.body.querySelector<HTMLButtonElement>('[aria-label="Where Length goes"]')!;
     expect(length.textContent).toBe('New property');
@@ -102,9 +184,11 @@ describe('the csv dialog', () => {
   it('leaves the database and its rows as they were when the file says nothing new', async () => {
     const session = await start();
     const before = session.getState().pages;
-    const header = ['Name', 'Pages'];
-    const rows = [['dune', '1']];
-    await render({ fileName: 'books.csv', header, rows, dropped: 0, into: { dbId: 'db' } });
+    const lines = [
+      ['Name', 'Pages'],
+      ['dune', '1'],
+    ];
+    await render({ fileName: 'books.csv', lines, dropped: 0, into: { pageId: 'db', here: true } });
     await act(async () =>
       document.body
         .querySelector<HTMLButtonElement>('[aria-label="Update rows with the same name"]')!
@@ -120,9 +204,11 @@ describe('the csv dialog', () => {
 
   it('makes a csv picked on its own a database named as typed', async () => {
     const session = await start();
-    const header = ['Task', 'Due'];
-    const rows = [['Call', '2024-03-05']];
-    await render({ fileName: 'todo.csv', header, rows, dropped: 7, into: { parentId: null } });
+    const lines = [
+      ['Task', 'Due'],
+      ['Call', '2024-03-05'],
+    ];
+    await render({ fileName: 'todo.csv', lines, dropped: 7, into: { pageId: null, here: false } });
     expect(document.body.textContent).toContain('Only the first 1 lines are imported, 7 more are left out.');
     const name = document.body.querySelector<HTMLInputElement>('.csv-dialog input.text-input')!;
     expect(name.value).toBe('todo');
