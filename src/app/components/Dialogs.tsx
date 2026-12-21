@@ -13,6 +13,7 @@ import { CsvDialog } from './database/CsvDialog';
 import { EmojiPicker } from './EmojiPicker';
 import { EncryptDialog } from './EncryptDialog';
 import { HistoryDialog } from './HistoryDialog';
+import { ImportDialog } from './ImportDialog';
 import { MathDialog } from './MathDialog';
 import { NewVaultDialog } from './NewVaultDialog';
 import { Dialog } from './primitives';
@@ -38,11 +39,12 @@ function PageIconPicker({ pageId }: { pageId: PageId }) {
 }
 
 export function Dialogs() {
-  const { dialog, confirm } = useUi();
+  const { dialog, confirm, importing } = useUi();
   return (
     <>
       {dialog && <OpenDialog dialog={dialog} />}
       {confirm && <ConfirmDialog confirm={confirm} />}
+      {importing && <ImportDialog job={importing} />}
     </>
   );
 }

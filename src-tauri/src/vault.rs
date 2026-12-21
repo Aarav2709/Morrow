@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;
@@ -501,15 +502,32 @@ fn random_hex(len: usize) -> String {
 
 // writes beside the target first, so a crash never leaves half a file
 fn write_atomic(absolute: &Path, data: &[u8]) -> Result<()> {
+    fill_atomic(absolute, |file| {
+        file.write_all(data).map_err(err)?;
+        Ok(true)
+    })
+    .map(|_| ())
+}
+
+// the same with whatever writes the file, which can say there is nothing to write after all
+fn fill_atomic(absolute: &Path, fill: impl FnOnce(&mut fs::File) -> Result<bool>) -> Result<bool> {
     check_real(absolute)?;
     let parent = absolute.parent().ok_or("Invalid path.")?;
     fs::create_dir_all(parent).map_err(err)?;
     let temp = parent.join(format!("{TEMP_MARK}{}", random_hex(12)));
-    fs::write(&temp, data).map_err(err)?;
-    fs::rename(&temp, absolute).map_err(|error| {
+    let filled = fs::File::create(&temp)
+        .map_err(err)
+        .and_then(|mut file| fill(&mut file))
+        .and_then(|filled| {
+            if filled {
+                fs::rename(&temp, absolute).map_err(err)?;
+            }
+            Ok(filled)
+        });
+    if !matches!(filled, Ok(true)) {
         let _ = fs::remove_file(&temp);
-        err(error)
-    })
+    }
+    filled
 }
 
 fn some<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
@@ -689,11 +707,30 @@ pub fn read_bytes(relative: &str) -> Option<Vec<u8>> {
 }
 
 pub fn create_file(relative: &str, data: &[u8]) -> Result<()> {
+    write_atomic(&new_file(relative)?, data)
+}
+
+// a new file written by what is given, false when that had nothing to write and there is no file
+pub fn create_with(
+    relative: &str,
+    fill: impl FnOnce(&mut fs::File) -> Result<bool>,
+) -> Result<bool> {
+    fill_atomic(&new_file(relative)?, fill)
+}
+
+// a file made a moment ago for something that did not go through, which has no place in the trash
+pub fn discard(relative: &str) -> Result<()> {
+    let absolute = resolve(relative)?;
+    check_real(&absolute)?;
+    fs::remove_file(absolute).map_err(err)
+}
+
+fn new_file(relative: &str) -> Result<PathBuf> {
     let absolute = resolve(relative)?;
     if exists(&absolute) {
         return Err("A file with that name already exists.".into());
     }
-    write_atomic(&absolute, data)
+    Ok(absolute)
 }
 
 // a file the person changed in morrow, such as a pdf they highlighted, written over the one that is there.

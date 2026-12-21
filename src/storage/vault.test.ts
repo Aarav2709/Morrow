@@ -571,6 +571,37 @@ describe('where new pictures and files go', () => {
     data: new TextEncoder().encode('PNG').buffer as ArrayBuffer,
   });
 
+  it('has a file too large to hold written where it goes, and forgets one that could not be', async () => {
+    const vault = new MemoryVault({ 'Top.md': 't\n', 'attachments/clip.mp4': 'here already' });
+    const repository = new VaultRepository(vault, newId);
+    const opened = await WorkspaceSession.open(repository, { delayMs: 0 });
+    if (!opened.ok) throw new Error(opened.error);
+    const { meta } = png('clip.mp4');
+    const asked: string[] = [];
+    const write = async (path: string) => {
+      asked.push(path);
+      if (asked.length === 2) return false;
+      await vault.createFile(path, new ArrayBuffer(2));
+      return true;
+    };
+    const stored = await opened.value.addFiles([
+      { meta, write },
+      { meta, write },
+      { meta, write },
+    ]);
+    // each has a name of its own before any of them is there
+    expect(asked).toEqual(['attachments/clip 2.mp4', 'attachments/clip 3.mp4', 'attachments/clip 4.mp4']);
+    expect(stored).toMatchObject({ ok: true, value: asked.map((id) => ({ id })) });
+    // the name of the one that could not be written is free again
+    const [next] = await repository.putFiles([png('clip.mp4')]);
+    expect(next!.id).toBe('attachments/clip 3.mp4');
+    const failed = await opened.value.addFiles([
+      { meta, write: () => Promise.reject(new Error('disk full')) },
+    ]);
+    expect(failed).toEqual({ ok: false, error: 'The file could not be saved: disk full' });
+    await opened.value.close();
+  });
+
   it('puts them beside the note, in a folder for the note, or in the vault folder', async () => {
     const vault = new MemoryVault({ 'Recipes.md': 'r\n', 'Recipes/Quince Syrup.md': 'q\n', 'Top.md': 't\n' });
     const repository = new VaultRepository(vault, newId);

@@ -2241,6 +2241,37 @@ span.prop-place-cell {
     grid-template-columns: 1fr;
   }
 }
+/* how far an import is */
+.import-dialog .dialog-header h2 {
+  overflow-wrap: anywhere;
+}
+.import-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.import-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 160ms linear;
+}
+.import-bar.is-waiting > span {
+  width: 30%;
+  animation: import-waiting 1.4s ease-in-out infinite alternate;
+}
+@keyframes import-waiting {
+  to {
+    transform: translateX(233%);
+  }
+}
+.import-step {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
 .new-vault {
   display: flex;
   flex-direction: column;

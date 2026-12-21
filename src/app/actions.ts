@@ -57,7 +57,6 @@ import {
   exportBackup,
   exportPageMarkdown,
   exportPagePdf,
-  importMarkdown,
   openToday,
   publishSite,
   restoreBackup,
@@ -85,6 +84,7 @@ import { activeRoute, navigate } from './router';
 import { pluginActions } from './plugins/registry';
 import { getUi, openDialog, setUi, toast } from './ui';
 import { t } from './i18n';
+import { importMarkdown } from './importFiles';
 import { getState } from './workspace';
 import {
   createAcpSession,

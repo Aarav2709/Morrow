@@ -63,7 +63,14 @@ import {
 import { movedPath, planMoves, replayRename, withFolderMove } from '../core/vault/plan';
 import type { FolderMoves, VaultOp, VaultOpResult } from '../core/vault/plan';
 import type { LoadedWorkspace } from '../core/migrations';
-import type { ExternalPatch, FilePlace, StoredFile, WorkspaceRepository, WriteBatch } from './repository';
+import type {
+  ExternalPatch,
+  FilePlace,
+  NewFile,
+  StoredFile,
+  WorkspaceRepository,
+  WriteBatch,
+} from './repository';
 import type { VaultBridge, VaultChange } from './vaultBridge';
 
 export const REGISTRY_PATH = `${MORROW_DIR}/workspace.json`;
@@ -754,9 +761,10 @@ export class VaultRepository implements WorkspaceRepository {
     return joinPath(ATTACHMENTS_DIR, safeFileName(basename(placement.folder), 80));
   }
 
-  async putFiles(files: StoredFile[], place?: FilePlace): Promise<FileMeta[]> {
+  async putFiles(files: NewFile[], place?: FilePlace): Promise<FileMeta[]> {
     const folder = this.attachmentFolder(place);
     const metas: FileMeta[] = [];
+    const writing: Promise<void>[] = [];
     for (const file of files) {
       const dot = file.meta.name.lastIndexOf('.');
       const ext =
@@ -772,10 +780,25 @@ export class VaultRepository implements WorkspaceRepository {
       for (let n = 2; this.others.has(path) || (await this.bridge.exists(path)); n++) {
         path = joinPath(folder, `${base} ${n}${ext}`);
       }
-      await this.bridge.createFile(path, file.data);
-      this.others.add(path);
+      if ('write' in file) {
+        // its place is taken before it is written, so that several can be at once
+        this.others.add(path);
+        writing.push(
+          file
+            .write(path)
+            .catch((error: unknown) => {
+              this.others.delete(path);
+              throw error;
+            })
+            .then((written) => void (written || this.others.delete(path))),
+        );
+      } else {
+        await this.bridge.createFile(path, file.data);
+        this.others.add(path);
+      }
       metas.push({ ...file.meta, id: path, name: basename(path) });
     }
+    await Promise.all(writing);
     return metas;
   }
 

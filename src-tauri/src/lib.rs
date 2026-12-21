@@ -6,6 +6,7 @@
 #[cfg(desktop)]
 mod acp;
 mod ai;
+mod archive;
 mod background;
 mod cloud;
 #[cfg(target_os = "android")]
@@ -21,6 +22,7 @@ mod vault;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{
     AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -939,6 +941,113 @@ fn json_bytes(value: &Value) -> Option<Vec<u8>> {
         }
         _ => None,
     }
+}
+
+// what can be imported, and the files picked last. only those can be read from outside the vault
+const IMPORTABLE: [&str; 9] = [
+    "md", "markdown", "mdown", "txt", "html", "htm", "csv", "pdf", "zip",
+];
+static IMPORTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+fn picked_import(path: &str) -> Res<PathBuf> {
+    IMPORTS
+        .lock()
+        .ok()
+        .and_then(|picked| {
+            picked
+                .iter()
+                .find(|file| file.to_string_lossy() == path)
+                .cloned()
+        })
+        .ok_or_else(|| "Not a file picked to import.".into())
+}
+
+// asks which files to import and gives their names and sizes. nothing of them is read yet
+#[tauri::command]
+async fn import_pick<R: Runtime>(app: AppHandle<R>, title: String, label: String) -> Vec<Value> {
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .add_filter(label, &IMPORTABLE);
+    #[cfg(desktop)]
+    if let Some(window) = main_window(&app) {
+        dialog = dialog.set_parent(&window);
+    }
+    let (send, receive) = tokio::sync::oneshot::channel();
+    dialog.pick_files(move |paths| {
+        let _ = send.send(paths);
+    });
+    let picked: Vec<PathBuf> = receive
+        .await
+        .ok()
+        .flatten()
+        .into_iter()
+        .flatten()
+        .filter_map(|path| path.into_path().ok())
+        .collect();
+    let files = picked
+        .iter()
+        .map(|path| {
+            json!({
+                "path": path.to_string_lossy(),
+                "name": path.file_name().map(|name| name.to_string_lossy()),
+                "size": std::fs::metadata(path).map(|info| info.len()).unwrap_or(0),
+            })
+        })
+        .collect();
+    if let Ok(mut imports) = IMPORTS.lock() {
+        *imports = picked;
+    }
+    files
+}
+
+#[tauri::command]
+async fn import_read(path: String) -> Res<Response> {
+    let file = picked_import(&path)?;
+    blocking(move || std::fs::read(file))
+        .await?
+        .map(Response::new)
+        .map_err(|error| error.to_string())
+}
+
+// zips picked to import, read where they are rather than into memory: what is in them, then each file
+#[tauri::command]
+async fn archive_open(paths: Vec<String>) -> Res<Vec<Value>> {
+    let files = paths
+        .iter()
+        .map(|path| picked_import(path))
+        .collect::<Res<Vec<PathBuf>>>()?;
+    blocking(move || archive::open(&files)).await?
+}
+
+#[tauri::command]
+async fn archive_read(indexes: Vec<usize>) -> Res<Response> {
+    blocking(move || archive::read(&indexes))
+        .await?
+        .map(Response::new)
+}
+
+// a file copied from the zip into the vault. a large one says how far it is every few megabytes
+#[tauri::command]
+async fn archive_save<R: Runtime>(app: AppHandle<R>, index: usize, path: String) -> Res<bool> {
+    const STEP: u64 = 8 * 1024 * 1024;
+    let told = std::cell::Cell::new(0);
+    blocking(move || {
+        archive::save(index, &path, |done| {
+            if done >= told.get() + STEP {
+                told.set(done);
+                to_window(&app, "archive:progress", json!([index, done]));
+            }
+        })
+    })
+    .await?
+}
+
+// lets go of the zip, taking what was copied from it out of the vault again unless the import went through
+#[tauri::command]
+async fn archive_close(keep: bool) -> Res<()> {
+    blocking(move || archive::close(keep)).await.map(|_| ())
 }
 
 // a file the interface made, such as an export or a backup, saved where the person picks
@@ -2042,6 +2151,12 @@ pub fn run() {
             show_backups,
             write_backup,
             notify,
+            import_pick,
+            import_read,
+            archive_open,
+            archive_read,
+            archive_save,
+            archive_close,
             save_file,
             export_pdf,
             export_png,
@@ -2120,6 +2235,8 @@ pub fn run() {
                 #[cfg(desktop)]
                 acp::kill_all();
                 sync::close();
+                // an import cut off by closing the window leaves nothing half done
+                archive::close(false);
                 vault::close();
             }
         });

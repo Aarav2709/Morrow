@@ -29,10 +29,10 @@ import {
   emptyOldTrash,
   exportAllMarkdown,
   exportBackup,
-  importMarkdown,
   restoreBackup,
   unusedFiles,
 } from '../operations';
+import { importMarkdown } from '../importFiles';
 import { formatBytes } from '../platform/attachments';
 import { canOpenFolders, desktop, isMobile } from '../platform/desktop';
 import type { BackgroundSettings } from '../platform/desktop';

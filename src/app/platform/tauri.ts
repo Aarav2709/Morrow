@@ -6,7 +6,7 @@ import type { LineKey } from './lineKeys';
 import { listen } from '@tauri-apps/api/event';
 import { Image } from '@tauri-apps/api/image';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { BackgroundSettings, DesktopBridge, PageHead } from './desktop';
+import type { BackgroundSettings, DesktopBridge, DesktopImportsApi, PageHead } from './desktop';
 
 interface NativeInfo {
   version: string;
@@ -72,6 +72,45 @@ async function bytesOrNull(command: string, args: Record<string, unknown>): Prom
   } catch {
     return null;
   }
+}
+
+// files sent one after another, each after its length, which is the largest number there is for one that
+// could not be read
+function splitFiles(bytes: Uint8Array): Array<Uint8Array | null> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const files: Array<Uint8Array | null> = [];
+  for (let at = 0; at + 4 <= bytes.length;) {
+    const length = view.getUint32(at, true);
+    at += 4;
+    files.push(length === 0xffffffff ? null : bytes.subarray(at, at + length));
+    if (length !== 0xffffffff) at += length;
+  }
+  return files;
+}
+
+function importsApi(): DesktopImportsApi {
+  const watching = new Map<number, (bytes: number) => void>();
+  let subscribed = false;
+  return {
+    pick: (title, label) => invoke('import_pick', { title, label }),
+    read: (path) => bytesOrNull('import_read', { path }),
+    openArchives: (paths) => invoke('archive_open', { paths }),
+    readEntries: async (indexes) =>
+      splitFiles(new Uint8Array(await invoke<ArrayBuffer>('archive_read', { indexes }))),
+    async saveEntry(index, path, progress) {
+      if (!subscribed) {
+        subscribed = true;
+        subscribe<[number, number]>('archive:progress', ([at, bytes]) => watching.get(at)?.(bytes));
+      }
+      if (progress) watching.set(index, progress);
+      try {
+        return await invoke<boolean>('archive_save', { index, path });
+      } finally {
+        watching.delete(index);
+      }
+    },
+    closeArchives: (keep) => invoke('archive_close', { keep }),
+  };
 }
 
 // the unread count drawn as a small circle in the accent colour, which windows lays over morrow's taskbar
@@ -329,6 +368,8 @@ export function tauriBridge(): DesktopBridge | null {
       setEnabled: (enabled) => invoke('mcp_set_enabled', { enabled }),
       isEnabled: () => invoke('mcp_is_enabled'),
     },
+    // a phone's own picker gives files without a path, there they are read whole
+    ...(['win32', 'darwin', 'linux'].includes(info.platform) ? { imports: importsApi() } : {}),
     vault: {
       state: () => invoke('vault_state'),
       choose: (start) => invoke('vault_choose', { start: start ?? null }),

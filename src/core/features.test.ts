@@ -5,7 +5,7 @@ import type { Command } from './commands';
 import { fileIdsInDoc } from './doc';
 import { MAX_SNAPSHOTS_PER_PAGE, snapshotDue, snapshotsToPrune, SNAPSHOT_INTERVAL_MS } from './history';
 import { inlineText } from './doc';
-import { pageLinks, parseCsv, planArchiveImport, readImportedFile } from './importer';
+import { archiveImportSteps, pageLinks, parseCsv, planArchiveImport, readImportedFile } from './importer';
 import { markdownToDoc } from './markdown/parse';
 import { docToMarkdown } from './markdown/serialize';
 import { emptyWorkspace, newPageMeta, SCHEMA_VERSION } from './model';
@@ -242,6 +242,44 @@ describe('notion and folder imports', () => {
     });
     // the property lines notion writes into each row page are dropped, the values live in the database
     expect(plan.docs[byTitle('Middlemarch').id]).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] });
+  });
+
+  it('needs only the size of a file that is not a page, and gives back where it is', () => {
+    const archive = [
+      { path: 'Trip/Plan.md', data: encode('![Map](map.png)\n\n[Ticket](ticket.pdf)') },
+      { path: 'Trip/map.png', size: 5_000_000_000, index: 1 },
+      { path: 'Trip/ticket.pdf', size: 12, index: 2 },
+      { path: 'Trip/unused.mov', size: 900, index: 3 },
+    ];
+    let m = 0;
+    const steps = archiveImportSteps(emptyWorkspace(), archive, null, () => `p${m++}`, 5);
+    // a step for each page, with how much text has been read
+    expect(steps.next()).toEqual({ done: false, value: archive[0]!.data!.length });
+    const end = steps.next();
+    expect(end.done).toBe(true);
+    const files = (end.value as ReturnType<typeof planArchiveImport<(typeof archive)[number]>>).files;
+    expect(files.map(({ meta, entry }) => [meta.name, meta.size, entry.index])).toEqual([
+      ['map.png', 5_000_000_000, 1],
+      ['ticket.pdf', 12, 2],
+    ]);
+  });
+
+  it('gives rows of the same name their own pages in turn', () => {
+    const table = [
+      { path: `List ${id('a')}.csv`, data: encode('Name,Count\nSame,1\nSame,2\nSame,3\n') },
+      { path: `List/Same ${id('b')}.md`, data: encode('# Same\n\nCount: 1\n\nfirst') },
+      { path: `List/Same ${id('c')}.md`, data: encode('# Same\n\nCount: 2\n\nsecond') },
+    ];
+    let m = 0;
+    const made = planArchiveImport(emptyWorkspace(), table, null, () => `p${m++}`, 5);
+    const list = made.pages.find((page) => page.kind === 'database')!;
+    const rows = made.pages.filter((page) => page.parentId === list.id);
+    const count = list.database!.properties[0]!.id;
+    expect(rows.map((row) => [row.properties[count], inlineText(made.docs[row.id]!.content![0]!)])).toEqual([
+      [1, 'first'],
+      [2, 'second'],
+      [3, ''],
+    ]);
   });
 
   it('produces pages the insert command accepts', () => {

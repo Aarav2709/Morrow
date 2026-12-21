@@ -25,7 +25,8 @@ export function Logo({ size = 20 }: { size?: number }) {
 
 interface DialogProps {
   title: string;
-  onClose: () => void;
+  // left out for one that stays until what it shows is over
+  onClose?: () => void;
   children: ReactNode;
   footer?: ReactNode;
   size?: 'small' | 'medium' | 'large';
@@ -68,7 +69,7 @@ export function Dialog({
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        closeRef.current();
+        closeRef.current?.();
       }
       if (event.key === 'Tab' && element) {
         const items = Array.from(
@@ -100,7 +101,7 @@ export function Dialog({
   return createPortal(
     <div
       className="dialog-backdrop"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      onMouseDown={(event) => event.target === event.currentTarget && onClose?.()}
     >
       <div
         ref={ref}
@@ -112,14 +113,16 @@ export function Dialog({
       >
         <header className={`dialog-header${hideTitle ? ' visually-hidden' : ''}`}>
           <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="icon-button dialog-close"
-            aria-label={t('common.close')}
-            onClick={onClose}
-          >
-            <X size={16} />
-          </button>
+          {onClose && (
+            <button
+              type="button"
+              className="icon-button dialog-close"
+              aria-label={t('common.close')}
+              onClick={onClose}
+            >
+              <X size={16} />
+            </button>
+          )}
         </header>
         <div className="dialog-body">{children}</div>
         {footer && <footer className="dialog-footer">{footer}</footer>}

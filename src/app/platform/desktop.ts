@@ -61,6 +61,20 @@ export interface DesktopVaultApi {
   saveSyncBase(peerId: string, files: Record<string, string>): Promise<void>;
 }
 
+// files picked to import, which can be larger than fits in memory
+export interface DesktopImportsApi {
+  // asks which ones, nothing of them is read yet
+  pick(title: string, label: string): Promise<Array<{ path: string; name: string; size: number }>>;
+  read(path: string): Promise<Uint8Array | null>;
+  // zips are read where they are: first what is in them, as if they were one, then each file on its own
+  openArchives(paths: string[]): Promise<Array<{ path: string; size: number; readable: boolean }>>;
+  readEntries(indexes: number[]): Promise<Array<Uint8Array | null>>;
+  // copies a file from the zip into the vault, false when it is damaged. progress is told its bytes so far
+  saveEntry(index: number, path: string, progress?: (bytes: number) => void): Promise<boolean>;
+  // without keep the files copied so far are taken out of the vault again
+  closeArchives(keep: boolean): Promise<void>;
+}
+
 export interface SyncPeer {
   id: string;
   name: string;
@@ -375,6 +389,7 @@ export interface DesktopBridge {
   updates?: DesktopUpdatesApi;
   mcp?: DesktopMcpApi;
   vault?: DesktopVaultApi;
+  imports?: DesktopImportsApi;
   sync?: DesktopSyncApi;
   platform: string;
   version: string;

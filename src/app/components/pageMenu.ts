@@ -43,7 +43,6 @@ import {
   exportPageMarkdown,
   exportPagePdf,
   importCsvIntoDatabase,
-  importMarkdown,
   publishSite,
   revealPage,
   saveAsTemplate,
@@ -53,6 +52,7 @@ import {
   turnIntoDatabase,
   turnIntoPage,
 } from '../operations';
+import { importMarkdown } from '../importFiles';
 import { desktop } from '../platform/desktop';
 import {
   getPreferences,

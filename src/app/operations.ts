@@ -1,7 +1,6 @@
 import { docToDocx } from '../core/docx';
 import type { DocxPicture } from '../core/docx';
-import { htmlFileToMarkdown } from './htmlImport';
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { strToU8, zipSync } from 'fflate';
 import { drawIcons, iconsInDoc } from './iconExport';
 import { mathFonts, mathStyles, renderMathHtml, usesMath } from './mathExport';
 import {
@@ -13,8 +12,7 @@ import {
   JOURNAL_TITLE,
 } from '../core/daily';
 import { fileIdsInDoc, remapFileIds } from '../core/doc';
-import { parseCsv, planArchiveImport } from '../core/importer';
-import type { ArchiveEntry } from '../core/importer';
+import { parseCsv } from '../core/importer';
 import { canvasDoc, emptyCanvas } from '../core/canvas';
 import type { Command } from '../core/commands';
 import { applyCsvMapping, databaseFromCsv } from '../core/csvMerge';
@@ -44,7 +42,6 @@ import {
   createBackup,
   pageMarkdown,
   parseBackup,
-  planMarkdownImport,
   planRestore,
   referencedFileIds,
   safeFileName,
@@ -1029,24 +1026,10 @@ export async function publishSite(rootId: PageId | null = null): Promise<void> {
   }
 }
 
-const MAX_IMPORT_BYTES = 500 * 1024 * 1024;
+// what is read whole has to fit in memory. a zip on a computer is not, see importFiles
+export const MAX_IMPORT_BYTES = 500 * 1024 * 1024;
 
-// notion exports sometimes wrap their parts in further zips
-function unzipAll(data: Uint8Array, depth = 0): ArchiveEntry[] {
-  const entries: ArchiveEntry[] = [];
-  for (const [path, bytes] of Object.entries(unzipSync(data))) {
-    if (path.endsWith('/')) continue;
-    if (/\.zip$/i.test(path) && depth < 2) entries.push(...unzipAll(bytes, depth + 1));
-    else entries.push({ path, data: bytes });
-  }
-  return entries;
-}
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
-}
-
-function message(error: unknown): string {
+export function message(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error';
 }
 
@@ -1054,8 +1037,8 @@ function message(error: unknown): string {
 const MAX_CSV_ROWS = 5000;
 
 // a picked csv's header and lines, or null once a toast has said why there is nothing to read
-async function readCsvFile(
-  file: File,
+export async function readCsvFile(
+  file: Pick<File, 'name' | 'size' | 'text'>,
 ): Promise<{ fileName: string; header: string[]; rows: string[][]; dropped: number } | null> {
   if (file.size > MAX_IMPORT_BYTES) {
     toast(t('toasts.importTooLarge'), { tone: 'error' });
@@ -1175,100 +1158,6 @@ export function importCsvAsDatabase(
   openPage(id);
   toast(t('toasts.csvImported', { count: made.rows.length, database: displayTitle({ title }) }));
   return id;
-}
-
-export async function importMarkdown(parentId: PageId | null = null): Promise<void> {
-  const picked = await pickFiles(
-    '.md,.markdown,.mdown,.txt,.html,.htm,.csv,.pdf,.zip,text/markdown,text/plain,text/html,text/csv,application/pdf,application/zip',
-    true,
-  );
-  if (picked.length === 0) return;
-  // a csv picked on its own has its columns mapped first, a csv in a folder or an archive comes in as it is
-  if (picked.length === 1 && /\.csv$/i.test(picked[0]!.name)) {
-    const csv = await readCsvFile(picked[0]!);
-    if (csv) openDialog({ kind: 'csv', ...csv, into: { parentId } });
-    return;
-  }
-  const tooLarge = picked.filter((file) => file.size > MAX_IMPORT_BYTES);
-  const files = picked.filter((file) => file.size <= MAX_IMPORT_BYTES);
-  try {
-    const entries: ArchiveEntry[] = [];
-    const texts: Array<{ name: string; text: string }> = [];
-    for (const file of files) {
-      if (/\.zip$/i.test(file.name)) entries.push(...unzipAll(new Uint8Array(await file.arrayBuffer())));
-      // a csv becomes a database with a row for each line, the way notion's csv export does
-      else if (/\.csv$/i.test(file.name))
-        entries.push({ path: file.name, data: new Uint8Array(await file.arrayBuffer()) });
-      // a pdf becomes a page of its words, its headings, paragraphs and lists as they look
-      else if (/\.pdf$/i.test(file.name)) {
-        const { pdfToMarkdown } = await import('./pdfImport');
-        const title = file.name.replace(/\.pdf$/i, '');
-        texts.push({
-          name: `${title}.md`,
-          text: `# ${title}\n\n${await pdfToMarkdown(new Uint8Array(await file.arrayBuffer()))}`,
-        });
-      }
-      // html pages come in as the markdown they say, named the same
-      else if (/\.html?$/i.test(file.name))
-        texts.push({
-          name: file.name.replace(/\.html?$/i, '.md'),
-          text: htmlFileToMarkdown(await file.text(), file.name.replace(/\.html?$/i, '')),
-        });
-      else texts.push({ name: file.name, text: await file.text() });
-    }
-    // html pages in a zip, such as notion's html export, are read as markdown beside the files they use
-    for (const [index, entry] of entries.entries()) {
-      if (!/\.html?$/i.test(entry.path)) continue;
-      const name = entry.path
-        .split('/')
-        .pop()!
-        .replace(/\.html?$/i, '');
-      entries[index] = {
-        path: entry.path.replace(/\.html?$/i, '.md'),
-        data: strToU8(htmlFileToMarkdown(strFromU8(entry.data), name)),
-      };
-    }
-    if (entries.length === 0 && texts.length === 0) throw new Error(t('toasts.importTooLarge'));
-    const state = getState();
-    const now = Date.now();
-    const archive = entries.length ? planArchiveImport(state, entries, parentId, newId, now) : null;
-    const loose = texts.length ? planMarkdownImport(state, texts, parentId, newId, now) : null;
-    // attachments are saved first so no imported page points at a file that is not stored
-    const fileIds = new Map<string, string>();
-    if (archive && archive.files.length > 0) {
-      const stored = await getSession().addFiles(
-        archive.files.map((file) => ({ meta: file.meta, data: file.data.slice().buffer as ArrayBuffer })),
-      );
-      if (!stored.ok) throw new Error(stored.error);
-      archive.files.forEach((file, index) => fileIds.set(file.meta.id, stored.value[index]!.id));
-    }
-    const pages = [...(archive?.pages ?? []), ...(loose?.pages ?? [])];
-    if (pages.length === 0) throw new Error(t('toasts.noMarkdownFound'));
-    const docs = Object.fromEntries(
-      Object.entries({ ...archive?.docs, ...loose?.docs }).map(([id, doc]) => [
-        id,
-        remapFileIds(doc, fileIds),
-      ]),
-    );
-    const result = run({ type: 'pages.insert', pages, docs });
-    if (!result.ok) return;
-    expandPage(parentId);
-    const notes = [
-      tooLarge.length ? `${plural(tooLarge.length, 'file')} too large` : '',
-      archive?.files.length ? plural(archive.files.length, 'attachment') : '',
-      ...(archive?.problems ?? []),
-    ].filter(Boolean);
-    const notesStr = notes.length ? ` (${notes.join(', ')})` : '';
-    toast(
-      pages.length === 1
-        ? t('toasts.importedSingle', { notes: notesStr })
-        : t('toasts.importedPlural', { count: pages.length, notes: notesStr }),
-    );
-    const top = pages.filter((page) => page.parentId === parentId);
-    if (top.length === 1) openPage(top[0]!.id);
-  } catch (error) {
-    toast(t('toasts.importFailed', { error: message(error) }), { tone: 'error' });
-  }
 }
 
 export async function restoreBackup(): Promise<void> {

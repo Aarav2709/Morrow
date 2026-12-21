@@ -7,7 +7,7 @@ import type { DocNode, FileId, FileMeta, PageId, Snapshot, WorkspaceState } from
 import { fail, ok } from '../core/result';
 import type { Result } from '../core/result';
 import { openRepository } from './repository';
-import type { ExternalPatch, FilePlace, StoredFile, WorkspaceRepository } from './repository';
+import type { ExternalPatch, FilePlace, NewFile, StoredFile, WorkspaceRepository } from './repository';
 import { SaveQueue } from './saveQueue';
 import type { SaveQueueOptions, SaveStatus } from './saveQueue';
 
@@ -267,7 +267,7 @@ export class WorkspaceSession {
   }
 
   // files are written straight away, a page only references them once they are safely stored
-  async addFiles(files: StoredFile[], place?: FilePlace): Promise<Result<FileMeta[]>> {
+  async addFiles(files: NewFile[], place?: FilePlace): Promise<Result<FileMeta[]>> {
     try {
       return ok(await this.repository.putFiles(files, place));
     } catch (error) {

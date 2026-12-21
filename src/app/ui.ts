@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { PageId } from '../core/model';
+import type { ImportJob } from './importJob';
 
 export type SettingsSection =
   'general' | 'language' | 'appearance' | 'assistant' | 'sync' | 'vault' | 'plugins' | 'about';
@@ -73,6 +74,8 @@ export interface UiState {
   paletteForSide: boolean;
   dialog: Dialog | null;
   confirm: Confirm | null;
+  // an import that takes long enough to show how far it is
+  importing: ImportJob | null;
   toasts: Toast[];
   mobileSidebar: boolean;
   // the hidden sidebar shown over the page while the pointer is on it
@@ -91,6 +94,7 @@ let state: UiState = {
   paletteForSide: false,
   dialog: null,
   confirm: null,
+  importing: null,
   toasts: [],
   mobileSidebar: false,
   sidebarPeek: false,

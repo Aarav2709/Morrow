@@ -5,22 +5,25 @@ import type { ParseOptions } from './markdown/parse';
 import { emptyDoc, newPageMeta } from './model';
 import { readPageText, takeProperties } from './vault/pageFile';
 import type { DocNode, FileMeta, PageId, PageMeta, PropDef, PropValue, WorkspaceState } from './model';
-import { pageIdByTitle } from './search';
-import { childrenOf } from './tree';
+import { foldText } from './search';
+import { childrenOf, livePages } from './tree';
 
+// a file of an archive. pages and tables come with what is in them, any other file only needs its size, as it
+// goes from the archive to where it is kept without passing through here
 export interface ArchiveEntry {
   path: string;
-  data: Uint8Array;
+  data?: Uint8Array;
+  size?: number;
 }
 
-export interface ArchivePlan {
+export interface ArchivePlan<Entry extends ArchiveEntry = ArchiveEntry> {
   pages: PageMeta[];
   docs: Record<PageId, DocNode>;
-  files: Array<{ meta: FileMeta; data: Uint8Array }>;
+  files: Array<{ meta: FileMeta; entry: Entry }>;
   problems: string[];
 }
 
-const MAX_TABLE_ROWS = 1000;
+const MAX_TABLE_ROWS = 5000;
 // notion appends a 32 character hex id to every exported name
 const NOTION_ID = /\s+[0-9a-f]{32}$/i;
 const NOTION_FILE_ID = /([0-9a-f]{32})(?:_all)?$/i;
@@ -209,14 +212,35 @@ export function mimeType(name: string): string {
 }
 
 // turns a notion export or any folder of markdown files into pages, keeping the folder tree
-export function planArchiveImport(
+export function planArchiveImport<Entry extends ArchiveEntry>(
   state: WorkspaceState,
-  entries: ArchiveEntry[],
+  entries: Entry[],
   parentId: PageId | null,
   newId: () => string,
   now: number,
-): ArchivePlan {
+): ArchivePlan<Entry> {
+  const steps = archiveImportSteps(state, entries, parentId, newId, now);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+// the same a page at a time, handing back how much of the text it has read, so that something else can happen
+// in between when there are thousands
+export function* archiveImportSteps<Entry extends ArchiveEntry>(
+  state: WorkspaceState,
+  entries: Entry[],
+  parentId: PageId | null,
+  newId: () => string,
+  now: number,
+): Generator<number, ArchivePlan<Entry>> {
   const decoder = new TextDecoder();
+  let read = 0;
+  const textOf = (entry: Entry) => {
+    read += entry.data?.byteLength ?? 0;
+    return decoder.decode(entry.data);
+  };
   const usable = entries
     .map((entry) => ({ ...entry, path: normalizePath(entry.path) }))
     .filter(
@@ -228,6 +252,7 @@ export function planArchiveImport(
     .map((entry) => ({ ...entry, path: entry.path.slice(root.length) }))
     .filter((entry) => entry.path);
 
+  const byTitle = titleIndex(state);
   const markdown = files.filter((entry) => /\.(md|markdown)$/i.test(entry.path));
   const tables = pickTables(files.filter((entry) => /\.csv$/i.test(entry.path)));
   const assets = new Map(
@@ -241,6 +266,12 @@ export function planArchiveImport(
   for (const entry of tables) {
     const key = tableKey(entry.path);
     if (!keys.has(key)) keys.set(key, { id: newId(), title: cleanName(key) });
+  }
+  // the first page of each name, for links that say no more than that
+  const named = new Map<string, PageId>();
+  for (const { id, title } of keys.values()) {
+    const folded = title.toLowerCase();
+    if (!named.has(folded)) named.set(folded, id);
   }
   const ownersOf = folderOwners([...keys.keys()]);
   const folders = new Map<string, { id: PageId; title: string }>();
@@ -274,8 +305,8 @@ export function planArchiveImport(
     const key = stripExtension(entry.path);
     const page = keys.get(key)!;
     const base = dirname(entry.path);
-    const parsed = readImportedFile(decoder.decode(entry.data), page.title, {
-      resolvePage: (title) => findByTitle(keys, title) ?? pageIdByTitle(state, title),
+    const parsed = readImportedFile(textOf(entry), page.title, {
+      resolvePage: (title) => named.get(title.trim().toLowerCase()) ?? byTitle(title),
       // a link to another page of the export, notion's html export links its pages as .html files
       resolveLink: (href) => {
         const target = resolveHref(base, href);
@@ -291,7 +322,8 @@ export function planArchiveImport(
         let meta = referenced.get(asset.path);
         if (!meta) {
           const name = asset.path.split('/').pop()!;
-          meta = { id: newId(), name, type: mimeType(name), size: asset.data.byteLength, createdAt: now };
+          const size = asset.data?.byteLength ?? asset.size ?? 0;
+          meta = { id: newId(), name, type: mimeType(name), size, createdAt: now };
           referenced.set(asset.path, meta);
         }
         return { fileId: meta.id, name: meta.name, image: meta.type.startsWith('image/') };
@@ -300,6 +332,7 @@ export function planArchiveImport(
     docs[page.id] = parsed.doc;
     titles.set(page.id, parsed.title.replace(NOTION_ID, '') || page.title);
     extras.set(page.id, parsed.fields);
+    yield read;
   }
 
   // the page a relation's link leads to, by the id notion ends its file's name with, wherever the file is
@@ -313,12 +346,25 @@ export function planArchiveImport(
     byNotionId.get(NOTION_FILE_ID.exec(path.replace(/\.[a-z]+$/i, ''))?.[1]?.toLowerCase() ?? '') ?? null;
   const relations: ImportedRelation[] = [];
 
+  // the pages in the folder of each table, by their title
+  const rowsIn = new Map<string, Map<string, Array<{ key: string; id: PageId }>>>();
+  const tableKeys = new Set(tables.map((entry) => tableKey(entry.path)));
+  for (const [key, page] of keys) {
+    const title = (titles.get(page.id) ?? page.title).trim();
+    for (const owner of ownersOf(dirname(key))) {
+      if (!tableKeys.has(owner)) continue;
+      const rows = rowsIn.get(owner) ?? rowsIn.set(owner, new Map()).get(owner)!;
+      (rows.get(title) ?? rows.set(title, []).get(title)!).push({ key, id: page.id });
+    }
+  }
+
   // notion databases arrive as a csv of rows plus a folder with a page per row, they become real databases
   const newRows: PageMeta[] = [];
   for (const entry of tables) {
     const key = tableKey(entry.path);
     const page = keys.get(key)!;
-    const rows = readCsv(decoder.decode(entry.data));
+    const rows = readCsv(textOf(entry));
+    yield read;
     if (rows.length === 0) continue;
     if (rows.length > MAX_TABLE_ROWS + 1)
       problems.push(`Only the first ${MAX_TABLE_ROWS} rows of ${page.title} were imported.`);
@@ -339,20 +385,18 @@ export function planArchiveImport(
     });
     merge(page.id, { kind: 'database', database });
     docs[page.id] ??= emptyDoc();
-    const rowPages = [...keys.entries()].filter(([rowKey]) => ownersOf(dirname(rowKey)).includes(key));
-    const claimed = new Set<PageId>();
+    const rowPages = rowsIn.get(key);
     body.forEach((cells, index) => {
       const title = (cells[0] ?? '').trim() || 'Untitled';
       const values: Record<string, PropValue> = {};
-      const match = rowPages.find(
-        ([, row]) => !claimed.has(row.id) && (titles.get(row.id) ?? row.title).trim() === title,
-      );
+      // rows of the same name take their pages in turn
+      const match = rowPages?.get(title)?.shift();
       database.properties.forEach((prop, column) => {
         const links = linksIn[column]?.rows[index];
         for (const { to } of links ?? []) {
           if (!to) continue;
           linksIn[column]!.relation.targets.add(to.key);
-          if (match) linksIn[column]!.relation.links.add(`${match[1].id} ${to.id}`);
+          if (match) linksIn[column]!.relation.links.add(`${match.id} ${to.id}`);
         }
         const value = links
           ? [...new Set(links.map(({ title, to }) => (to && titles.get(to.id)) || title))]
@@ -360,11 +404,10 @@ export function planArchiveImport(
         if (value !== null && !(Array.isArray(value) && !value.length)) values[prop.id] = value;
       });
       if (match) {
-        claimed.add(match[1].id);
-        claim(key, match[0]);
-        merge(match[1].id, { properties: values });
-        const doc = docs[match[1].id];
-        if (doc) docs[match[1].id] = withoutPropertyLines(doc, header!.slice(1));
+        claim(key, match.key);
+        merge(match.id, { properties: values });
+        const doc = docs[match.id];
+        if (doc) docs[match.id] = withoutPropertyLines(doc, header!.slice(1));
       } else {
         const id = newId();
         newRows.push(
@@ -405,7 +448,7 @@ export function planArchiveImport(
   return {
     pages: [...pages, ...newRows],
     docs,
-    files: [...referenced.entries()].map(([path, meta]) => ({ meta, data: assets.get(path)!.data })),
+    files: [...referenced.entries()].map(([path, meta]) => ({ meta, entry: assets.get(path)! })),
     problems,
   };
 }
@@ -467,8 +510,8 @@ function commonWrapper(paths: string[]): string {
   }
 }
 
-function pickTables(entries: ArchiveEntry[]): ArchiveEntry[] {
-  const byKey = new Map<string, ArchiveEntry>();
+function pickTables<Entry extends ArchiveEntry>(entries: Entry[]): Entry[] {
+  const byKey = new Map<string, Entry>();
   for (const entry of entries) {
     const key = tableKey(entry.path);
     const current = byKey.get(key);
@@ -497,10 +540,19 @@ function cleanName(path: string): string {
   return name.replace(NOTION_ID, '').trim() || 'Untitled';
 }
 
-function findByTitle(keys: Map<string, { id: PageId; title: string }>, title: string): PageId | null {
-  const folded = title.trim().toLowerCase();
-  for (const page of keys.values()) if (page.title.toLowerCase() === folded) return page.id;
-  return null;
+// finds the workspace's own pages by title, looking through them once rather than for every link
+function titleIndex(state: WorkspaceState): (title: string) => PageId | null {
+  let index: Map<string, PageId> | null = null;
+  return (title) => {
+    if (!index) {
+      index = new Map();
+      for (const page of livePages(state.pages)) {
+        const folded = foldText(page.title.trim());
+        if (!index.has(folded)) index.set(folded, page.id);
+      }
+    }
+    return index.get(foldText(title.trim())) ?? null;
+  };
 }
 
 // resolves a relative href against the folder of the file that contains it
