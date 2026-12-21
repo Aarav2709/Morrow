@@ -25,7 +25,7 @@ import type { Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { common, createLowlight } from 'lowlight';
-import { CALLOUT_TONES, calloutTone, COLORS } from '../../core/model';
+import { calloutEmoji, CALLOUT_TONES, COLORS } from '../../core/model';
 import type { CalloutTone, ColorName } from '../../core/model';
 import { tagClass } from '../../core/tags';
 import { emojiElement } from '../components/Emoji';
@@ -788,44 +788,6 @@ const TONE_LABELS: Record<CalloutTone, TranslationKey> = {
   warning: 'editor.warning',
   danger: 'editor.danger',
 };
-
-// the emoji each obsidian callout type is shown with
-const KIND_EMOJI: Record<string, string> = {
-  note: '📝',
-  info: 'ℹ️',
-  abstract: '📄',
-  summary: '📄',
-  tldr: '📄',
-  todo: '☑️',
-  tip: '💡',
-  hint: '💡',
-  important: '❗',
-  success: '✅',
-  check: '✅',
-  done: '✅',
-  question: '❓',
-  help: '❓',
-  faq: '❓',
-  warning: '⚠️',
-  caution: '⚠️',
-  attention: '⚠️',
-  failure: '❌',
-  fail: '❌',
-  missing: '❌',
-  danger: '🔥',
-  error: '🛑',
-  bug: '🐞',
-  example: '🧪',
-  quote: '💬',
-  cite: '💬',
-};
-
-// the emoji a callout shows: its own obsidian type's while that still matches the colour, else the colour's
-function calloutEmoji(kind: string, tone: CalloutTone): string {
-  const own = KIND_EMOJI[kind.toLowerCase()];
-
-  return own && calloutTone(kind) === tone ? own : KIND_EMOJI[tone]!;
-}
 
 // callouts keep their obsidian type, an optional title and whether they start folded. the icon sits beside
 // the text like notion's and changes the colour when clicked, the title row only shows when there is one

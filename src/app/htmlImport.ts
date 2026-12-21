@@ -3,7 +3,12 @@
 // comes in with it the way it would from markdown
 import { BACKGROUND_HEX, TEXT_HEX } from '../core/model';
 import type { ColorName } from '../core/model';
-import { BACKGROUND_COMMENT, LARGE_QUOTE_COMMENT } from '../core/markdown/serialize';
+import {
+  ALIGN_COMMENT,
+  BACKGROUND_COMMENT,
+  calloutIcon,
+  LARGE_QUOTE_COMMENT,
+} from '../core/markdown/serialize';
 
 // notion's colour names as morrow's, its teal is morrow's green
 const FROM_NOTION: Record<string, ColorName> = {
@@ -58,8 +63,10 @@ function colourWords(root: Element): void {
 // the notes morrow keeps above a block for what markdown cannot say about it
 function notesOf(element: Element): string[] {
   const found = notionColor(element);
+  const side = /text-align:\s*(center|right|justify)/.exec(element.getAttribute('style') ?? '')?.[1];
   return [
     ...(found?.background ? [BACKGROUND_COMMENT(found.color)] : []),
+    ...(side && element.matches('p, h1, h2, h3, h4, h5, h6') ? [ALIGN_COMMENT(side)] : []),
     ...(element.matches('blockquote.quote-large') ? [LARGE_QUOTE_COMMENT] : []),
   ];
 }
@@ -82,11 +89,24 @@ function escapeText(text: string): string {
   return text.replace(/([\\`*_[\]<>#])/g, '\\$1');
 }
 
+// the formula katex drew, as it was written. notion's export and morrow's both keep it with what is drawn
+function latexOf(element: Element): string | null {
+  const latex =
+    element.getAttribute('data-notion-inline-equation') ??
+    element.querySelector('annotation[encoding="application/x-tex"]')?.textContent ??
+    null;
+  return latex?.trim() ? latex.trim() : null;
+}
+
 function inline(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeText((node.textContent ?? '').replace(/\s+/g, ' '));
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const element = node as Element;
   const inner = () => [...element.childNodes].map(inline).join('');
+  if (element.matches('.notion-text-equation-token, .katex')) {
+    const latex = latexOf(element);
+    if (latex) return `$${latex.replace(/\s+/g, ' ')}$`;
+  }
   switch (element.tagName) {
     case 'STRONG':
     case 'B': {
@@ -241,7 +261,9 @@ function blocks(parent: Element): string[] {
     } else if (tag === 'PRE') {
       flush();
       const code = node.textContent ?? '';
-      const language = /language-(\w+)/.exec(node.querySelector('code')?.className ?? '')?.[1] ?? '';
+      const named = /(?:^|\s)language-(\S+)/.exec(node.querySelector('code')?.className ?? '')?.[1] ?? '';
+      // notion's name for code in no language, and prism's
+      const language = /^(plaintext|plain|none)$/i.test(named) ? '' : named.toLowerCase();
       const fence = code.includes('```') ? '~~~~' : '```';
       out.push(`${fence}${language}\n${code.replace(/\n$/, '')}\n${fence}`);
     } else if (tag === 'BLOCKQUOTE') {
@@ -254,6 +276,10 @@ function blocks(parent: Element): string[] {
     } else if (tag === 'HR') {
       flush();
       out.push('---');
+    } else if (node.matches('figure.equation, .katex-display')) {
+      flush();
+      const latex = latexOf(node);
+      if (latex) out.push(`$$\n${latex}\n$$`);
     } else if (tag === 'TABLE') {
       flush();
       const text = table(node);
@@ -303,13 +329,14 @@ const TONE_OF: Partial<Record<ColorName, string>> = {
 
 function callout(element: Element): string {
   const found = notionColor(element);
-  const icon = element.querySelector(':scope > div > .icon, :scope > .icon')?.textContent?.trim() ?? '';
-  const iconHolder = element.querySelector(':scope > div > .icon, :scope > .icon')?.closest('aside > *');
+  const shown = element.querySelector(':scope > div > .icon, :scope > .icon');
+  const icon = element.getAttribute('data-notion-callout-icon') ?? shown?.textContent?.trim() ?? '';
+  const iconHolder = [...element.children].find((child) => shown && child.contains(shown));
   const body = document.createElement('div');
   for (const child of [...element.childNodes]) if (child !== iconHolder) body.append(child.cloneNode(true));
   const inner = blocks(body).join('\n\n');
   const tone = (found && TONE_OF[found.color]) || 'note';
-  const meta = icon && [...icon].length <= 16 ? `|icon:${icon}` : '';
+  const meta = calloutIcon(icon) ? `|icon:${calloutIcon(icon)}` : '';
   const quote = `[!${tone}${meta}]\n${inner}`
     .split('\n')
     .map((line) => (line ? `> ${line}` : '>'))

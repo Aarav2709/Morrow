@@ -4,7 +4,10 @@ import { htmlFileToMarkdown, htmlToMarkdown } from './htmlImport';
 import { markdownToDoc } from '../core/markdown/parse';
 import { strToU8 } from 'fflate';
 import { planArchiveImport } from '../core/importer';
+import { docToMarkdown } from '../core/markdown/serialize';
 import { emptyWorkspace } from '../core/model';
+import { docToHtml, standalonePage } from '../core/site';
+import { renderMathHtml } from './mathExport';
 
 describe('importing html', () => {
   it('turns a page into markdown, keeping its headings, lists, links, pictures and tables', () => {
@@ -87,6 +90,52 @@ describe('importing html', () => {
     expect(heading).toMatchObject({ type: 'heading', attrs: { backgroundColor: 'green' } });
     expect(purple!.content![0]!.marks).toEqual([{ type: 'textColor', attrs: { color: 'purple' } }]);
     expect(plain!.content![0]!.marks ?? []).toEqual([]);
+  });
+
+  it('reads back a page morrow exported', () => {
+    const markdown = `## Plan
+
+<!-- align: center -->
+In the middle with $e = mc^2$ and **bold**
+
+- One
+  - Under
+- [Example](https://example.com)
+
+$$
+\\frac{1}{2}
+$$
+
+\`\`\`
+no language
+\`\`\`
+
+\`\`\`python
+print(1)
+\`\`\`
+
+<!-- background: orange -->
+> [!warning|icon:🚧]
+> Mind the step
+
+<!-- background: blue -->
+> [!note|icon:🎨]
+> Paint
+
+| Day | Where |
+| --- | --- |
+| 1 | Lisbon |
+`;
+    const body = docToHtml(markdownToDoc(markdown), {
+      href: () => null,
+      assetPath: () => '',
+      titleOf: () => null,
+      renderMath: renderMathHtml,
+      toFile: true,
+    });
+    const back = htmlToMarkdown(standalonePage('Trip', body));
+    expect(back.title).toBe('Trip');
+    expect(docToMarkdown(markdownToDoc(back.markdown))).toBe(docToMarkdown(markdownToDoc(markdown)));
   });
 
   it('keeps the caption under a picture', () => {

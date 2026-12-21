@@ -2,6 +2,7 @@ import { docToDocx } from '../core/docx';
 import type { DocxPicture } from '../core/docx';
 import { htmlFileToMarkdown } from './htmlImport';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { drawIcons, iconsInDoc } from './iconExport';
 import { mathFonts, mathStyles, renderMathHtml, usesMath } from './mathExport';
 import {
   dailyInsertIndex,
@@ -790,12 +791,18 @@ export async function exportPageHtml(id: PageId): Promise<void> {
     if (file)
       pictures.set(fileId, `data:${file.meta.type};base64,${bytesToBase64(new Uint8Array(file.data))}`);
   }
+  const renderIcon = await drawIcons([page.icon, ...iconsInDoc(doc)]);
   const body = docToHtml(doc, {
     titleOf: (other) => (state.pages[other] ? displayTitle(state.pages[other]!) : null),
-    // other pages are not in the file, their links stay as their names
-    href: () => null,
+    // other pages are not in the file, a link to one goes to the file it would be exported to beside this one
+    href: (other) =>
+      state.pages[other] && !state.pages[other]!.encrypted && !isEffectivelyTrashed(state.pages, other)
+        ? `${encodeURIComponent(safeFileName(displayTitle(state.pages[other]!)))}.html`
+        : null,
     assetPath: (fileId) => pictures.get(fileId) ?? '',
     renderMath: renderMathHtml,
+    renderIcon,
+    toFile: true,
   });
   const title = displayTitle(page);
   let styles = '';
@@ -805,7 +812,12 @@ export async function exportPageHtml(id: PageId): Promise<void> {
       (name) => `data:font/woff2;base64,${bytesToBase64(fonts.get(name) ?? new Uint8Array())}`,
     );
   }
-  const html = standalonePage(title, body, { font: getPreferences().font, icon: page.icon, styles });
+  const html = standalonePage(title, body, {
+    font: getPreferences().font,
+    icon: page.icon,
+    renderIcon,
+    styles,
+  });
   saveFile(`${safeFileName(title)}.html`, html, 'text/html;charset=utf-8');
 }
 
@@ -980,11 +992,18 @@ export async function publishSite(rootId: PageId | null = null): Promise<void> {
       ? (location.split(/[\\/]/).filter(Boolean).pop() ?? 'Morrow')
       : 'Morrow';
   try {
+    const shown = (root ? [root, ...descendantsOf(state.pages, root.id)] : livePages(state.pages)).filter(
+      (page) => !page.encrypted,
+    );
+    const renderIcon = await drawIcons(
+      shown.flatMap((page) => [page.icon, ...iconsInDoc(state.docs[page.id])]),
+    );
     const site = buildSite(state, {
       font: getPreferences().font,
       rootId,
       title,
       renderMath: renderMathHtml,
+      renderIcon,
     });
     const folder = safeFileName(title);
     const entries: Record<string, Uint8Array> = {};

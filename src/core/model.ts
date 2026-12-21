@@ -650,6 +650,44 @@ export function calloutTone(kind: string): CalloutTone {
   return CALLOUT_KIND_TONES[kind.toLowerCase()] ?? 'note';
 }
 
+// the emoji each obsidian callout type is shown with
+const KIND_EMOJI: Record<string, string> = {
+  note: '📝',
+  info: 'ℹ️',
+  abstract: '📄',
+  summary: '📄',
+  tldr: '📄',
+  todo: '☑️',
+  tip: '💡',
+  hint: '💡',
+  important: '❗',
+  success: '✅',
+  check: '✅',
+  done: '✅',
+  question: '❓',
+  help: '❓',
+  faq: '❓',
+  warning: '⚠️',
+  caution: '⚠️',
+  attention: '⚠️',
+  failure: '❌',
+  fail: '❌',
+  missing: '❌',
+  danger: '🔥',
+  error: '🛑',
+  bug: '🐞',
+  example: '🧪',
+  quote: '💬',
+  cite: '💬',
+};
+
+// the emoji a callout shows: its own obsidian type's while that still matches the colour, else the colour's
+export function calloutEmoji(kind: string, tone: CalloutTone): string {
+  const own = KIND_EMOJI[kind.toLowerCase()];
+
+  return own && calloutTone(kind) === tone ? own : KIND_EMOJI[tone]!;
+}
+
 export function emptyDoc(): DocNode {
   return { type: 'doc', content: [{ type: 'paragraph' }] };
 }
