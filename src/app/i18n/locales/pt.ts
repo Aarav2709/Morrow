@@ -2184,6 +2184,10 @@ export const pt: TranslationSchema = {
     downloading: 'Baixando… {percent}%',
     restartsInto: 'O Morrow reinicia na versão nova assim que o download termina.',
     downloadManually: 'Baixe na página da versão e instale por cima desta.',
+    downloadForMac: 'Abra o arquivo baixado e arraste o Morrow sobre o que você tem.',
+    wrongMac: 'Este Morrow é para Macs com Intel',
+    wrongMacHelp:
+      'Seu Mac tem um chip da Apple. O Morrow feito para ele é mais rápido e não precisa do Rosetta, e suas notas ficam onde estão.',
     check: 'Verificar atualizações',
     checkNow: 'Verificar agora',
     checkAutomatically: 'Verificar atualizações automaticamente',

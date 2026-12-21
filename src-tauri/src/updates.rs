@@ -59,6 +59,27 @@ fn arch() -> &'static str {
     }
 }
 
+// morrow for intel macs also runs on apple silicon, through rosetta, where it is slower and which macos is
+// about to give up. such a copy takes itself for one on an intel mac, only the system knows better
+pub fn intel_on_apple_silicon() -> bool {
+    cfg!(all(target_os = "macos", target_arch = "x86_64"))
+        && std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", "sysctl.proc_translated"])
+            .output()
+            .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).trim() == "1")
+}
+
+// the disk image for this mac's chip, so nobody has to know which of the two is theirs
+fn mac_image(assets: &[Value], version: &str, apple_silicon: bool) -> Option<String> {
+    let chip = if apple_silicon { "aarch64" } else { "x64" };
+    let wanted = format!("Morrow_{version}_{chip}.dmg");
+    assets
+        .iter()
+        .find(|asset| asset["name"].as_str() == Some(&wanted))
+        .and_then(|asset| asset["browser_download_url"].as_str())
+        .map(String::from)
+}
+
 // a copy installed by the windows installer has the uninstaller beside it, a copy run from elsewhere does not
 fn installed_on_windows() -> bool {
     std::env::current_exe()
@@ -122,6 +143,15 @@ pub async fn check() -> Result<Value, String> {
     }
     let assets = release["assets"].as_array().cloned().unwrap_or_default();
     let asset = installer_for(&assets, &version);
+    let download = if cfg!(target_os = "macos") {
+        mac_image(
+            &assets,
+            &version,
+            arch() == "arm64" || intel_on_apple_silicon(),
+        )
+    } else {
+        None
+    };
     let notes: String = release["body"]
         .as_str()
         .unwrap_or_default()
@@ -132,6 +162,7 @@ pub async fn check() -> Result<Value, String> {
         "version": version,
         "notes": notes,
         "url": release["html_url"].as_str().unwrap_or("https://github.com/Aarav2709/Morrow/releases/latest"),
+        "download": download,
         "installable": asset.is_some(),
     });
     *LATEST_ASSET.lock().map_err(|e| e.to_string())? = asset;
@@ -215,7 +246,25 @@ pub async fn install<R: tauri::Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use super::is_newer;
+    use super::{is_newer, mac_image};
+    use serde_json::json;
+
+    #[test]
+    fn gives_a_mac_the_file_for_its_chip() {
+        let assets: Vec<_> = ["x64.dmg", "aarch64.dmg", "x64-setup.exe"]
+            .iter()
+            .map(|end| {
+                json!({ "name": format!("Morrow_2.5.0_{end}"), "browser_download_url": format!("https://example.com/{end}") })
+            })
+            .collect();
+        let url = |apple| mac_image(&assets, "2.5.0", apple);
+        assert_eq!(
+            url(true).as_deref(),
+            Some("https://example.com/aarch64.dmg")
+        );
+        assert_eq!(url(false).as_deref(), Some("https://example.com/x64.dmg"));
+        assert_eq!(mac_image(&assets, "2.6.0", true), None);
+    }
 
     #[test]
     fn compares_versions() {

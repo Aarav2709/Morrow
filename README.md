@@ -121,6 +121,20 @@ Electron: it uses the web view your system already has, so it is a fraction of t
 quicker and uses far less memory. Pages are files in a folder you choose. Releases are built for
 Windows (x64 and ARM64), macOS (Apple silicon and Intel), Linux (x64) and Android.
 
+On the [release page](https://github.com/Aarav2709/Morrow/releases/latest), the file to take is:
+
+| Your computer or phone                | File ending in      |
+| ------------------------------------- | ------------------- |
+| Mac with Apple silicon (M1 and later) | `_aarch64.dmg`      |
+| Mac with an Intel processor           | `_x64.dmg`          |
+| Windows                               | `_x64-setup.exe`    |
+| Windows on ARM                        | `_arm64-setup.exe`  |
+| Linux                                 | `.AppImage`, `.deb` |
+| Android                               | `_android.apk`      |
+
+About This Mac in the Apple menu says which chip a Mac has. The Intel version also opens on Apple
+silicon, but only through Rosetta, and Settings, About tells you when that is the one you have.
+
 The **Android** app is built from the same code, as an APK on the release page. It is newer than the
 others: a vault goes in the phone's Documents folder, or one picked on the phone, and gets there from
 a computer over LAN sync or by copying the folder. The APK is signed with Morrow's own key, so updates install over each other. It is not on Google Play,
@@ -175,9 +189,9 @@ and optimisation. I decide what goes into Morrow and test every change myself.
 Morrow itself has no AI and sends nothing anywhere. The optional assistant only
 runs when you turn it on and add your own key.
 
-Big thanks to all the contributors, and reporters, your insights made this app how it is today. 
+Big thanks to all the contributors, and reporters, your insights made this app how it is today.
 
-***Also, a SUPER DUPER big thanks to Gleyce Cruz, for testing my app, the insane amount of bugs reported single handedly by her, and also for the fabulous suggestions and insights.***
+_**Also, a SUPER DUPER big thanks to Gleyce Cruz, for testing my app, the insane amount of bugs reported single handedly by her, and also for the fabulous suggestions and insights.**_
 
 ## Licence
 

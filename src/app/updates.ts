@@ -50,10 +50,11 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
   return result.update;
 }
 
-// windows and the appimage download, check and restart into the new version, others get the release page
+// windows and the appimage download, check and restart into the new version, a mac gets the file for its
+// chip and others the release page
 export async function installUpdate(update: UpdateInfo): Promise<void> {
   if (!desktop?.updates || !update.installable) {
-    openHref(update.url);
+    openHref(update.download ?? update.url);
     return;
   }
   set({ kind: 'installing', update, share: 0 });
@@ -72,7 +73,7 @@ function offer(update: UpdateInfo): void {
     durationMs: 15_000,
     action: update.installable
       ? { label: t('updates.installAndRestart'), run: () => void installUpdate(update) }
-      : { label: t('updates.download'), run: () => openHref(update.url) },
+      : { label: t('updates.download'), run: () => void installUpdate(update) },
   });
 }
 

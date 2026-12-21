@@ -2178,6 +2178,10 @@ export const ru: TranslationSchema = {
     downloading: 'Загрузка… {percent}%',
     restartsInto: 'Morrow перезапустится в новой версии, когда она загрузится.',
     downloadManually: 'Скачайте её со страницы релиза и установите поверх этой.',
+    downloadForMac: 'Откройте скачанный файл и перетащите Morrow поверх установленного.',
+    wrongMac: 'Этот Morrow сделан для Mac с Intel',
+    wrongMacHelp:
+      'У вашего Mac чип Apple. Morrow для него работает быстрее и не требует Rosetta, а заметки останутся на месте.',
     check: 'Проверить обновления',
     checkNow: 'Проверить',
     checkAutomatically: 'Проверять обновления автоматически',

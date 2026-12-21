@@ -1155,7 +1155,9 @@ function UpdateSettings() {
               ? t('updates.downloading', { percent: Math.round(update.share * 100) })
               : found.installable
                 ? t('updates.restartsInto')
-                : t('updates.downloadManually')
+                : found.download
+                  ? t('updates.downloadForMac')
+                  : t('updates.downloadManually')
           }
         >
           <div className="settings-actions">
@@ -1171,6 +1173,22 @@ function UpdateSettings() {
               {found.installable ? t('updates.installAndRestart') : t('updates.download')}
             </button>
           </div>
+        </SettingRow>
+      )}
+      {/* a newer version already comes for the right chip */}
+      {desktop.intelOnAppleSilicon && !found && (
+        <SettingRow label={t('updates.wrongMac')} help={t('updates.wrongMacHelp')}>
+          <button
+            type="button"
+            className="button small"
+            onClick={() =>
+              openHref(
+                `https://github.com/Aarav2709/Morrow/releases/download/v${desktop!.version}/Morrow_${desktop!.version}_aarch64.dmg`,
+              )
+            }
+          >
+            {t('updates.download')}
+          </button>
         </SettingRow>
       )}
     </SettingsGroup>

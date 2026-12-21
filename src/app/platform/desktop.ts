@@ -211,7 +211,9 @@ export interface UpdateInfo {
   version: string;
   notes: string;
   url: string;
-  // windows installs and linux appimages update themselves, the rest open the release page
+  // the file for this mac, others that do not update themselves go to the release page
+  download?: string | null;
+  // windows installs and linux appimages update themselves
   installable: boolean;
 }
 
@@ -400,6 +402,8 @@ export interface DesktopBridge {
   imports?: DesktopImportsApi;
   sync?: DesktopSyncApi;
   platform: string;
+  // this is the morrow for intel macs, on a mac with apple silicon
+  intelOnAppleSilicon?: boolean;
   version: string;
   dataPath: string;
   onCommand(listener: (id: string) => void): () => void;

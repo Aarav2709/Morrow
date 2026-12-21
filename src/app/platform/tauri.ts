@@ -13,6 +13,7 @@ interface NativeInfo {
   dataPath: string;
   platform: string;
   capturesWindow: boolean;
+  intelOnAppleSilicon?: boolean;
 }
 
 declare global {
@@ -223,6 +224,7 @@ export function tauriBridge(): DesktopBridge | null {
 
   return {
     platform: info.platform,
+    intelOnAppleSilicon: info.intelOnAppleSilicon === true,
     version: info.version,
     dataPath: info.dataPath,
     onCommand(listener) {

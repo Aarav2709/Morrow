@@ -1979,6 +1979,7 @@ fn info_script() -> String {
         "dataPath": paths::data_dir().to_string_lossy(),
         "platform": platform(),
         "capturesWindow": native::CAPTURES,
+        "intelOnAppleSilicon": updates::intel_on_apple_silicon(),
     });
     format!("Object.defineProperty(window, '__MORROW_INFO__', {{ value: Object.freeze({info}) }});")
 }

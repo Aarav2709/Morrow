@@ -2165,6 +2165,10 @@ export const en = {
     downloading: 'Downloading… {percent}%',
     restartsInto: 'Morrow restarts into the new version once it is downloaded.',
     downloadManually: 'Download it from the release page and install it over this one.',
+    downloadForMac: 'Open the downloaded file and drag Morrow over the one you have.',
+    wrongMac: 'This Morrow is made for Intel Macs',
+    wrongMacHelp:
+      'Your Mac has Apple silicon. The Morrow made for it is quicker and needs no Rosetta, and your notes stay where they are.',
     check: 'Check for updates',
     checkNow: 'Check now',
     checkAutomatically: 'Check for updates automatically',
