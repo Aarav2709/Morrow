@@ -1,32 +1,56 @@
 import { Extension } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
-import { removeBlocks } from './ColumnGrip';
+import { isMac } from '../platform/desktop';
+import { blockAt } from './blockAt';
+import {
+  BlocksSelection,
+  blocksBetween,
+  pick,
+  sameBlocks,
+  selectedBlocks,
+  selectionAsBlocks,
+  withOrWithout,
+} from './BlocksSelection';
+import { allPieces } from './MultiSelect';
+import { blockStarts, joinBlocks } from './wholeBlocks';
 import type { BlockRange } from './wholeBlocks';
 
-const key = new PluginKey<BlockRange | null>('blockSelect');
+// the key that picks more on top of what is picked, cmd on a mac
+export const withModifier = (event: MouseEvent): boolean => (isMac ? event.metaKey : event.ctrlKey);
 
-// whole blocks picked by dragging in the page's margin
-export function selectedBlocks(state: EditorState): BlockRange | null {
-  return key.getState(state) ?? null;
-}
-
-// the selected blocks with the cursor's selection spread over them, so copy and typing take them all
-export function selectBlockRange(view: EditorView, range: BlockRange | null): void {
-  const { tr, doc } = view.state;
-  tr.setMeta(key, range);
-  if (range) {
-    const selection = TextSelection.between(doc.resolve(range.from), doc.resolve(range.to));
-    if (selection.from >= range.from && selection.to <= range.to) tr.setSelection(selection);
-  }
-  view.dispatch(tr);
+// picks these blocks in place of what was selected, or none of them, with the cursor where they were
+export function selectBlocks(view: EditorView, blocks: BlockRange[]): void {
+  const { tr, doc, selection } = view.state;
+  view.dispatch(tr.setSelection(pick(doc, blocks) ?? Selection.near(selection.$head, -1)));
 }
 
 export function clearBlockSelection(editor: Editor): void {
-  if (selectedBlocks(editor.state)) selectBlockRange(editor.view, null);
+  if (selectedBlocks(editor.state).length) selectBlocks(editor.view, []);
+}
+
+// what is selected before more blocks are picked, words as the blocks they are in
+interface Before {
+  blocks: BlockRange[];
+  // blocks rather than words
+  whole: boolean;
+}
+
+const before = (state: EditorState): Before => ({
+  blocks: selectionAsBlocks(state, allPieces(state)),
+  whole: selectedBlocks(state).length > 0,
+});
+
+// a click on a block with ctrl held picks it along with what is selected, or lets go of it when it is picked
+export function pickAlso(view: EditorView, pos: number, { blocks, whole } = before(view.state)): void {
+  const { doc } = view.state;
+  selectBlocks(
+    view,
+    whole ? withOrWithout(doc, blocks, pos) : joinBlocks([...blocks, blocksBetween(doc, pos, pos)]),
+  );
 }
 
 interface Band {
@@ -104,6 +128,12 @@ export function blocksIn(view: EditorView, band: Band): BlockRange | null {
 // things in the margin that keep their own clicks
 const OWN_CLICKS = 'button, a, input, textarea, select, label, .block-handle, .page-outline, .page-icon-row';
 
+// near the top or bottom of the page it keeps scrolling, so long stretches can be picked
+const edgeSpeed = (scroller: Element, y: number): number => {
+  const { top, bottom } = scroller.getBoundingClientRect();
+  return y < top + 40 ? -12 : y > bottom - 40 ? 12 : 0;
+};
+
 function marginDrag(view: EditorView) {
   const onDown = (event: MouseEvent) => {
     if (event.button !== 0 || !view.editable || !(event.target instanceof Element)) return;
@@ -115,6 +145,8 @@ function marginDrag(view: EditorView) {
     if (event.clientX >= content.left && event.clientX <= content.right) return;
     if (event.clientY < content.top || event.clientY > content.bottom) return;
     event.preventDefault();
+    const more = withModifier(event);
+    const had = more ? before(view.state).blocks : [];
     const startY = event.clientY + scroller.scrollTop;
     const startX = event.clientX;
     let lastY = event.clientY;
@@ -122,6 +154,7 @@ function marginDrag(view: EditorView) {
     let frame = 0;
     // moves are taken once a frame, measuring every block on each move of the mouse made the box lag
     let moved = false;
+    let dragged = false;
     // a video's player would take the mouse's moves for itself while the box passes over it
     document.documentElement.classList.add('is-picking-blocks');
     // the box being drawn, so it is clear what the drag takes in
@@ -149,13 +182,11 @@ function marginDrag(view: EditorView) {
         left: across ? content.left : left,
         right: across ? content.right : right,
       });
-      const now = selectedBlocks(view.state);
-      if (range && (now?.from !== range.from || now?.to !== range.to)) selectBlockRange(view, range);
+      const blocks = range && joinBlocks([...had, range]);
+      if (blocks && !sameBlocks(blocks, selectedBlocks(view.state))) selectBlocks(view, blocks);
     };
-    // near the top or bottom of the page it keeps scrolling, so long stretches can be picked
     const scroll = () => {
-      const box = scroller.getBoundingClientRect();
-      const speed = lastY < box.top + 40 ? -12 : lastY > box.bottom - 40 ? 12 : 0;
+      const speed = edgeSpeed(scroller, lastY);
       if (speed) scroller.scrollTop += speed;
       if (speed || moved) update();
       moved = false;
@@ -164,7 +195,7 @@ function marginDrag(view: EditorView) {
     const onMove = (move: MouseEvent) => {
       lastY = move.clientY;
       lastX = move.clientX;
-      if (Math.abs(lastY + scroller.scrollTop - startY) > 4 || selectedBlocks(view.state)) moved = true;
+      if (Math.abs(lastY + scroller.scrollTop - startY) > 4 || dragged) moved = dragged = true;
     };
     const onUp = () => {
       cancelAnimationFrame(frame);
@@ -173,9 +204,12 @@ function marginDrag(view: EditorView) {
       box.remove();
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
-      if (selectedBlocks(view.state)) view.focus();
+      // a click beside a block with ctrl is a click on it
+      const beside = more && !dragged ? blockAt(view, content.left + 1, startY - scroller.scrollTop) : null;
+      if (beside) pickAlso(view, beside.pos);
+      if (selectedBlocks(view.state).length) view.focus();
     };
-    if (selectedBlocks(view.state)) selectBlockRange(view, null);
+    if (!more && selectedBlocks(view.state).length) selectBlocks(view, []);
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     frame = requestAnimationFrame(scroll);
@@ -184,60 +218,153 @@ function marginDrag(view: EditorView) {
   return { destroy: () => document.removeEventListener('mousedown', onDown) };
 }
 
+// a press of the mouse in the text with ctrl held
+interface Press {
+  view: EditorView;
+  x: number;
+  y: number;
+  // the block it went down on, and what was selected by then
+  start: number;
+  had: Before;
+  // whole blocks are being picked. words are as long as it stays in the block it went down on
+  picking: boolean;
+}
+
+// a click on one of these with ctrl is theirs, it opens a link or a tag for example
+const OPENS = 'a, button, input, textarea, select, label, .tag-chip, [data-type$="-math"]';
+
+// ctrl, or cmd on a mac, with a click on a block picks it along with what is picked, or lets go of it, and a
+// drag over blocks picks all of those. the web view goes on selecting text under it, which isn't taken
+function withCtrl() {
+  let press: Press | null = null;
+  const reach = (event: MouseEvent) => {
+    if (!press) return;
+    // let go of outside the window
+    if (!(event.buttons & 1)) {
+      end();
+      return;
+    }
+    const { view, start, had } = press;
+    const over = blockAt(view, event.clientX, event.clientY)?.pos;
+    if (over === undefined || (over === start && !press.picking)) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) return;
+    press.picking = true;
+    const blocks = joinBlocks([...had.blocks, blocksBetween(view.state.doc, start, over)]);
+    if (!sameBlocks(blocks, selectedBlocks(view.state))) selectBlocks(view, blocks);
+  };
+  const end = () => {
+    window.removeEventListener('mousemove', reach);
+    window.removeEventListener('mouseup', end);
+    // what the web view selected is put right once the press is over, until then it still reports it
+    setTimeout(() => {
+      const view = press?.view;
+      press = null;
+      if (view && !view.isDestroyed && selectedBlocks(view.state).length) view.focus();
+    }, 0);
+  };
+  return {
+    down(view: EditorView, event: MouseEvent) {
+      const found =
+        event.button === 0 && view.editable && withModifier(event)
+          ? blockAt(view, event.clientX, event.clientY)
+          : null;
+      if (!found) return;
+      const had = before(view.state);
+      press = { view, x: event.clientX, y: event.clientY, start: found.pos, had, picking: had.whole };
+      window.addEventListener('mousemove', reach);
+      window.addEventListener('mouseup', end);
+    },
+    click(view: EditorView, event: MouseEvent): boolean {
+      if (!press || (event.target instanceof Element && event.target.closest(OPENS))) return false;
+      pickAlso(view, press.start, press.had);
+      return true;
+    },
+    // the web view still has words selected under picked blocks and would drag those along. words picked as
+    // words, and pictures, are its own to drag, and then no mouseup comes
+    drag(event: Event): boolean {
+      if (!press) return false;
+      if (press.picking) event.preventDefault();
+      else end();
+      return press.picking;
+    },
+    // the blocks stay picked whatever the web view selects meanwhile
+    held: (view: EditorView): Selection | null =>
+      press?.picking && selectedBlocks(view.state).length ? view.state.selection : null,
+  };
+}
+
 // dragging up or down in the margin beside the text picks whole blocks, the way notion does, so they can
-// be turned into something else, copied, moved to the trash or deleted together
+// be turned into something else, copied, moved to the trash or deleted together. with ctrl held, clicks and
+// drags in the margin or over the blocks themselves pick more of them, anywhere on the page
 export const BlockSelect = Extension.create({
   name: 'blockSelect',
   // ahead of the other backspace keys, which would only take one character
   priority: 1100,
   addKeyboardShortcuts() {
+    // not with tiptap's own command, which deletes the ranges itself and leaves emptied columns behind
     const remove = ({ editor }: { editor: Editor }) => {
-      const range = selectedBlocks(editor.state);
-      if (!range) return false;
-      return editor
-        .chain()
-        .command(({ tr }) => {
-          removeBlocks(tr, range.from, range.to);
-          return true;
-        })
-        .run();
+      const { state, view } = editor;
+      if (!selectedBlocks(state).length) return false;
+      view.dispatch(state.tr.deleteSelection().scrollIntoView());
+      return true;
+    };
+    // the cursor goes to the end of the last of them
+    const leave = ({ editor }: { editor: Editor }) => {
+      if (!selectedBlocks(editor.state).length) return false;
+      clearBlockSelection(editor);
+      return true;
     };
     return {
       Backspace: remove,
+      'Mod-Backspace': remove,
+      'Shift-Backspace': remove,
       Delete: remove,
-      Escape: ({ editor }) => {
-        if (!selectedBlocks(editor.state)) return false;
-        clearBlockSelection(editor);
-        return true;
-      },
+      'Mod-Delete': remove,
+      Escape: leave,
+      Enter: leave,
     };
   },
   addProseMirrorPlugins() {
+    const ctrl = withCtrl();
     return [
-      new Plugin<BlockRange | null>({
-        key,
-        state: {
-          init: () => null,
-          apply(tr, value) {
-            const meta = tr.getMeta(key) as BlockRange | null | undefined;
-            if (meta !== undefined) return meta;
-            // typing, a click or any other change of the selection lets the blocks go
-            if (!value || tr.docChanged || tr.selectionSet) return null;
-            return value;
-          },
-        },
+      new Plugin({
+        key: new PluginKey('blockSelect'),
         props: {
-          decorations(state) {
-            const range = key.getState(state);
-            if (!range) return null;
-            const decorations: Decoration[] = [];
-            // the outermost blocks inside the range, a picked list item marks the item and not its lines
-            state.doc.nodesBetween(range.from, range.to, (node, pos) => {
-              if (pos < range.from || pos + node.nodeSize > range.to) return true;
-              decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'is-block-selected' }));
+          decorations({ doc, selection }) {
+            const blocks = selection instanceof BlocksSelection ? selection.blocks : [];
+            return DecorationSet.create(
+              doc,
+              blocks
+                .flatMap((range) => blockStarts(doc, range))
+                .map((pos) =>
+                  Decoration.node(pos, pos + doc.nodeAt(pos)!.nodeSize, { class: 'is-block-selected' }),
+                ),
+            );
+          },
+          createSelectionBetween: (view) => ctrl.held(view),
+          handleClick: (view, _pos, event) => ctrl.click(view, event),
+          // typed over picked blocks, the words start a line in their place
+          handleTextInput(view, _from, _to, text) {
+            if (!selectedBlocks(view.state).length) return false;
+            view.dispatch(view.state.tr.insertText(text).scrollIntoView());
+            return true;
+          },
+          handleDOMEvents: {
+            mousedown: (view, event) => {
+              ctrl.down(view, event);
               return false;
-            });
-            return DecorationSet.create(state.doc, decorations);
+            },
+            dragstart: (_view, event) => ctrl.drag(event),
+            // an input method writes where the web view's own selection is, so the line is made first
+            compositionstart: (view) => {
+              const [first] = selectedBlocks(view.state);
+              const { tr, schema } = view.state;
+              if (!first) return false;
+              tr.replaceSelectionWith(schema.nodes.paragraph!.create());
+              const line = TextSelection.findFrom(tr.doc.resolve(first.from), 1, true);
+              view.dispatch(line ? tr.setSelection(line) : tr);
+              return false;
+            },
           },
         },
         view: marginDrag,

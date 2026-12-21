@@ -63,7 +63,7 @@ import {
 import { ListLettered } from './icons';
 import { TEXT_ALIGNS } from './extensions';
 import type { TextAlign } from './extensions';
-import { columnAt, moveColumn, removeBlocks } from './ColumnGrip';
+import { columnAt, moveColumn, removeAll } from './ColumnGrip';
 import { columnShares, setColumnShares } from './ColumnResize';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -84,10 +84,11 @@ import { activeRoute, openPage } from '../router';
 import { moveBlock, selectedTextBlocks } from './BlockHandle';
 import { editMathNear } from './Extras';
 import type { BlockMenuRequest } from './BlockHandle';
-import { clearBlockSelection, selectedBlocks } from './BlockSelect';
+import { clearBlockSelection } from './BlockSelect';
+import { selectedBlocks } from './BlocksSelection';
 import { turnListItem, turnWrapped } from './turnInto';
 import type { TurnTarget } from './turnInto';
-import { blocksOf, replaceBlocks, standalone } from './wholeBlocks';
+import { blocksOf, blockStarts, replaceBlocks, standalone } from './wholeBlocks';
 import type { BlockRange } from './wholeBlocks';
 import { openDialog, toast } from '../ui';
 import { getSession } from '../workspace';
@@ -222,8 +223,8 @@ const showFormatting: BubbleMenuProps['shouldShow'] = ({ editor, state, from, to
   const dismissed = dismissedFormatting.get(editor);
   if (dismissed === `${from}:${to}`) return false;
   if (dismissed !== undefined) dismissedFormatting.delete(editor);
-  // whole blocks picked in the margin have the block menu instead
-  return !editor.isActive('codeBlock') && !selectedBlocks(state);
+  // picked blocks have the block menu instead
+  return !editor.isActive('codeBlock') && !selectedBlocks(state).length;
 };
 // a link whose card was used, opened, copied or edited, keeps it closed until the cursor leaves the link
 const dismissedLinks = new WeakMap<Editor, number>();
@@ -950,13 +951,14 @@ function firstTextPosition(editor: Editor, pos: number): number | null {
 }
 
 // turns one block into another the way notion does: the block is first taken out of its list or quote, so a
-// single list item changes on its own and a line inside a toggle stays in the toggle
-export function turnInto(editor: Editor, pos: number, target: TurnTarget): void {
+// single list item changes on its own and a line inside a toggle stays in the toggle. a toggle takes in the
+// blocks under it no further than the next one that turned along with it
+export function turnInto(editor: Editor, pos: number, target: TurnTarget, next?: PmNode | null): void {
   const node = editor.state.doc.nodeAt(pos);
   if (!node) return;
   // a whole block goes into the first column as it is, whatever it was
   if (target.kind === 'columns') {
-    intoColumns(editor, { from: pos, to: pos + node.nodeSize }, target.count);
+    intoColumns(editor, [{ from: pos, to: pos + node.nodeSize }], target.count);
     return;
   }
   if (turnListItem(editor, pos, target) || turnWrapped(editor, pos, target)) return;
@@ -1051,14 +1053,14 @@ export function turnInto(editor: Editor, pos: number, target: TurnTarget): void 
           return true;
         })
         .run();
-      foldSectionInto(editor);
+      foldSectionInto(editor, next);
       return;
   }
 }
 
 // a line turned into a toggle takes in the blocks under it, up to the next heading of any level or toggle
 // heading, and folds them away. a smaller heading under a toggle heading starts its own part and stays out
-function foldSectionInto(editor: Editor): void {
+function foldSectionInto(editor: Editor, end?: PmNode | null): void {
   const { state } = editor;
   const { $from } = state.selection;
   let depth = $from.depth;
@@ -1073,7 +1075,7 @@ function foldSectionInto(editor: Editor): void {
   const taken: PmNode[] = [];
   for (let next = index + 1; next < parent.childCount; next++) {
     const block = parent.child(next);
-    if (isHeading(block)) break;
+    if (block === end || isHeading(block)) break;
     taken.push(block);
   }
   // nothing under it but empty lines leaves the toggle as it was made
@@ -1090,45 +1092,46 @@ function foldSectionInto(editor: Editor): void {
 
 // blocks laid out side by side. one block goes in the first column with the rest left empty to write in,
 // several are shared out in order, as evenly as they go
-function intoColumns(editor: Editor, range: BlockRange, count: number): void {
+function intoColumns(editor: Editor, ranges: BlockRange[], count: number): void {
   const { schema, doc } = editor.state;
   const { columns, column, paragraph } = schema.nodes;
   if (!columns || !column || !paragraph) return;
-  const blocks = blocksOf(doc, range);
+  const blocks = ranges.flatMap((range) => blocksOf(doc, range));
   const each = Math.max(1, Math.ceil(blocks.length / count));
   const filled = Array.from({ length: count }, (_, index) => {
     const part = standalone(blocks.slice(index * each, (index + 1) * each));
     return column.create(null, part.length ? part : paragraph.create());
   });
-  putInPlace(editor, range, columns.create(null, filled));
+  putInPlace(editor, ranges, columns.create(null, filled));
 }
 
-// one block in the place of others, the cursor in its first line. whole columns have no place in it
-function putInPlace(editor: Editor, range: BlockRange, block: PmNode): void {
-  if (editor.state.doc.resolve(range.from).parent.type.name === 'columns') return;
-  const { tr } = editor.state;
-  const at = replaceBlocks(tr, range, [block]);
+// one block in the place of others, or of the first ones when they are in several places, the cursor in its
+// first line. it can't stand among the columns of a layout
+function putInPlace(editor: Editor, ranges: BlockRange[], block: PmNode): void {
+  const { tr, doc } = editor.state;
+  const [first, ...others] = ranges;
+  if (!first || doc.resolve(first.from).parent.type.name === 'columns') return;
+  removeAll(tr, others);
+  const place = { from: tr.mapping.map(first.from, 1), to: tr.mapping.map(first.to, -1) };
+  const at = replaceBlocks(tr, place, [block]);
   const selection = TextSelection.findFrom(tr.doc.resolve(at + 1), 1);
   if (selection) tr.setSelection(selection);
   editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();
 }
 
-// a background on the whole block, not only its words. an item of a list gets one of its own, the list
-// around it keeps what it had. a whole list coloured takes the colour off its items so it shows evenly
-// the lines and headings from one place to another take the same alignment, the cursor's own line when
-// nothing is picked. a list's items, a quote's lines and the like each take it
-export function setTextAlign(editor: Editor, align: TextAlign, from?: number, to?: number): void {
+// the lines and headings in these places take the same alignment, the cursor's own line when nothing is
+// picked. a list's items, a quote's lines and the like each take it
+export function setTextAlign(editor: Editor, align: TextAlign, ranges?: BlockRange[]): void {
   const { tr, doc, selection } = editor.state;
-  const start = from ?? selection.from;
-  const end = to ?? selection.to;
-  doc.nodesBetween(start, Math.max(start + 1, end), (node, pos) => {
-    if (node.type.name !== 'paragraph' && node.type.name !== 'heading') return true;
-    const value = align === 'left' ? null : align;
-    if ((node.attrs.align ?? null) !== value)
-      tr.setNodeMarkup(pos, undefined, { ...node.attrs, align: value });
-    return false;
-  });
+  for (const { from, to } of ranges ?? [selection])
+    doc.nodesBetween(from, Math.max(from + 1, to), (node, pos) => {
+      if (node.type.name !== 'paragraph' && node.type.name !== 'heading') return true;
+      const value = align === 'left' ? null : align;
+      if ((node.attrs.align ?? null) !== value)
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, align: value });
+      return false;
+    });
   if (tr.docChanged) editor.view.dispatch(tr);
   editor.commands.focus();
 }
@@ -1179,6 +1182,8 @@ function AlignPanel({ editor, onDone }: { editor: Editor; onDone: () => void }) 
   );
 }
 
+// a background on the whole block, not only its words. an item of a list gets one of its own, the list
+// around it keeps what it had. a whole list coloured takes the colour off its items so it shows evenly
 export function setBlockBackground(editor: Editor, positions: number[], color: ColorName | null): void {
   const { tr, doc } = editor.state;
   const done = new Set<number>();
@@ -1198,18 +1203,50 @@ export function setBlockBackground(editor: Editor, positions: number[], color: C
   editor.commands.focus();
 }
 
-// several blocks picked in the margin turn one by one from the last, so the ones before keep their place.
-// a list stands for its items, each of them turns the way one item on its own would
-export function turnBlocks(editor: Editor, range: BlockRange, target: TurnTarget): void {
-  if (target.kind === 'columns') {
-    intoColumns(editor, range, target.count);
-    return;
+// changes made one after another that one undo takes back together, wherever on the page they are. the history
+// otherwise joins only those next to each other
+function asOneChange(editor: Editor, work: () => void): void {
+  const { view } = editor;
+  const { dispatchTransaction } = view.props;
+  let first: Transaction | null = null;
+  view.setProps({
+    dispatchTransaction(tr) {
+      if (first) tr.setMeta('appendedTransaction', first);
+      else if (tr.docChanged) first = tr;
+      dispatchTransaction?.call(view, tr);
+    },
+  });
+  try {
+    work();
+  } finally {
+    view.setProps({ dispatchTransaction });
   }
+}
+
+// picked blocks turn one by one from the last, so the ones before keep their place. for columns they come
+// together where the first of them is
+export function turnBlocks(editor: Editor, ranges: BlockRange[], target: TurnTarget): void {
+  if (target.kind === 'columns') intoColumns(editor, ranges, target.count);
+  else
+    asOneChange(editor, () => {
+      let next: PmNode | null = null;
+      for (const range of [...ranges].reverse()) next = turnRange(editor, range, target, next);
+    });
+}
+
+// a list stands for its items, each of them turns the way one item on its own would. given the block that
+// turned before, further down the page, it says which one it turned last
+function turnRange(
+  editor: Editor,
+  range: BlockRange,
+  target: TurnTarget,
+  next: PmNode | null,
+): PmNode | null {
   const { doc, schema } = editor.state;
   if (target.kind === 'callout' && schema.nodes.callout) {
-    // the blocks go into one callout together
-    putInPlace(editor, range, schema.nodes.callout.create(null, standalone(blocksOf(doc, range))));
-    return;
+    // blocks next to each other go into one callout together
+    putInPlace(editor, [range], schema.nodes.callout.create(null, standalone(blocksOf(doc, range))));
+    return null;
   }
   // the blocks side by side in the range, wherever they sit: on the page, in a toggle, in a column or
   // items of one list. a whole list in it stands for its items
@@ -1224,17 +1261,21 @@ export function turnBlocks(editor: Editor, range: BlockRange, target: TurnTarget
     else positions.push(pos);
     pos += node.nodeSize;
   }
-  for (const at of positions.reverse()) turnInto(editor, at, target);
+  let turned = next;
+  for (const at of positions.reverse()) {
+    turnInto(editor, at, target, turned);
+    turned = editor.state.doc.nodeAt(at);
+  }
   // lines and items becoming a list join into one list rather than a list each
   const list = ['bulletList', 'orderedList', 'taskList', 'letteredList'].includes(target.kind);
-  if (!list) return;
+  if (!list) return turned;
   // items of one list end up as lists beside each other where that list was
   const depth = ['bulletList', 'orderedList', 'taskList'].includes(parent.type.name)
     ? $start.depth - 1
     : $start.depth;
   const { state } = editor;
   const $parentAt = state.doc.resolve(Math.min(range.from, state.doc.content.size));
-  if ($parentAt.depth < depth) return;
+  if ($parentAt.depth < depth) return null;
   const container = $parentAt.node(depth);
   const start = depth === 0 ? 0 : $parentAt.start(depth);
   const tr = state.tr;
@@ -1252,6 +1293,7 @@ export function turnBlocks(editor: Editor, range: BlockRange, target: TurnTarget
   }
   for (const at of joins.reverse()) tr.join(at);
   if (tr.docChanged) editor.view.dispatch(tr);
+  return null;
 }
 
 // what a block is now, so the menu can tick it. a list item counts as its list
@@ -1286,43 +1328,33 @@ export function BlockMenu({
   pageTitle: string;
   onClose: () => void;
 }) {
-  const picked = request.range ?? selectedBlocks(editor.state);
-  const range = picked && request.pos >= picked.from && request.pos < picked.to ? picked : null;
+  const picked = request.range ? [request.range] : selectedBlocks(editor.state);
+  // opened on one of several picked blocks it is for all of them
+  const ranges = picked.some(({ from, to }) => request.pos >= from && request.pos < to) ? picked : null;
   const turn = (target: TurnTarget) => () =>
-    range ? turnBlocks(editor, range, target) : turnInto(editor, request.pos, target);
-  const current = range ? null : currentKind(editor, request.pos);
+    ranges ? turnBlocks(editor, ranges, target) : turnInto(editor, request.pos, target);
+  const current = ranges ? null : currentKind(editor, request.pos);
   const is = (kind: string, level: number | null = null) =>
     current !== null && current.kind === kind && current.level === level;
   const block = editor.state.doc.nodeAt(request.pos);
   // pictures, dividers and other blocks without words have no colour to change
-  const colourable = range !== null || (block !== null && block.textContent.trim() !== '');
+  const colourable = ranges !== null || (block !== null && block.textContent.trim() !== '');
   // words in lines and headings can be set left, in the middle, right or across the line, also in a list
-  let alignable = range !== null;
-  if (block && !range)
+  let alignable = ranges !== null;
+  if (block && !ranges)
     block.descendants((node) => {
       if (node.type.name === 'paragraph' || node.type.name === 'heading') alignable = true;
       return !alignable;
     });
   if (block && (block.type.name === 'paragraph' || block.type.name === 'heading')) alignable = true;
-  const alignment = range ? null : textAlignAt(editor, request.pos);
-  const blockPositions = () => {
-    if (!range) return [request.pos];
-    // the picked blocks side by side, items of a list when only some of its items were picked
-    const positions: number[] = [];
-    const $start = editor.state.doc.resolve(range.from);
-    const parent = $start.parent;
-    let pos = range.from;
-    for (let index = $start.index(); index < parent.childCount && pos < range.to; index++) {
-      positions.push(pos);
-      pos += parent.child(index).nodeSize;
-    }
-    return positions;
-  };
-  const background = range
+  const alignment = ranges ? null : textAlignAt(editor, request.pos);
+  const blockPositions = () =>
+    ranges ? ranges.flatMap((range) => blockStarts(editor.state.doc, range)) : [request.pos];
+  const background = ranges
     ? null
     : ((editor.state.doc.nodeAt(request.pos)?.attrs.backgroundColor as ColorName | null | undefined) ?? null);
   const columnEntries = (): MenuEntry[] => {
-    const column = range ? null : columnAt(editor.state, request.pos);
+    const column = ranges ? null : columnAt(editor.state, request.pos);
     if (!column) return [];
     return [
       ...(column.index > 0
@@ -1470,7 +1502,7 @@ export function BlockMenu({
     },
     { separator: true },
     // a quote at the size of the page's words, or large as a pull quote
-    ...(block?.type.name === 'blockquote' && !range
+    ...(block?.type.name === 'blockquote' && !ranges
       ? [
           {
             label: t('editor.quoteSize'),
@@ -1497,14 +1529,11 @@ export function BlockMenu({
               icon: ALIGN_ICONS[align],
               checked: alignment === align,
               onSelect: () =>
-                range
-                  ? setTextAlign(editor, align, range.from, range.to)
-                  : setTextAlign(
-                      editor,
-                      align,
-                      request.pos,
-                      request.pos + (editor.state.doc.nodeAt(request.pos)?.nodeSize ?? 1),
-                    ),
+                setTextAlign(
+                  editor,
+                  align,
+                  ranges ?? [{ from: request.pos, to: request.pos + (block?.nodeSize ?? 1) }],
+                ),
             })),
           },
         ]
@@ -1518,7 +1547,7 @@ export function BlockMenu({
             submenu: [
               {
                 label: t('editor.defaultBackground'),
-                checked: !range && background === null,
+                checked: !ranges && background === null,
                 onSelect: () => setBlockBackground(editor, blockPositions(), null),
               },
               ...COLORS.map((color) => ({
@@ -1568,12 +1597,14 @@ export function BlockMenu({
         icon: Copy,
         onSelect: () => {
           // the copy has no ^id, links to the block keep going to the original
-          if (range) {
-            const blocks: PmNode[] = [];
-            editor.state.doc
-              .slice(range.from, range.to)
-              .content.forEach((block) => blocks.push(withoutBlockIds(block)));
-            editor.view.dispatch(editor.state.tr.insert(range.to, blocks));
+          if (ranges) {
+            const { tr, doc } = editor.state;
+            for (const range of [...ranges].reverse())
+              tr.insert(
+                range.to,
+                blocksOf(doc, range).map(({ node }) => withoutBlockIds(node)),
+              );
+            editor.view.dispatch(tr);
             clearBlockSelection(editor);
             return;
           }
@@ -1593,16 +1624,14 @@ export function BlockMenu({
       icon: Trash2,
       danger: true,
       onSelect: () => {
-        const node = range ? null : editor.state.doc.nodeAt(request.pos);
-        const from = range ? range.from : request.pos;
-        const to = range ? range.to : node ? request.pos + node.nodeSize : null;
-        if (to === null) return;
+        const node = editor.state.doc.nodeAt(request.pos);
+        const gone = ranges ?? (node ? [{ from: request.pos, to: request.pos + node.nodeSize }] : []);
         // the last block of a column takes the column with it
         editor
           .chain()
           .focus()
           .command(({ tr }) => {
-            removeBlocks(tr, from, to);
+            removeAll(tr, gone);
             return true;
           })
           .run();

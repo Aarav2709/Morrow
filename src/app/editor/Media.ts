@@ -8,8 +8,7 @@ import { mimeType } from '../../core/importer';
 import { downloadFile, fileUrl, formatBytes, storeFiles } from '../platform/attachments';
 import { desktop, nativeFileUrl, openExternal } from '../platform/desktop';
 import { activeRoute } from '../router';
-import { selectedBlocks } from './BlockSelect';
-import { removeBlocks } from './ColumnGrip';
+import { BlocksSelection } from './BlocksSelection';
 import { getSession } from '../workspace';
 import { t } from '../i18n';
 import type { PdfViewHandle } from './PdfView';
@@ -952,34 +951,35 @@ async function copyWithImages(view: EditorView, slice: Slice): Promise<void> {
     ]);
 }
 
-// blocks picked in the margin are copied whole, pictures at either end included, which a text selection
-// spread over them would leave out. pictures then go to other apps as part of the copied html
+// picked blocks are copied whole, wherever on the page they are. pictures then go to other apps as part of the
+// copied html
 function copyBlocks(view: EditorView, event: ClipboardEvent, cut: boolean): boolean {
-  const range = selectedBlocks(view.state);
-  const slice = range ? view.state.doc.slice(range.from, range.to) : view.state.selection.content();
-  if (!range && view.state.selection.empty) return false;
+  const { selection } = view.state;
+  if (selection.empty) return false;
+  const picked = selection instanceof BlocksSelection;
+  const slice = selection.content();
   let pictures = false;
   slice.content.descendants((node) => {
     if (node.type.name === 'image' && node.attrs.fileId) pictures = true;
     return !pictures;
   });
-  // blocks picked in the margin, or words with pictures among them, are written here rather than left to
-  // the web view, so the copy with the pictures inside it that follows is the only other write
-  if ((range || pictures) && event.clipboardData) {
+  // picked blocks, or words with pictures among them, are written here rather than left to the web view, so the
+  // copy with the pictures inside it that follows is the only other write
+  if ((picked || pictures) && event.clipboardData) {
     const { dom, text } = view.serializeForClipboard(slice);
     event.clipboardData.clearData();
     event.clipboardData.setData('text/html', dom.innerHTML);
     event.clipboardData.setData('text/plain', text);
     event.preventDefault();
     if (cut) {
-      const { tr, selection } = view.state;
-      if (range) removeBlocks(tr, range.from, range.to);
+      const { tr } = view.state;
+      if (picked) tr.deleteSelection();
       else tr.delete(selection.from, selection.to);
       view.dispatch(tr.scrollIntoView());
     }
   }
   if (pictures) setTimeout(() => void copyWithImages(view, slice).catch(() => {}), 0);
-  return range !== null || pictures;
+  return picked || pictures;
 }
 
 // a picture or video copied in the file manager reaches the page on windows as its name alone. its name is

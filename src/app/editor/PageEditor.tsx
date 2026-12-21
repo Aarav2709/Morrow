@@ -890,8 +890,11 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (editor.isDestroyed) return;
-        const { from, to, empty } = editor.state.selection;
-        const text = empty ? '' : editor.state.doc.textBetween(from, to, ' ', ' ');
+        const { doc, selection } = editor.state;
+        // picked blocks and cells can be in several places
+        const text = selection.empty
+          ? ''
+          : selection.ranges.map(({ $from, $to }) => doc.textBetween($from.pos, $to.pos, ' ', ' ')).join(' ');
         const words = text.split(/\s+/).filter(Boolean).length;
         setSelected(
           words > 0 && editor.isFocused ? { words, characters: text.replace(/\s/g, '').length } : null,

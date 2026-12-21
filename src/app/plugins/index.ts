@@ -289,8 +289,8 @@ export function pluginApi(id: string, state: Running) {
       selectedText() {
         const editor = focusedEditor();
         if (!editor || editor.isDestroyed) return '';
-        const { from, to } = editor.state.selection;
-        return editor.state.doc.textBetween(from, to, '\n');
+        const { doc, selection } = editor.state;
+        return selection.ranges.map(({ $from, $to }) => doc.textBetween($from.pos, $to.pos, '\n')).join('\n');
       },
     },
     onChange(listener: () => void) {

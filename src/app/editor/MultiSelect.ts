@@ -5,10 +5,12 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { isMac } from '../platform/desktop';
+import { BlocksSelection } from './BlocksSelection';
 
-// words picked in several places at once: ctrl, or cmd on a mac, held while dragging over more words keeps
-// what was picked before, the way a word processor does. a copy then takes every piece, in page order, each
-// on a line of its own. a plain click, or any change to the page, lets the pieces go
+// words picked in several places at once: ctrl, or cmd on a mac, held while dragging over more words in a
+// block keeps what was picked before, the way a word processor does. a copy then takes every piece, in page
+// order, each on a line of its own. a plain click, or any change to the page, lets the pieces go. a drag over
+// more than one block picks the blocks instead, see BlockSelect
 export interface Piece {
   from: number;
   to: number;
@@ -77,7 +79,8 @@ export const MultiSelect = Extension.create({
             if (!value.length) return value;
             // an edit moves everything around, the pieces go. so does a selection made without the modifier,
             // which the mouse handlers below mark
-            if (tr.docChanged || tr.getMeta('multiSelectClear')) return [];
+            if (tr.docChanged || tr.getMeta('multiSelectClear') || tr.selection instanceof BlocksSelection)
+              return [];
             return value;
           },
         },
@@ -112,6 +115,7 @@ export const MultiSelect = Extension.create({
               setTimeout(() => {
                 if (view.isDestroyed) return;
                 const { state } = view;
+                if (state.selection instanceof BlocksSelection) return;
                 if (!state.selection.empty) view.dispatch(keepPiece(state.tr, kept, state));
                 else {
                   const restore = TextSelection.create(

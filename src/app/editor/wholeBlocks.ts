@@ -1,4 +1,4 @@
-import { Fragment } from '@tiptap/pm/model';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 
@@ -36,12 +36,13 @@ export function blocksOf(doc: PMNode, { from, to }: BlockRange): PlacedBlock[] {
 }
 
 // blocks as they can stand on their own: items of a list are in a list of its kind, those next to each other
-// in the same one
+// in the same one, and a column is the blocks in it
 export function standalone(blocks: PlacedBlock[]): PMNode[] {
   const made: PMNode[] = [];
   for (const { node, parent } of blocks) {
     if (!LISTS.has(parent.type.name)) {
-      made.push(node);
+      if (node.type.name === 'column') made.push(...node.children);
+      else made.push(node);
       continue;
     }
     const last = made[made.length - 1];
@@ -71,4 +72,36 @@ export function replaceBlocks(tr: Transaction, { from, to }: BlockRange, blocks:
     ...(after ? [after] : []),
   ]);
   return start + (before?.nodeSize ?? 0);
+}
+
+// ranges in page order, those that touch or are inside one another as one
+export function joinBlocks(ranges: BlockRange[]): BlockRange[] {
+  const joined: BlockRange[] = [];
+  for (const range of [...ranges].sort((a, b) => a.from - b.from)) {
+    const last = joined[joined.length - 1];
+    if (last && range.from <= last.to) last.to = Math.max(last.to, range.to);
+    else joined.push({ ...range });
+  }
+  return joined;
+}
+
+// where each of the blocks in a range starts
+export function blockStarts(doc: PMNode, { from, to }: BlockRange): number[] {
+  const starts: number[] = [];
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (pos < from) return true;
+    if (pos + node.nodeSize <= to) starts.push(pos);
+    return false;
+  });
+  return starts;
+}
+
+// blocks from one place or several as one piece to copy or move. items of lists of one kind stay items, so
+// they can go into another list
+export function blocksSlice(doc: PMNode, ranges: BlockRange[]): Slice {
+  if (ranges.length === 1) return doc.slice(ranges[0]!.from, ranges[0]!.to);
+  const blocks = ranges.flatMap((range) => blocksOf(doc, range));
+  const kind = blocks[0]!.parent.type;
+  const items = LISTS.has(kind.name) && blocks.every(({ parent }) => parent.type === kind);
+  return new Slice(Fragment.from(items ? blocks.map(({ node }) => node) : standalone(blocks)), 0, 0);
 }
