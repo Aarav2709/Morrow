@@ -95,6 +95,15 @@ fn exists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
+// two spellings of one file, in other cases or with its accents written another way, where the disk takes those
+// for the same name. two files are never one, also on a disk that keeps such names apart
+fn same_file(one: &Path, other: &Path) -> bool {
+    match (dunce::canonicalize(one), dunce::canonicalize(other)) {
+        (Ok(one), Ok(other)) => one == other,
+        _ => false,
+    }
+}
+
 fn base_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -598,9 +607,7 @@ fn apply_one(op: VaultOp) -> Result<Value> {
                     failed("error", format!("{from_rel} is missing."))
                 });
             }
-            let case_only =
-                from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase();
-            if !case_only && exists(&to) {
+            if exists(&to) && !same_file(&from, &to) {
                 return Ok(failed("exists", format!("{to_rel} already exists.")));
             }
             check_real(&from)?;
@@ -1400,6 +1407,24 @@ mod tests {
             resolve_in(root, "a/../b.md").unwrap(),
             Path::new("/notes/b.md")
         );
+    }
+
+    #[test]
+    fn knows_one_file_by_two_spellings() {
+        let place = std::env::temp_dir().join(format!("morrow-spelling-{}", std::process::id()));
+        fs::create_dir_all(&place).unwrap();
+        // the letter é, and an e with an accent after it
+        for (one, other) in [("Note.md", "note.md"), ("Caf\u{e9}.md", "Cafe\u{301}.md")] {
+            fs::write(place.join(one), "mine").unwrap();
+            let taken = exists(&place.join(other));
+            assert_eq!(same_file(&place.join(one), &place.join(other)), taken);
+            if !taken {
+                fs::write(place.join(other), "another").unwrap();
+                assert!(!same_file(&place.join(one), &place.join(other)));
+            }
+        }
+        assert!(!same_file(&place.join("Note.md"), &place.join("Gone.md")));
+        fs::remove_dir_all(&place).unwrap();
     }
 
     #[test]

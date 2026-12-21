@@ -2,13 +2,16 @@
 import { displayTitle } from '../model';
 import type { PageId, PageMeta, WorkspaceState } from '../model';
 import { compareSiblings, effectiveParent } from '../tree';
-import { basename, isInTrash, joinPath, safeFileName, TRASH_DIR } from './paths';
+import { basename, dirname, extension, isInTrash, joinPath, pathKey, safeFileName, TRASH_DIR } from './paths';
 
 export interface Placement {
   // the page's own file, null for a folder that has no note of its own
   file: string | null;
   // the folder that holds its subpages, which may not exist on disk yet
   folder: string;
+  // the name the page's title asked for when it was put there. as long as it asks for the same one the page
+  // keeps the name it has, also when that is another one, given to the file by hand or by another app
+  wanted?: string;
 }
 
 export type Layout = ReadonlyMap<PageId, Placement>;
@@ -28,7 +31,7 @@ export function placePages(
   state: WorkspaceState,
   previous: Layout,
   folderOnly: ReadonlySet<PageId>,
-  // lower case paths of folders and files that belong to something other than a page
+  // the keys of the paths of folders and files that belong to something other than a page
   reserved: ReadonlySet<string> = new Set(),
 ): Map<PageId, Placement> {
   const result = new Map<PageId, Placement>();
@@ -68,32 +71,51 @@ export function placePages(
       taken = new Set();
       used.set(dir, taken);
     }
-    const isFree = (name: string) =>
-      !taken.has(name.toLowerCase()) && !reserved.has(joinPath(dir, name).toLowerCase());
-    const place = (page: PageMeta, name: string) => {
-      taken.add(name.toLowerCase());
-      const folder = joinPath(dir, name);
+    const isFree = (name: string) => !taken.has(pathKey(name)) && !reserved.has(pathKey(joinPath(dir, name)));
+    const place = (page: PageMeta, name: string, folder = joinPath(dir, name)) => {
+      taken.add(pathKey(name));
+      const before = previous.get(page.id);
+      const same =
+        before?.folder === folder &&
+        before.file !== null &&
+        `.${extension(before.file)}` === pageExtension(page);
       result.set(page.id, {
-        file: folderOnly.has(page.id) ? null : `${folder}${pageExtension(page)}`,
+        file: folderOnly.has(page.id) ? null : same ? before.file : `${folder}${pageExtension(page)}`,
         folder,
+        wanted: desiredName(page),
       });
+    };
+    // where a page that stays with its parent already is, however the parent's folder is spelled there
+    const stays = (page: PageMeta, before: Placement) => {
+      const here = dirname(before.folder);
+      if (here === dir) return true;
+      if (pathKey(here) !== pathKey(dir)) return false;
+      const parent = effectiveParent(state.pages, page);
+      return parent !== null && result.get(parent)?.folder === previous.get(parent)?.folder;
     };
     const later: PageMeta[] = [];
     for (const page of pages) {
       const before = previous.get(page.id);
       const name = before ? basename(before.folder) : null;
       const wanted = desiredName(page);
+      if (name !== null && before?.wanted === wanted && stays(page, before)) {
+        place(page, name, before.folder);
+        continue;
+      }
       const fits =
         name !== null &&
         before !== undefined &&
         joinPath(dir, name) === before.folder &&
-        (name.toLowerCase() === wanted.toLowerCase() ||
-          new RegExp(`^${escapeRegExp(wanted)} \\d+$`, 'i').test(name));
+        isNameOf(name, wanted);
       if (fits && isFree(name)) place(page, name);
       else later.push(page);
     }
     for (const page of later) {
-      const wanted = desiredName(page);
+      const before = previous.get(page.id);
+      const own = before ? basename(before.folder) : '';
+      // a name that is not the title's goes along when the page moves
+      const wanted =
+        before?.wanted === desiredName(page) && !isNameOf(own, before.wanted) ? own : desiredName(page);
       let name = wanted;
       for (let n = 2; !isFree(name); n++) name = `${wanted} ${n}`;
       place(page, name);
@@ -102,6 +124,11 @@ export function placePages(
 
   visit(null, '', 0);
   return result;
+}
+
+// a page's own name, or that with a number after it because another page had it first
+function isNameOf(name: string, wanted: string): boolean {
+  return new RegExp(`^${escapeRegExp(pathKey(wanted))}( \\d+)?$`).test(pathKey(name));
 }
 
 function escapeRegExp(text: string): string {
@@ -114,13 +141,13 @@ export function linkTargets(layout: Layout): Map<PageId, string> {
   const counts = new Map<string, number>();
   for (const placement of layout.values()) {
     if (isInTrash(placement.folder)) continue;
-    const name = basename(placement.folder).toLowerCase();
+    const name = pathKey(basename(placement.folder));
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const targets = new Map<PageId, string>();
   for (const [id, placement] of layout) {
     const name = basename(placement.folder);
-    const shared = !isInTrash(placement.folder) && (counts.get(name.toLowerCase()) ?? 0) > 1;
+    const shared = !isInTrash(placement.folder) && (counts.get(pathKey(name)) ?? 0) > 1;
     // obsidian names canvases with their extension
     const suffix = placement.file?.endsWith('.canvas') ? '.canvas' : '';
     targets.set(id, (shared ? placement.folder : name) + suffix);

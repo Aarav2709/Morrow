@@ -49,6 +49,59 @@ const OBSIDIAN = {
   '.obsidian/app.json': '{}',
 };
 
+describe('files whose names are not their titles', () => {
+  // the letter é, and an e with an accent after it, the way a mac may spell a file's name
+  const nfc = 'Caf\u00e9';
+  const nfd = 'Cafe\u0301';
+
+  it('opens a note whose name spells its accents another way than its title', async () => {
+    const files = {
+      [`${nfd}.md`]: `---\ntitle: ${nfc}\n---\nHello\n`,
+      [`${nfd}/Menu.md`]: 'Coffee\n',
+      'Links.md': `See [[${nfc}]].\n`,
+    };
+    const vault = new MemoryVault(files);
+    const session = await open(vault);
+    await session.flush();
+    expect(vault.paths()).toEqual(Object.keys(files).sort());
+    for (const [path, text] of Object.entries(files)) expect(vault.text(path)).toBe(text);
+    expect(session.getState().pages[idOf(session, 'Menu')]!.parentId).toBe(idOf(session, nfc));
+    // editing one keeps its name too
+    await run(session, { type: 'page.setDoc', id: idOf(session, nfc), doc: doc('Bye'), now: Date.now() });
+    expect(vault.paths()).toEqual(Object.keys(files).sort());
+    expect(vault.text(`${nfd}.md`)).toContain('Bye');
+  });
+
+  it('keeps both of two files that only spell a name another way', async () => {
+    const vault = new MemoryVault({ [`${nfc}.md`]: 'One\n', [`${nfd}.md`]: 'Two\n' });
+    const session = await open(vault);
+    await session.flush();
+    expect(vault.text(`${nfc}.md`)).toBe('One\n');
+    expect(vault.text(`${nfd}.md`)).toBe('Two\n');
+  });
+
+  it('leaves the names other apps gave until the title is changed here', async () => {
+    const vault = new MemoryVault({
+      'Clips/apnews.md': '---\ntitle: "Storms | AP News"\n---\nWords\n',
+      'Clips/Storms AP News.md': '---\ntitle: apnews\n---\nOther words\n',
+      'Archive.md': 'Old things\n',
+    });
+    const before = vault.paths();
+    const session = await open(vault);
+    await session.flush();
+    expect(vault.paths()).toEqual(before);
+    const clip = idOf(session, 'Storms | AP News');
+    await run(session, { type: 'page.setDoc', id: clip, doc: doc('New words'), now: Date.now() });
+    expect(vault.paths()).toEqual(before);
+    // the name goes along to another folder
+    await run(session, { type: 'page.move', id: clip, parentId: idOf(session, 'Archive'), index: 0 });
+    expect(vault.paths()).toContain('Archive/apnews.md');
+    await run(session, { type: 'page.rename', id: clip, title: 'Weather', now: Date.now() });
+    expect(vault.paths()).toContain('Archive/Weather.md');
+    expect(vault.text('Clips/Storms AP News.md')).toContain('Other words');
+  });
+});
+
 describe('opening a folder of markdown files', () => {
   it('reads pages, folders, links, images and canvases', async () => {
     const vault = new MemoryVault(OBSIDIAN);

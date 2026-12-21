@@ -16,6 +16,12 @@ export function isAttachmentFolder(path: string): boolean {
 
 export const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico']);
 
+// what two paths have in common when they are the same one to a computer: whatever the case of their letters, and
+// with é as one letter or as an e with an accent after it, which a mac takes for the same name
+export function pathKey(path: string): string {
+  return path.normalize('NFC').toLowerCase();
+}
+
 export function dirname(path: string): string {
   const index = path.lastIndexOf('/');
   return index === -1 ? '' : path.slice(0, index);
@@ -96,8 +102,8 @@ export function safeFileName(title: string, maxLength = 60): string {
 
 export function uniqueName(name: string, used: Set<string>, separator = ' '): string {
   let candidate = name;
-  for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = `${name}${separator}${n}`;
-  used.add(candidate.toLowerCase());
+  for (let n = 2; used.has(pathKey(candidate)); n++) candidate = `${name}${separator}${n}`;
+  used.add(pathKey(candidate));
   return candidate;
 }
 
