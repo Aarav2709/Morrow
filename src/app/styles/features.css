@@ -2241,6 +2241,25 @@ span.prop-place-cell {
     grid-template-columns: 1fr;
   }
 }
+.new-vault {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.new-vault .text-input {
+  color: var(--text);
+}
+.new-vault-place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.new-vault-path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
 .vault-legacy {
   display: flex;
   gap: 8px;

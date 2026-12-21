@@ -18,6 +18,10 @@ export interface DesktopVaultApi {
   cloud(): Promise<{ folders: CloudFolder[]; inside: CloudFolder | null }>;
   copyInto(dir: string): Promise<{ ok: boolean; path?: string; error?: string }>;
   createDefault(): Promise<string>;
+  // where a new vault goes unless another folder is picked, null on a phone, which only knows once asked
+  newPlace(): Promise<string | null>;
+  // a new vault's folder in the one given, or where new vaults go. 'exists' when the name is taken there
+  create(name: string, parent: string | null): Promise<string>;
   select(dir: string): Promise<{ ok: boolean; error?: string }>;
   forget(dir: string): Promise<void>;
   // the vaults known to morrow in the order to list them

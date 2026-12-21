@@ -59,7 +59,7 @@ export const pt: TranslationSchema = {
     vaultsHeading: 'Cofres',
     switchVaultAria: 'Cofre {name}, alternar cofre',
     openAnotherFolder: 'Abrir outra pasta…',
-    createNewVault: 'Criar um novo cofre',
+    createNewVault: 'Criar um novo cofre…',
     showVaultFolder: 'Mostrar pasta do cofre',
   },
   topBar: {
@@ -695,11 +695,22 @@ export const pt: TranslationSchema = {
     legacyNoticeOne:
       'Copiar minha {count} página existente para esta pasta. A cópia original fica onde está.',
     createNewVault: 'Criar um novo cofre',
-    createNewVaultHelp: 'Uma nova pasta chamada Morrow em seus documentos.',
+    createNewVaultHelp: 'Dê um nome e escolha onde fica a pasta dele.',
     openFolder: 'Abrir uma pasta',
     openFolderHelp: 'Qualquer pasta, incluindo um cofre existente ou uma pasta de arquivos Markdown.',
     recentlyOpened: 'Abertos recentemente',
     recentVaultsAria: 'Cofres recentes',
+  },
+  newVault: {
+    title: 'Criar um novo cofre',
+    name: 'Nome',
+    namePlaceholder: 'Por exemplo, Pessoal ou Trabalho',
+    folder: 'Pasta',
+    documents: 'Em seus documentos',
+    choose: 'Escolher…',
+    create: 'Criar cofre',
+    creating: 'Criando…',
+    taken: 'Já existe algo chamado “{name}” nessa pasta.',
   },
   dialogs: {
     keyFormatting: 'Negrito, itálico, sublinhado',

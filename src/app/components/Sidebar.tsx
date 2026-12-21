@@ -61,7 +61,7 @@ import { formatShortcut, runAction } from '../actions';
 import { t, useTranslation } from '../i18n';
 import { canOpenFolders, desktop } from '../platform/desktop';
 import { useVaultLook, vaultIcon } from '../platform/vault';
-import { chooseVaultFolder, createVault, switchVault } from '../vaults';
+import { chooseVaultFolder, switchVault } from '../vaults';
 import { getSession } from '../workspace';
 import { createPage, expandPage, importMarkdown, movePage, toggleFavorite, trashPage } from '../operations';
 import { getPreferences, setPreferences, SIDEBAR_GROUPS, usePreferences } from '../platform/preferences';
@@ -683,7 +683,11 @@ export function Sidebar() {
                     onSelect: () => void chooseVaultFolder(),
                   },
                 ]),
-            { label: t('sidebar.createNewVault'), icon: FolderPlus, onSelect: () => void createVault() },
+            {
+              label: t('sidebar.createNewVault'),
+              icon: FolderPlus,
+              onSelect: () => openDialog({ kind: 'newVault' }),
+            },
             {
               label: t('sidebar.showVaultFolder'),
               icon: FolderOpen,

@@ -1142,18 +1142,43 @@ async fn vault_copy_into(dir: String) -> Res<Value> {
     blocking(move || vault::copy_into(&dir)).await
 }
 
-#[tauri::command]
-async fn vault_create_default<R: Runtime>(app: AppHandle<R>) -> Res<String> {
-    // on a phone a new vault goes in its documents folder, where a file manager and a computer can reach it,
-    // once morrow is allowed files outside its own storage. it asks, and keeps to its own storage if not
+// where new vaults go. on a phone that is its documents folder, where a file manager and a computer can reach
+// them, once morrow is allowed files outside its own storage. it asks, and keeps to its own storage if not
+async fn vaults_folder<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     #[cfg(target_os = "android")]
-    if device::storage_access(&app, true).await.unwrap_or(false) {
-        if let Some(documents) = device::documents_folder(&app).await {
-            return blocking(move || vault::create_default_in(&documents)).await?;
+    if device::storage_access(app, true).await.unwrap_or(false) {
+        if let Some(documents) = device::documents_folder(app).await {
+            return documents;
         }
     }
-    let _ = &app;
-    blocking(vault::create_default).await?
+    let _ = app;
+    paths::documents_dir()
+}
+
+// the same place to show before a vault is made. a phone only knows it once it was asked for access
+#[tauri::command]
+fn vault_new_place() -> Option<String> {
+    (!cfg!(mobile)).then(|| paths::documents_dir().to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn vault_create_default<R: Runtime>(app: AppHandle<R>) -> Res<String> {
+    let folder = vaults_folder(&app).await;
+    blocking(move || vault::create_default_in(&folder)).await?
+}
+
+// a vault with a name of its own, in the folder picked for it or where new vaults go
+#[tauri::command]
+async fn vault_create<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+    parent: Option<String>,
+) -> Res<String> {
+    let folder = match parent {
+        Some(parent) => PathBuf::from(parent),
+        None => vaults_folder(&app).await,
+    };
+    blocking(move || vault::create(&name, &folder)).await?
 }
 
 #[tauri::command]
@@ -2025,6 +2050,8 @@ pub fn run() {
             vault_cloud,
             vault_copy_into,
             vault_create_default,
+            vault_create,
+            vault_new_place,
             vault_select,
             vault_forget,
             vault_reorder,

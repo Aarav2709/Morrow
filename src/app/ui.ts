@@ -8,6 +8,7 @@ export type Dialog =
   | { kind: 'settings'; section?: SettingsSection }
   | { kind: 'shortcuts' }
   | { kind: 'welcome' }
+  | { kind: 'newVault' }
   | { kind: 'move'; pageId: PageId }
   | { kind: 'history'; pageId: PageId }
   | { kind: 'icon'; pageId: PageId }

@@ -335,6 +335,8 @@ export function tauriBridge(): DesktopBridge | null {
       cloud: () => invoke('vault_cloud'),
       copyInto: (dir) => invoke('vault_copy_into', { dir }),
       createDefault: () => invoke('vault_create_default'),
+      newPlace: () => invoke('vault_new_place'),
+      create: (name, parent) => invoke('vault_create', { name, parent }),
       select: (dir) => invoke('vault_select', { dir }),
       forget: (dir) => invoke('vault_forget', { dir }),
       reorder: (order) => invoke('vault_reorder', { order }),

@@ -2,7 +2,8 @@ import { FolderOpen, FolderPlus, History } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from '../i18n';
 import { canOpenFolders, desktop } from '../platform/desktop';
-import { chooseVaultFolder, createVault, switchVault } from '../vaults';
+import { chooseVaultFolder, switchVault } from '../vaults';
+import { NewVaultDialog } from './NewVaultDialog';
 import { Logo } from './primitives';
 
 // the first screen of the desktop app when no folder is chosen yet
@@ -10,6 +11,7 @@ export function VaultChooser({ legacy }: { legacy: number }) {
   const { t, tp } = useTranslation();
   const [recent, setRecent] = useState<Array<{ path: string; name: string; exists: boolean }>>([]);
   const [copy, setCopy] = useState(legacy > 0);
+  const [naming, setNaming] = useState(false);
   const options = { copyLegacy: copy && legacy > 0 };
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function VaultChooser({ legacy }: { legacy: number }) {
         </label>
       )}
       <div className="vault-actions">
-        <button type="button" className="data-action" onClick={() => void createVault(options)}>
+        <button type="button" className="data-action" onClick={() => setNaming(true)}>
           <FolderPlus size={20} strokeWidth={1.5} />
           <span>
             <strong>{t('vaultChooser.createNewVault')}</strong>
@@ -67,6 +69,9 @@ export function VaultChooser({ legacy }: { legacy: number }) {
             ))}
           </ul>
         </section>
+      )}
+      {naming && (
+        <NewVaultDialog suggested="Morrow" copyLegacy={options.copyLegacy} onClose={() => setNaming(false)} />
       )}
     </div>
   );

@@ -211,10 +211,6 @@ pub fn forget(dir: &str) -> Result<()> {
     write_list(&list)
 }
 
-pub fn create_default() -> Result<String> {
-    create_default_in(&paths::documents_dir())
-}
-
 // a new vault named Morrow, or Morrow 2 and so on when that is taken, in the given folder
 pub fn create_default_in(documents: &Path) -> Result<String> {
     let mut candidate = documents.join("Morrow");
@@ -225,6 +221,23 @@ pub fn create_default_in(documents: &Path) -> Result<String> {
     }
     fs::create_dir_all(&candidate).map_err(err)?;
     Ok(candidate.to_string_lossy().into_owned())
+}
+
+// the folder of a new vault with the name it was given. one that is already there is only used while it is
+// empty, so a vault is never made out of someone's files unasked
+pub fn create(name: &str, parent: &Path) -> Result<String> {
+    let cleaned = paths::safe_file_name(name, "");
+    let name = cleaned.trim_matches(|c| c == '.' || c == ' ');
+    if name.is_empty() || !parent.is_absolute() {
+        return Err("That name can't be used for a folder.".into());
+    }
+    let folder = parent.join(name);
+    let empty = || fs::read_dir(&folder).is_ok_and(|mut entries| entries.next().is_none());
+    if exists(&folder) && !empty() {
+        return Err("exists".into());
+    }
+    fs::create_dir_all(&folder).map_err(err)?;
+    Ok(folder.to_string_lossy().into_owned())
 }
 
 pub fn chooser_start(start: Option<String>) -> PathBuf {
@@ -1350,6 +1363,25 @@ mod tests {
             resolve_in(root, "a/../b.md").unwrap(),
             Path::new("/notes/b.md")
         );
+    }
+
+    #[test]
+    fn makes_a_vault_with_the_name_it_is_given() {
+        let place = std::env::temp_dir().join(format!("morrow-new-vault-{}", std::process::id()));
+        let made = |name: &str| create(name, &place).map(|path| PathBuf::from(path));
+        assert_eq!(made("Work").unwrap(), place.join("Work"));
+        // an empty folder of that name is as good as a new one, one with files in it is left alone
+        assert_eq!(made("Work").unwrap(), place.join("Work"));
+        fs::write(place.join("Work").join("a.md"), "mine").unwrap();
+        assert_eq!(made("Work").unwrap_err(), "exists");
+        fs::write(place.join("Notes"), "a file").unwrap();
+        assert_eq!(made("Notes").unwrap_err(), "exists");
+        // a name never reaches out of the folder it goes in
+        assert_eq!(made("../Up/and:over ").unwrap(), place.join("Up and over"));
+        assert!(made("..").is_err());
+        assert!(made(" / ").is_err());
+        assert!(create("Work", Path::new("somewhere")).is_err());
+        fs::remove_dir_all(&place).unwrap();
     }
 
     #[test]

@@ -59,7 +59,7 @@ export const ru: TranslationSchema = {
     vaultsHeading: 'Хранилища',
     switchVaultAria: 'Хранилище {name}, сменить хранилище',
     openAnotherFolder: 'Открыть другую папку…',
-    createNewVault: 'Создать новое хранилище',
+    createNewVault: 'Создать новое хранилище…',
     showVaultFolder: 'Показать папку хранилища',
   },
   topBar: {
@@ -695,11 +695,22 @@ export const ru: TranslationSchema = {
     legacyNoticeOne:
       'Скопировать мою {count} существующую страницу в эту папку. Исходная останется на месте.',
     createNewVault: 'Создать новое хранилище',
-    createNewVaultHelp: 'Новая папка Morrow в ваших документах.',
+    createNewVaultHelp: 'Дайте ему имя и выберите, где будет его папка.',
     openFolder: 'Открыть папку',
     openFolderHelp: 'Любая папка, в том числе существующее хранилище или папка с файлами Markdown.',
     recentlyOpened: 'Недавно открытые',
     recentVaultsAria: 'Недавние хранилища',
+  },
+  newVault: {
+    title: 'Создать новое хранилище',
+    name: 'Название',
+    namePlaceholder: 'Например, «Личное» или «Работа»',
+    folder: 'Папка',
+    documents: 'В ваших документах',
+    choose: 'Выбрать…',
+    create: 'Создать хранилище',
+    creating: 'Создание…',
+    taken: 'В этой папке уже есть «{name}».',
   },
   dialogs: {
     keyFormatting: 'Жирный, курсив, подчёркивание',

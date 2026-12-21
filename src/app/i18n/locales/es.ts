@@ -59,7 +59,7 @@ export const es: TranslationSchema = {
     vaultsHeading: 'Bóvedas',
     switchVaultAria: 'Bóveda {name}, cambiar de bóveda',
     openAnotherFolder: 'Abrir otra carpeta…',
-    createNewVault: 'Crear una nueva bóveda',
+    createNewVault: 'Crear una nueva bóveda…',
     showVaultFolder: 'Mostrar carpeta de la bóveda',
   },
   topBar: {
@@ -695,11 +695,22 @@ export const es: TranslationSchema = {
     legacyNoticeOne:
       'Copiar mi {count} página existente en esta carpeta. La copia original se queda donde está.',
     createNewVault: 'Crear una nueva bóveda',
-    createNewVaultHelp: 'Una nueva carpeta llamada Morrow en tus documentos.',
+    createNewVaultHelp: 'Dale un nombre y elige dónde va su carpeta.',
     openFolder: 'Abrir una carpeta',
     openFolderHelp: 'Cualquier carpeta, incluida una bóveda existente o una carpeta con archivos Markdown.',
     recentlyOpened: 'Abiertas recientemente',
     recentVaultsAria: 'Bóvedas recientes',
+  },
+  newVault: {
+    title: 'Crear una nueva bóveda',
+    name: 'Nombre',
+    namePlaceholder: 'Por ejemplo, Personal o Trabajo',
+    folder: 'Carpeta',
+    documents: 'En tus documentos',
+    choose: 'Elegir…',
+    create: 'Crear bóveda',
+    creating: 'Creando…',
+    taken: 'Ya hay algo llamado «{name}» en esa carpeta.',
   },
   dialogs: {
     keyFormatting: 'Negrita, cursiva, subrayado',

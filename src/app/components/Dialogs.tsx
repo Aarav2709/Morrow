@@ -14,6 +14,7 @@ import { EmojiPicker } from './EmojiPicker';
 import { EncryptDialog } from './EncryptDialog';
 import { HistoryDialog } from './HistoryDialog';
 import { MathDialog } from './MathDialog';
+import { NewVaultDialog } from './NewVaultDialog';
 import { Dialog } from './primitives';
 import { SettingsDialog } from './Settings';
 import { useTranslation } from '../i18n';
@@ -89,6 +90,8 @@ function OpenDialog({ dialog }: { dialog: NonNullable<ReturnType<typeof useUi>['
       return <ShortcutsDialog />;
     case 'welcome':
       return <WelcomeDialog />;
+    case 'newVault':
+      return <NewVaultDialog onClose={closeDialog} />;
     case 'move':
       return <MoveDialog pageId={dialog.pageId} />;
     case 'history':
