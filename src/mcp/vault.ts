@@ -307,6 +307,9 @@ export class McpVaultManager {
     }
 
     this.state = applied.value.state;
+    // a folder that is written on gets a note of its own
+    if (this.folderOnly.delete(page.id))
+      this.layout = placePages(this.state, this.layout, this.folderOnly, this.reserved);
     const placement = this.layout.get(page.id);
     if (!placement?.file) {
       throw new Error(`Page ${page.id} has no file placement.`);

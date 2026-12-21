@@ -129,6 +129,9 @@ export class MemoryVault implements VaultBridge {
       case 'delete':
         this.files.delete(op.path);
         return { ok: true };
+      case 'mkdir':
+        for (let dir = op.path; dir; dir = dirname(dir)) this.dirs.add(dir);
+        return { ok: true };
       case 'rmdir': {
         const busy = [...this.files.keys(), ...this.dirs].some((path) => path.startsWith(`${op.path}/`));
         if (!busy) this.dirs.delete(op.path);

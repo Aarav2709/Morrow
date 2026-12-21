@@ -5,6 +5,7 @@ import {
   Copy,
   Database,
   Eye,
+  Folder,
   FolderOpen,
   Lock,
   LockOpen,
@@ -34,6 +35,7 @@ import {
   Sheet,
 } from 'lucide-react';
 import { cardsInDeck, collectCards } from '../../core/flashcards';
+import { canBeFolder } from '../../core/commands';
 import type { PageId } from '../../core/model';
 import {
   createPage,
@@ -122,7 +124,10 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
           ]
         : []),
       // a folder of notes becomes a database of them, like a notion database sitting on the folder
-      ...(page.kind === 'page' && !page.dailyDate && !page.encrypted && !getSession().unreadable.has(pageId)
+      ...((page.kind === 'page' || page.kind === 'folder') &&
+      !page.dailyDate &&
+      !page.encrypted &&
+      !getSession().unreadable.has(pageId)
         ? [
             {
               label: childrenOf(getState().pages, pageId).length
@@ -133,8 +138,17 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
             },
           ]
         : []),
-      ...(page.kind === 'database'
+      ...(page.kind === 'database' || page.kind === 'folder'
         ? [{ label: t('pageMenu.turnIntoPage'), icon: FileText, onSelect: () => turnIntoPage(pageId) }]
+        : []),
+      ...(page.kind === 'page' && !getSession().unreadable.has(pageId) && canBeFolder(getState(), page)
+        ? [
+            {
+              label: t('pageMenu.turnIntoFolder'),
+              icon: Folder,
+              onSelect: () => run({ type: 'page.setKind', id: pageId, kind: 'folder', now: Date.now() }),
+            },
+          ]
         : []),
     ]),
     { separator: true },

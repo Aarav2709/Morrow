@@ -10,6 +10,8 @@ export type VaultOp =
   | { op: 'rename'; from: string; to: string; optional?: boolean }
   // moves the file to the system trash rather than deleting it
   | { op: 'remove'; path: string }
+  // makes a folder that holds nothing yet, one that is there already stays as it is
+  | { op: 'mkdir'; path: string }
   // removes a folder only when it is empty
   | { op: 'rmdir'; path: string }
   // deletes one of morrow's own files for good, used for history that must not outlive encryption

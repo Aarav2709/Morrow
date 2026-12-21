@@ -8,6 +8,7 @@ import {
   ChevronRight,
   FileText,
   FileUp,
+  Folder,
   FolderOpen,
   FolderPlus,
   GraduationCap,
@@ -92,11 +93,12 @@ export function pageIcon(page: PageMeta): LucideIcon {
   if (page.kind === 'database') return Table2;
   if (page.kind === 'canvas') return LayoutDashboard;
   if (page.kind === 'templates') return LayoutTemplate;
+  if (page.kind === 'folder') return Folder;
   if (page.dailyDate) return CalendarDays;
   return FileText;
 }
 
-export function PageIcon({ page }: { page: PageMeta }) {
+export function PageIcon({ page, open }: { page: PageMeta; open?: boolean }) {
   if (page.encrypted) return <Lock size={15} strokeWidth={1.75} className="icon-kind-locked" />;
   if (page.icon) return <Emoji emoji={page.icon} />;
   // each kind of page has its own colour when colourful pages are on
@@ -106,14 +108,20 @@ export function PageIcon({ page }: { page: PageMeta }) {
   if (page.kind === 'database') return <Table2 {...props} />;
   if (page.kind === 'canvas') return <LayoutDashboard {...props} />;
   if (page.kind === 'templates') return <LayoutTemplate {...props} />;
+  if (page.kind === 'folder') return open ? <FolderOpen {...props} /> : <Folder {...props} />;
   if (page.dailyDate) return <CalendarDays {...props} />;
   return <FileText {...props} />;
 }
 
-// the four kinds of page a person can make from the sidebar or a page's menu
+// the kinds of page a person can make from the sidebar or a page's menu
 export function newPageEntries(parentId: PageId | null) {
   return [
     { label: t('sidebar.page'), icon: FileText, onSelect: () => createPage({ parentId }) },
+    {
+      label: t('sidebar.folder'),
+      icon: Folder,
+      onSelect: () => createPage({ parentId, kind: 'folder' }),
+    },
     {
       label: t('sidebar.database'),
       icon: Table2,
@@ -790,19 +798,30 @@ const PageTree = memo(function PageTree({
     () => new Set(activeId ? ancestorsOf(state.pages, activeId).map((page) => page.id) : []),
     [activeId, state.pages],
   );
+  // folders closed by hand around the open page, until another page is opened
+  const [closed, setClosed] = useState<{ around: PageId | null; ids: PageId[] }>({ around: null, ids: [] });
   const expandedSet = useMemo(() => {
     const set = new Set(expanded);
     // the open page is always revealed
-    if (activeId) for (const ancestor of ancestorsOf(state.pages, activeId)) set.add(ancestor.id);
+    if (activeId)
+      for (const ancestor of ancestorsOf(state.pages, activeId))
+        if (closed.around !== activeId || !closed.ids.includes(ancestor.id)) set.add(ancestor.id);
     return set;
-  }, [expanded, activeId, state.pages]);
+  }, [expanded, activeId, state.pages, closed]);
 
   const toggle = (id: PageId) => {
     const current = getPreferences().expanded;
     if (expandedSet.has(id)) {
       setPreferences({ expanded: current.filter((item) => item !== id) });
-      if (activeId && ancestorsOf(state.pages, activeId).some((page) => page.id === id)) openPage(id);
-    } else setPreferences({ expanded: [...current, id] });
+      if (activeId && ancestorIds.has(id)) {
+        if (state.pages[id]?.kind === 'folder')
+          setClosed({ around: activeId, ids: [...(closed.around === activeId ? closed.ids : []), id] });
+        else openPage(id);
+      }
+    } else {
+      setClosed({ ...closed, ids: closed.ids.filter((item) => item !== id) });
+      setPreferences({ expanded: [...current.filter((item) => item !== id), id] });
+    }
   };
 
   // where a page let go here would go. one from elsewhere joins the pages at the top of a section, it only
@@ -865,6 +884,10 @@ const PageTree = memo(function PageTree({
         break;
       case 'Enter':
         event.preventDefault();
+        if (page.kind === 'folder') {
+          toggle(id);
+          break;
+        }
         openPage(id);
         setUi({ mobileSidebar: false });
         break;
@@ -1040,6 +1063,8 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
       draggable={!renaming}
       onClick={() => {
         if (renaming) return;
+        // a folder only opens and closes, it has nothing of its own to show
+        if (page.kind === 'folder') return props.onToggle(page.id);
         openPage(page.id);
         setUi({ mobileSidebar: false });
       }}
@@ -1082,7 +1107,7 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
         <ChevronRight size={14} strokeWidth={2} className={isOpen ? 'is-open' : ''} />
       </button>
       <span className="tree-icon">
-        <PageIcon page={page} />
+        <PageIcon page={page} open={isOpen} />
       </span>
       {renaming ? <RenameInput page={page} /> : <span className="tree-title">{displayTitle(page)}</span>}
       {!renaming && (

@@ -1,3 +1,4 @@
+import { emptyDoc } from '../core/model';
 import { describe, expect, it } from 'vitest';
 import { canvasFromDoc } from '../core/canvas';
 import type { Command } from '../core/commands';
@@ -48,6 +49,65 @@ const OBSIDIAN = {
   }),
   '.obsidian/app.json': '{}',
 };
+
+describe('folders', () => {
+  it('are folders in the vault, without a note', async () => {
+    const vault = new MemoryVault({
+      'Recipes/Soup.md': 'Hot\n',
+      'Books.md': '---\nkind: database\n---\n',
+      'Books/Dune/Notes.md': 'x\n',
+    });
+    const session = await open(vault);
+    const pages = () => session.getState().pages;
+    expect(pages()[idOf(session, 'Recipes')]!.kind).toBe('folder');
+    // a row of a database is a row
+    expect(pages()[idOf(session, 'Dune')]!.kind).toBe('page');
+
+    const now = Date.now();
+    await run(session, {
+      type: 'page.create',
+      id: 'work',
+      parentId: null,
+      title: 'Work: 2026',
+      kind: 'folder',
+      now,
+    });
+    expect(pages()['work']).toMatchObject({ kind: 'folder', title: 'Work 2026' });
+    expect(vault.dirs.has('Work 2026')).toBe(true);
+    expect(vault.paths()).not.toContain('Work 2026.md');
+
+    await run(session, { type: 'page.create', id: 'plan', parentId: 'work', title: 'Plan', now });
+    await run(session, { type: 'page.rename', id: 'work', title: 'Job', now });
+    expect(vault.paths()).toContain('Job/Plan.md');
+    expect(vault.paths()).not.toContain('Job.md');
+
+    // icons are kept beside the folder, and all of it is there the next time
+    await run(session, { type: 'page.setIcon', id: 'work', icon: '💼', now });
+    const again = await open(vault);
+    expect(again.getState().pages['work']).toMatchObject({ kind: 'folder', title: 'Job', icon: '💼' });
+  });
+
+  it('become a page once something is written on them, and an empty page a folder', async () => {
+    const vault = new MemoryVault({ 'Recipes/Soup.md': 'Hot\n' });
+    const session = await open(vault);
+    const id = idOf(session, 'Recipes');
+    const now = Date.now();
+    const kind = () => session.getState().pages[id]!.kind;
+    await run(session, { type: 'page.setDoc', id, doc: doc('For winter'), now });
+    expect(kind()).toBe('page');
+    expect(vault.text('Recipes.md')).toContain('For winter');
+    expect(session.execute({ type: 'page.setKind', id, kind: 'folder', now }).ok).toBe(false);
+    await run(session, { type: 'page.setDoc', id, doc: emptyDoc(), now });
+    await run(session, { type: 'page.setKind', id, kind: 'folder', now });
+    expect(vault.paths()).toEqual(['Recipes/Soup.md']);
+    await run(session, { type: 'page.setKind', id, kind: 'page', now });
+    expect(vault.paths()).toContain('Recipes.md');
+    await run(session, { type: 'page.setKind', id, kind: 'folder', now });
+    await run(session, { type: 'page.setTags', id, tags: ['food'], now });
+    expect(kind()).toBe('page');
+    expect(vault.text('Recipes.md')).toContain('food');
+  });
+});
 
 describe('files whose names are not their titles', () => {
   // the letter é, and an e with an accent after it, the way a mac may spell a file's name

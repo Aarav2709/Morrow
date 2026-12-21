@@ -535,7 +535,8 @@
 :root[data-colorful='true'] .icon-kind-templates {
   color: var(--c-green-text);
 }
-:root[data-colorful='true'] .icon-kind-page {
+:root[data-colorful='true'] .icon-kind-page,
+:root[data-colorful='true'] .icon-kind-folder {
   color: color-mix(in srgb, var(--accent) 55%, var(--text-faint));
 }
 :root[data-colorful='true'] .tag-chip.tag-gray {

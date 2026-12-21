@@ -290,6 +290,10 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
   }
 
   for (const page of pages.values()) layout.get(page.id)!.wanted = desiredName(page);
+  for (const id of folderOnly) {
+    const page = pages.get(id)!;
+    if (page.parentId === null || pages.get(page.parentId)?.kind !== 'database') page.kind = 'folder';
+  }
 
   // database rows read their property values from frontmatter keys named after each property
   for (const page of pages.values()) {

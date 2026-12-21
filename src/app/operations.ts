@@ -99,7 +99,9 @@ export function createPage(
   });
   if (!result.ok) return null;
   expandPage(parentId);
-  if (options.open !== false) {
+  // there is nothing to open in a folder, it is named where it shows
+  if (kind === 'folder') setUi({ renaming: id });
+  else if (options.open !== false) {
     setUi({ focusTitle: id, mobileSidebar: false });
     openPage(id);
   }
@@ -129,7 +131,7 @@ export function movePage(id: PageId, parentId: PageId | null, index?: number): b
 export function turnIntoDatabase(id: PageId): void {
   const state = getState();
   const page = state.pages[id];
-  if (!page || page.kind !== 'page' || page.encrypted || page.dailyDate) return;
+  if (!page || (page.kind !== 'page' && page.kind !== 'folder') || page.encrypted || page.dailyDate) return;
   const now = Date.now();
   const adopted = databaseFromSubpages(state.pages, id, newId, () => defaultDatabase(newId));
   const result = runAll([
@@ -163,8 +165,12 @@ export function turnIntoDatabase(id: PageId): void {
 export function turnIntoPage(id: PageId): void {
   const state = getState();
   const page = state.pages[id];
-  if (!page || page.kind !== 'database' || !page.database) return;
   const now = Date.now();
+  if (page?.kind === 'folder') {
+    if (run({ type: 'page.setKind', id, kind: 'page', now }).ok) openPage(id);
+    return;
+  }
+  if (!page || page.kind !== 'database' || !page.database) return;
   const database = page.database;
   runAll([
     ...childrenOf(state.pages, id).map((row): Command => ({

@@ -18,8 +18,16 @@ export const MAX_TREE_DEPTH = 256;
 export type PageId = string;
 
 // journal holds daily notes, templates holds reusable pages, databases and canvases have their own views
-export type PageKind = 'page' | 'journal' | 'templates' | 'database' | 'canvas';
-export const PAGE_KINDS: readonly PageKind[] = ['page', 'journal', 'templates', 'database', 'canvas'];
+// a folder is only a place for pages, a folder in the vault with no note of its own
+export type PageKind = 'page' | 'journal' | 'templates' | 'database' | 'canvas' | 'folder';
+export const PAGE_KINDS: readonly PageKind[] = [
+  'page',
+  'journal',
+  'templates',
+  'database',
+  'canvas',
+  'folder',
+];
 
 export type PropType =
   | 'text'

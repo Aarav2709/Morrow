@@ -90,6 +90,8 @@ const WIKI_LINK = /(!?)\[\[([^[\]\n]{0,400}?)\]\]/g;
 export class VaultRepository implements WorkspaceRepository {
   private layout = new Map<PageId, Placement>();
   private folderOnly = new Set<PageId>();
+  // the ones among them that are folders and nothing else, rather than a page not written yet
+  private folders = new Set<PageId>();
   private sources = new Map<PageId, PageSource>();
   // what each page file holds on disk, as far as morrow knows
   private texts = new Map<PageId, string>();
@@ -187,6 +189,7 @@ export class VaultRepository implements WorkspaceRepository {
   private adopt(loaded: LoadedVault): void {
     this.layout = loaded.layout;
     this.folderOnly = loaded.folderOnly;
+    this.folders = new Set(loaded.pages.filter((page) => page.kind === 'folder').map((page) => page.id));
     this.sources = loaded.sources;
     this.texts = loaded.texts;
     this.reserved = loaded.reserved;
@@ -206,14 +209,30 @@ export class VaultRepository implements WorkspaceRepository {
     const metaChanged = new Set(batch.pages.map((page) => page.id));
     const removed = new Set(batch.removed.filter((id) => !state.pages[id]));
 
-    // a folder that gains content or properties gets a note of its own
-    for (const id of [...docChanged, ...metaChanged]) {
-      if (this.folderOnly.has(id) && this.wantsFile(state, id)) this.folderOnly.delete(id);
+    // a folder that gains content or properties, or is made a page, gets a note of its own
+    const wasFolder = new Set(this.folders);
+    for (const id of new Set([...docChanged, ...metaChanged])) {
+      if (state.pages[id]?.kind === 'folder') {
+        this.folderOnly.add(id);
+        this.folders.add(id);
+      } else {
+        if (this.folderOnly.has(id) && (wasFolder.has(id) || this.wantsFile(state, id)))
+          this.folderOnly.delete(id);
+        this.folders.delete(id);
+      }
     }
 
     const previous = new Map([...this.layout].filter(([id]) => !removed.has(id)));
     const next = placePages(state, previous, this.folderOnly, this.reserved);
     const ops: VaultOp[] = [];
+
+    // an empty page made a folder leaves its note behind
+    for (const [id, placement] of next) {
+      const before = previous.get(id);
+      if (placement.file !== null || !before?.file) continue;
+      ops.push({ op: 'remove', path: before.file });
+      previous.set(id, { ...before, file: null });
+    }
 
     for (const id of removed) {
       const before = this.layout.get(id);
@@ -226,6 +245,9 @@ export class VaultRepository implements WorkspaceRepository {
       }
     }
     ops.push(...planMoves(previous, next));
+    for (const [id, placement] of next)
+      if (placement.file === null && this.layout.get(id)?.file !== null)
+        ops.push({ op: 'mkdir', path: placement.folder });
     // a folder renamed with its page takes the pictures and files inside with it, such as a folder of
     // attachments beside its notes. links to them are written to where they will be after this save
     let planned = this.fileMoves;
@@ -355,6 +377,10 @@ export class VaultRepository implements WorkspaceRepository {
     }
 
     await this.run(ops, next);
+    for (const id of this.folders) {
+      if (state.pages[id]) this.folderOnly.add(id);
+      else this.folders.delete(id);
+    }
     for (const id of metaChanged)
       if (state.pages[id]?.kind === 'database') this.rowShapes.set(id, rowsShape(state.pages[id]));
     this.registryText = registry.workspace;
@@ -941,6 +967,11 @@ export class VaultRepository implements WorkspaceRepository {
     const sources = new Map<PageId, PageSource | null>();
     const becameFolders = new Set<PageId>();
     const pageOf = (id: PageId) => pages.get(id) ?? state.pages[id];
+    // a page left with only its folder is one, a row of a database stays a row
+    const asFolder = (page: PageMeta): PageMeta =>
+      page.kind === 'page' && (page.parentId === null || pageOf(page.parentId)?.kind !== 'database')
+        ? { ...page, kind: 'folder', cover: null, tags: [], properties: {}, extra: {} }
+        : page;
 
     // gone: a removed file whose text shows up at a new path is a rename and keeps its page
     const deleted = pageChanges.filter((change) => change.text === null);
@@ -976,7 +1007,7 @@ export class VaultRepository implements WorkspaceRepository {
           becameFolders.add(id);
           layout.set(id, { file: null, folder: this.layout.get(id)!.folder });
           docs[id] = emptyDoc();
-          pages.set(id, { ...state.pages[id]!, updatedAt: change.mtime || Date.now() });
+          pages.set(id, asFolder({ ...state.pages[id]!, updatedAt: change.mtime || Date.now() }));
           texts.delete(id);
         } else removed.add(id);
       }
@@ -997,13 +1028,15 @@ export class VaultRepository implements WorkspaceRepository {
       const now = Date.now();
       pages.set(
         id,
-        newPageMeta({
-          id,
-          parentId,
-          title: basename(folder),
-          createdAt: now,
-          order: Number.MAX_SAFE_INTEGER,
-        }),
+        asFolder(
+          newPageMeta({
+            id,
+            parentId,
+            title: basename(folder),
+            createdAt: now,
+            order: Number.MAX_SAFE_INTEGER,
+          }),
+        ),
       );
       docs[id] = emptyDoc();
       layout.set(id, { file: null, folder });
@@ -1074,6 +1107,7 @@ export class VaultRepository implements WorkspaceRepository {
             this.texts.delete(id);
             this.sources.delete(id);
             this.folderOnly.delete(id);
+            this.folders.delete(id);
             this.locked.delete(id);
             continue;
           }
@@ -1082,6 +1116,8 @@ export class VaultRepository implements WorkspaceRepository {
           if (placement) this.layout.set(id, page ? { ...placement, wanted: desiredName(page) } : placement);
           if (becameFolders.has(id)) this.folderOnly.add(id);
           else this.folderOnly.delete(id);
+          if (page?.kind === 'folder') this.folders.add(id);
+          else this.folders.delete(id);
           if (texts.has(id)) this.texts.set(id, texts.get(id)!);
           else if (becameFolders.has(id)) this.texts.delete(id);
           const source = sources.get(id);

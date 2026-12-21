@@ -564,6 +564,9 @@ pub enum VaultOp {
     Remove {
         path: String,
     },
+    Mkdir {
+        path: String,
+    },
     Rmdir {
         path: String,
     },
@@ -652,6 +655,9 @@ fn apply_one(op: VaultOp) -> Result<Value> {
                 }
                 _ => {}
             }
+        }
+        VaultOp::Mkdir { path } => {
+            fs::create_dir_all(resolve(&path)?).map_err(err)?;
         }
         VaultOp::Rmdir { path } => {
             // folders that still hold something stay. what finder and explorer leave behind in a folder
