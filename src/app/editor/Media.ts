@@ -9,6 +9,7 @@ import { downloadFile, fileUrl, formatBytes, storeFiles } from '../platform/atta
 import { desktop, nativeFileUrl, openExternal } from '../platform/desktop';
 import { activeRoute } from '../router';
 import { selectedBlocks } from './BlockSelect';
+import { removeBlocks } from './ColumnGrip';
 import { getSession } from '../workspace';
 import { t } from '../i18n';
 import type { PdfViewHandle } from './PdfView';
@@ -971,9 +972,10 @@ function copyBlocks(view: EditorView, event: ClipboardEvent, cut: boolean): bool
     event.clipboardData.setData('text/plain', text);
     event.preventDefault();
     if (cut) {
-      const from = range?.from ?? view.state.selection.from;
-      const to = range?.to ?? view.state.selection.to;
-      view.dispatch(view.state.tr.delete(from, to).scrollIntoView());
+      const { tr, selection } = view.state;
+      if (range) removeBlocks(tr, range.from, range.to);
+      else tr.delete(selection.from, selection.to);
+      view.dispatch(tr.scrollIntoView());
     }
   }
   if (pictures) setTimeout(() => void copyWithImages(view, slice).catch(() => {}), 0);

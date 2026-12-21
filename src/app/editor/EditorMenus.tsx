@@ -85,9 +85,10 @@ import { moveBlock, selectedTextBlocks } from './BlockHandle';
 import { editMathNear } from './Extras';
 import type { BlockMenuRequest } from './BlockHandle';
 import { clearBlockSelection, selectedBlocks } from './BlockSelect';
-import type { BlockRange } from './BlockSelect';
 import { turnListItem, turnWrapped } from './turnInto';
 import type { TurnTarget } from './turnInto';
+import { blocksOf, replaceBlocks, standalone } from './wholeBlocks';
+import type { BlockRange } from './wholeBlocks';
 import { openDialog, toast } from '../ui';
 import { getSession } from '../workspace';
 import { colorLabel } from '../i18n/labels';
@@ -955,7 +956,7 @@ export function turnInto(editor: Editor, pos: number, target: TurnTarget): void 
   if (!node) return;
   // a whole block goes into the first column as it is, whatever it was
   if (target.kind === 'columns') {
-    intoColumns(editor, pos, pos + node.nodeSize, target.count);
+    intoColumns(editor, { from: pos, to: pos + node.nodeSize }, target.count);
     return;
   }
   if (turnListItem(editor, pos, target) || turnWrapped(editor, pos, target)) return;
@@ -1089,22 +1090,25 @@ function foldSectionInto(editor: Editor): void {
 
 // blocks laid out side by side. one block goes in the first column with the rest left empty to write in,
 // several are shared out in order, as evenly as they go
-function intoColumns(editor: Editor, from: number, to: number, count: number): void {
+function intoColumns(editor: Editor, range: BlockRange, count: number): void {
   const { schema, doc } = editor.state;
   const { columns, column, paragraph } = schema.nodes;
   if (!columns || !column || !paragraph) return;
-  const blocks: PmNode[] = [];
-  doc.nodesBetween(from, to, (node, pos) => {
-    if (pos >= from && pos + node.nodeSize <= to) blocks.push(node);
-    return false;
-  });
+  const blocks = blocksOf(doc, range);
   const each = Math.max(1, Math.ceil(blocks.length / count));
   const filled = Array.from({ length: count }, (_, index) => {
-    const part = blocks.slice(index * each, (index + 1) * each);
+    const part = standalone(blocks.slice(index * each, (index + 1) * each));
     return column.create(null, part.length ? part : paragraph.create());
   });
-  const tr = editor.state.tr.replaceWith(from, to, columns.create(null, filled));
-  const selection = TextSelection.findFrom(tr.doc.resolve(from + 1), 1);
+  putInPlace(editor, range, columns.create(null, filled));
+}
+
+// one block in the place of others, the cursor in its first line. whole columns have no place in it
+function putInPlace(editor: Editor, range: BlockRange, block: PmNode): void {
+  if (editor.state.doc.resolve(range.from).parent.type.name === 'columns') return;
+  const { tr } = editor.state;
+  const at = replaceBlocks(tr, range, [block]);
+  const selection = TextSelection.findFrom(tr.doc.resolve(at + 1), 1);
   if (selection) tr.setSelection(selection);
   editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();
@@ -1198,22 +1202,19 @@ export function setBlockBackground(editor: Editor, positions: number[], color: C
 // a list stands for its items, each of them turns the way one item on its own would
 export function turnBlocks(editor: Editor, range: BlockRange, target: TurnTarget): void {
   if (target.kind === 'columns') {
-    intoColumns(editor, range.from, range.to, target.count);
+    intoColumns(editor, range, target.count);
     return;
   }
-  if (target.kind === 'callout') {
+  const { doc, schema } = editor.state;
+  if (target.kind === 'callout' && schema.nodes.callout) {
     // the blocks go into one callout together
-    const { $from, $to } = TextSelection.between(
-      editor.state.doc.resolve(range.from),
-      editor.state.doc.resolve(range.to),
-    );
-    editor.chain().focus().setTextSelection({ from: $from.pos, to: $to.pos }).setCallout().run();
+    putInPlace(editor, range, schema.nodes.callout.create(null, standalone(blocksOf(doc, range))));
     return;
   }
   // the blocks side by side in the range, wherever they sit: on the page, in a toggle, in a column or
   // items of one list. a whole list in it stands for its items
   const positions: number[] = [];
-  const $start = editor.state.doc.resolve(range.from);
+  const $start = doc.resolve(range.from);
   const parent = $start.parent;
   let pos = range.from;
   for (let index = $start.index(); index < parent.childCount && pos < range.to; index++) {

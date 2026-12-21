@@ -6,6 +6,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { ReplaceAroundStep } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { t } from '../i18n';
+import { wholeList } from './wholeBlocks';
 
 // where the column a position is in sits: the columns block, its position and the column's place in it
 export function columnAt(
@@ -78,9 +79,11 @@ function dropColumns(tr: Transaction, at: number, drop: (index: number) => boole
   }
 }
 
-// deletes whole blocks, picked in the margin or from the block menu. columns taken in whole, or all the
-// blocks of a column, take their columns away too rather than leaving them behind empty
-export function removeBlocks(tr: Transaction, from: number, to: number): Transaction {
+// deletes whole blocks, picked in the margin or from the block menu. columns taken in whole, all the blocks of
+// a column and all the items of a list take the columns or the list away too rather than leaving them behind
+// empty
+export function removeBlocks(tr: Transaction, start: number, end: number): Transaction {
+  const { from, to } = wholeList(tr.doc, { from: start, to: end });
   const $from = tr.doc.resolve(from);
   const $to = tr.doc.resolve(to);
   if ($from.depth > 0 && $from.sameParent($to)) {

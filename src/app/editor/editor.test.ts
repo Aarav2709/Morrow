@@ -709,6 +709,72 @@ describe('turning several blocks at once', () => {
   });
 });
 
+describe('items of a list taken out of it', () => {
+  const item = (text: string, ...under: unknown[]) => ({ type: 'listItem', content: [p(text), ...under] });
+  const list = (...items: unknown[]) => ({ type: 'orderedList', content: items });
+  const itemAt = (target: Editor, text: string, end = false) => {
+    let found = -1;
+    target.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'listItem' && node.firstChild!.textContent === text)
+        found = end ? pos + node.nodeSize : pos;
+    });
+    return found;
+  };
+
+  it('keep their words side by side, in a list in their column', async () => {
+    const { turnBlocks } = await import('./EditorMenus');
+    const one = make({ type: 'doc', content: [list(item('A'), item('B', list(item('B1'))), item('C'))] });
+    turnInto(one, itemAt(one, 'B'), { kind: 'columns', count: 2 });
+    expect(one.state.doc.toString()).toBe(
+      'doc(orderedList(listItem(paragraph("A"))), columns(column(orderedList(listItem(paragraph("B"), orderedList(listItem(paragraph("B1")))))), column(paragraph)), orderedList(listItem(paragraph("C"))))',
+    );
+    one.destroy();
+    const several = make({ type: 'doc', content: [list(item('A'), item('B'), item('C'))] });
+    turnBlocks(
+      several,
+      { from: itemAt(several, 'A'), to: itemAt(several, 'B', true) },
+      { kind: 'columns', count: 2 },
+    );
+    expect(several.state.doc.toString()).toBe(
+      'doc(columns(column(orderedList(listItem(paragraph("A")))), column(orderedList(listItem(paragraph("B"))))), orderedList(listItem(paragraph("C"))))',
+    );
+    several.commands.undo();
+    expect(several.state.doc.toString()).toBe(
+      'doc(orderedList(listItem(paragraph("A")), listItem(paragraph("B")), listItem(paragraph("C"))))',
+    );
+  });
+
+  it('go into one callout as a list', async () => {
+    const { turnBlocks } = await import('./EditorMenus');
+    const target = make({ type: 'doc', content: [list(item('A'), item('B'), item('C'))] });
+    turnBlocks(target, { from: itemAt(target, 'B'), to: itemAt(target, 'C', true) }, { kind: 'callout' });
+    expect(target.state.doc.toString()).toBe(
+      'doc(orderedList(listItem(paragraph("A"))), callout(orderedList(listItem(paragraph("B")), listItem(paragraph("C")))))',
+    );
+    expect(target.state.selection.$from.parent.textContent).toBe('B');
+  });
+
+  it('take the list with them when none is left', () => {
+    const target = make({
+      type: 'doc',
+      content: [list(item('A', list(item('A1'), item('A2'))), item('B')), p('End')],
+    });
+    const nested = { from: itemAt(target, 'A1'), to: itemAt(target, 'A2', true) };
+    selectBlockRange(target.view, nested);
+    target.view.someProp('handleKeyDown', (handler) =>
+      handler(target.view, new KeyboardEvent('keydown', { key: 'Backspace' })),
+    );
+    expect(target.state.doc.toString()).toBe(
+      'doc(orderedList(listItem(paragraph("A")), listItem(paragraph("B"))), paragraph("End"))',
+    );
+    selectBlockRange(target.view, { from: itemAt(target, 'A'), to: itemAt(target, 'B', true) });
+    target.view.someProp('handleKeyDown', (handler) =>
+      handler(target.view, new KeyboardEvent('keydown', { key: 'Delete' })),
+    );
+    expect(target.state.doc.toString()).toBe('doc(paragraph("End"))');
+  });
+});
+
 describe('turning several lines at once', () => {
   it('makes one list of them', async () => {
     const { selectedTextBlocks } = await import('./BlockHandle');

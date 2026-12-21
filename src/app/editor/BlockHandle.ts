@@ -7,6 +7,7 @@ import { dropPoint } from '@tiptap/pm/transform';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { selectedBlocks } from './BlockSelect';
+import { wholeList } from './wholeBlocks';
 
 const MOVABLE_ITEMS = new Set(['listItem', 'taskItem']);
 
@@ -566,8 +567,9 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         if (!target) return;
         const slice = sliceFor(target.view, view, state.from, state.to);
         if (!slice) return;
+        const gone = wholeList(view.state.doc, state);
         if (target.view === view) {
-          const tr = view.state.tr.delete(state.from, state.to);
+          const tr = view.state.tr.delete(gone.from, gone.to);
           const at = tr.mapping.map(target.pos);
           tr.replaceRange(at, at, slice);
           const landed = TextSelection.findFrom(
@@ -583,7 +585,7 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         // into the page on the other side of a split, taken out of this one
         const into = target.view.state.tr.replaceRange(target.pos, target.pos, slice);
         target.view.dispatch(into);
-        view.dispatch(view.state.tr.delete(state.from, state.to));
+        view.dispatch(view.state.tr.delete(gone.from, gone.to));
         target.view.focus();
       };
 

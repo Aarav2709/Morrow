@@ -5,15 +5,11 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { removeBlocks } from './ColumnGrip';
-
-// whole blocks picked by dragging in the page's margin, from the start of the first to the end of the last
-export interface BlockRange {
-  from: number;
-  to: number;
-}
+import type { BlockRange } from './wholeBlocks';
 
 const key = new PluginKey<BlockRange | null>('blockSelect');
 
+// whole blocks picked by dragging in the page's margin
 export function selectedBlocks(state: EditorState): BlockRange | null {
   return key.getState(state) ?? null;
 }
