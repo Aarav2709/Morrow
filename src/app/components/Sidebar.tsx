@@ -170,6 +170,18 @@ function NavItem({
   );
 }
 
+// a section's name, which folds the section away and opens it again
+function SectionHeading({ name, open, onToggle }: { name: string; open: boolean; onToggle: () => void }) {
+  return (
+    <h2 className="sidebar-heading">
+      <button type="button" className="sidebar-fold" aria-expanded={open} onClick={onToggle}>
+        <span className="sidebar-fold-name">{name}</span>
+        <ChevronRight size={12} strokeWidth={2} className={open ? 'is-open' : ''} aria-hidden="true" />
+      </button>
+    </h2>
+  );
+}
+
 export function Sidebar() {
   const { t, tp } = useTranslation();
   // the sidebar catches up just after typing, so its counts and tree never hold up a keystroke
@@ -198,6 +210,23 @@ export function Sidebar() {
     [customSections],
   );
   const [dropSection, setDropSection] = useState<string | null>(null);
+  // a page is renamed in its row, so every section is open while that goes on
+  const renaming = useUi().renaming !== null;
+  const isOpen = (section: string) => renaming || !prefs.foldedSections.includes(section);
+  const heading = (section: string, name: string) => (
+    <SectionHeading
+      name={name}
+      open={isOpen(section)}
+      onToggle={() => {
+        const folded = getPreferences().foldedSections;
+        setPreferences({
+          foldedSections: folded.includes(section)
+            ? folded.filter((id) => id !== section)
+            : [...folded, section],
+        });
+      }}
+    />
+  );
   const [favoriteMenu, setFavoriteMenu] = useState<{ id: PageId; anchor: HTMLElement } | null>(null);
   // templates have a section of their own rather than sitting among the pages
   const templatesPage = useMemo(() => findTemplatesPage(state), [state]);
@@ -348,8 +377,8 @@ export function Sidebar() {
   const sectionItems: Record<SectionItem, React.ReactNode> = {
     favorites: shown('favorites') && favorites.length > 0 && (
       <section className="sidebar-section" aria-label={t('sidebar.favorites')}>
-        <h2 className="sidebar-heading">{t('sidebar.favorites')}</h2>
-        <ul className="flat-list">
+        {heading('favorites', t('sidebar.favorites'))}
+        <ul className="flat-list" hidden={!isOpen('favorites')}>
           {favorites.map((page) => {
             return (
               <li key={page.id}>
@@ -453,10 +482,12 @@ export function Sidebar() {
               void addPageToSection(section.id, id);
             }}
           >
-            <h2 className="sidebar-heading">{section.name}</h2>
-            {pages.length === 0 && <p className="sidebar-section-hint">{t('sidebar.sectionEmpty')}</p>}
+            {heading(section.id, section.name)}
+            {isOpen(section.id) && pages.length === 0 && (
+              <p className="sidebar-section-hint">{t('sidebar.sectionEmpty')}</p>
+            )}
             {/* a tree of its own, each page with its subpages under it, the way Pages shows them */}
-            {pages.length > 0 && (
+            {isOpen(section.id) && pages.length > 0 && (
               <PageTree
                 state={state}
                 activeId={activeId}
@@ -495,7 +526,7 @@ export function Sidebar() {
         }}
       >
         <div className="sidebar-heading-row">
-          <h2 className="sidebar-heading">{t('sidebar.pagesHeading')}</h2>
+          {heading('pages', t('sidebar.pagesHeading'))}
           <button
             type="button"
             className="icon-button small"
@@ -507,7 +538,7 @@ export function Sidebar() {
             <Plus size={15} strokeWidth={1.75} />
           </button>
         </div>
-        {live.length === 0 ? (
+        {!isOpen('pages') ? null : live.length === 0 ? (
           <div className="sidebar-empty">
             <p>{t('sidebar.noPages')}</p>
             <button type="button" className="link-button" onClick={() => createPage()}>

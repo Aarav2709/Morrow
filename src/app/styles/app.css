@@ -468,6 +468,51 @@ kbd,
   letter-spacing: 0.02em;
 }
 
+/* the whole name folds the section, the arrow shows once the pointer is on it or the section is folded */
+.sidebar-fold {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% + 8px);
+  margin: -3px -4px;
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.sidebar-fold:hover {
+  background: var(--hover);
+  color: var(--text-muted);
+}
+.sidebar-fold-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-fold svg {
+  flex: none;
+  opacity: 0;
+  transition: transform 120ms var(--ease);
+}
+.sidebar-fold svg.is-open {
+  transform: rotate(90deg);
+}
+.sidebar-fold:hover svg,
+.sidebar-fold:focus-visible svg,
+.sidebar-fold[aria-expanded='false'] svg {
+  opacity: 1;
+}
+@media (hover: none) {
+  .sidebar-fold {
+    margin-block: -8px;
+    padding-block: 8px;
+  }
+  .sidebar-fold svg {
+    opacity: 1;
+  }
+}
+
 /* a heading that opens its page, the templates page from its section */
 .sidebar-heading.link-heading {
   text-align: left;

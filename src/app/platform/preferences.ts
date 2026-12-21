@@ -105,6 +105,8 @@ export interface Preferences {
   sidebarWidth: number;
   assistantWidth: number;
   expanded: string[];
+  // sidebar sections folded away to their name, favorites, pages or the id of one of your own
+  foldedSections: string[];
   accent: Accent;
   // a colour of your own for the accent, used while accent is custom
   accentColor: string;
@@ -223,6 +225,7 @@ const SHARED = ['onboarded', 'checkUpdates', 'mcpEnabled'] as const;
 // what is about a vault's own pages, left behind when another vault starts from its settings
 const OF_PAGES = [
   'expanded',
+  'foldedSections',
   'canvasSizes',
   'pageWidths',
   'hiddenOutlines',
@@ -252,6 +255,7 @@ const defaults: Preferences = {
   sidebarWidth: 264,
   assistantWidth: 380,
   expanded: [],
+  foldedSections: [],
   accent: 'ember',
   accentColor: '#c0582f',
   textScale: 1,
@@ -438,6 +442,9 @@ function read(): Preferences {
           : defaults.assistantWidth,
       expanded: Array.isArray(parsed.expanded)
         ? parsed.expanded.filter((id) => typeof id === 'string').slice(0, 2000)
+        : [],
+      foldedSections: Array.isArray(parsed.foldedSections)
+        ? parsed.foldedSections.filter((id) => typeof id === 'string').slice(0, 100)
         : [],
       canvasSizes: readCanvasSizes(parsed.canvasSizes),
       reminders: readReminderList(parsed.reminders),
