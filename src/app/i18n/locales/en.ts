@@ -1820,6 +1820,10 @@ export const en = {
     learnMore: 'LaTeX help',
   },
   assistant: {
+    model: 'Model',
+    chooseModel: 'Choose a model',
+    loadingModels: 'Loading models…',
+    noModels: 'There are no models to choose from here.',
     resize: 'Resize the assistant',
     searchedPages: 'Searched pages',
     lookedThroughPages: 'Looked through pages',

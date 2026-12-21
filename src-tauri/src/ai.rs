@@ -25,7 +25,7 @@ struct Provider {
     key_url: &'static str,
 }
 
-const PROVIDERS: [Provider; 6] = [
+const PROVIDERS: [Provider; 7] = [
     Provider {
         id: "anthropic",
         label: "Claude",
@@ -65,6 +65,14 @@ const PROVIDERS: [Provider; 6] = [
         needs_key: true,
         default_model: "",
         key_url: "https://console.groq.com/keys",
+    },
+    Provider {
+        id: "opencode",
+        label: "OpenCode",
+        base_url: "https://opencode.ai/inference/openai/v1",
+        needs_key: true,
+        default_model: "",
+        key_url: "https://opencode.ai/console",
     },
     Provider {
         id: "custom",
@@ -550,6 +558,10 @@ pub async fn models() -> Value {
             Value::String(id) => id.trim_start_matches("models/").to_string(),
             other => other.to_string(),
         };
+        // opencode says of each model what it is for
+        if provider.id == "opencode" && item["type"].as_str().is_some_and(|kind| kind != "chat") {
+            continue;
+        }
         let lower = id.to_lowercase();
         if !id.is_empty() && !skip.iter().any(|word| lower.contains(word)) {
             models.push(id);

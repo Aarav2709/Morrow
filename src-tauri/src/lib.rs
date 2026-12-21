@@ -1839,6 +1839,18 @@ async fn acp_set_model(_client_session_id: String, _model_id: String) -> Value {
 
 #[cfg(desktop)]
 #[tauri::command]
+async fn acp_set_config(client_session_id: String, config_id: String, value: String) -> Value {
+    acp::set_config(&client_session_id, &config_id, &value).await
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+async fn acp_set_config(_client_session_id: String, _config_id: String, _value: String) -> Value {
+    json!({ "ok": false, "error": "ACP agents are only supported on desktop." })
+}
+
+#[cfg(desktop)]
+#[tauri::command]
 fn acp_respond_permission(request_id: String, option_id: Option<String>) {
     acp::respond_permission(&request_id, option_id);
 }
@@ -2226,6 +2238,7 @@ pub fn run() {
             acp_cancel,
             acp_set_mode,
             acp_set_model,
+            acp_set_config,
             acp_respond_permission,
         ])
         .build(tauri::generate_context!())

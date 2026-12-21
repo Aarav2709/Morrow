@@ -25,6 +25,7 @@ import { diffLines } from '../../core/diff';
 import type { DiffLine } from '../../core/diff';
 import { markdownToDoc } from '../../core/markdown/parse';
 import { displayTitle } from '../../core/model';
+import { Select } from '../components/Select';
 import type { PageId } from '../../core/model';
 import { resolveLinkTarget } from '../../core/search';
 import { docToHtml } from '../../core/site';
@@ -40,6 +41,7 @@ import {
   activeNoteTitle,
   cancelAcpTurn,
   clearOrResetSession,
+  connectAcpSession,
   createAcpSession,
   exportAcpSession,
   respondAcpPermission,
@@ -840,19 +842,28 @@ export function AgentClientView({
                   ))}
                 </select>
               )}
-              {session && session.models.length > 0 && (
-                <select
-                  className="acp-mini-select"
-                  aria-label={t('acp.agentModel')}
-                  value={session.currentModelId ?? ''}
-                  onChange={(e) => void setAcpModel(session.id, e.target.value)}
-                >
-                  {session.models.map((m) => (
-                    <option key={m.modelId} value={m.modelId}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
+              {/* an agent only says which models it has once it runs, so looking at them starts it */}
+              {session && (
+                <Select
+                  className="model-button"
+                  label={t('acp.agentModel')}
+                  placeholder={t('assistant.model')}
+                  value={session.currentModelId}
+                  options={session.models.map((m) => ({
+                    value: m.modelId,
+                    label: m.name,
+                    ...(m.description ? { detail: m.description } : {}),
+                  }))}
+                  note={
+                    session.status === 'starting' ? t('assistant.loadingModels') : t('assistant.noModels')
+                  }
+                  disabled={busy && session.status !== 'starting'}
+                  onOpen={() => {
+                    if (!session.connected && session.status !== 'starting')
+                      void connectAcpSession(session.id);
+                  }}
+                  onChange={(model) => void setAcpModel(session.id, model)}
+                />
               )}
               <button
                 type="button"

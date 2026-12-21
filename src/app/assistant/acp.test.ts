@@ -8,7 +8,7 @@ import {
   searchMentionCandidates,
 } from './acpContext';
 import { formatExportFilename } from './acpExport';
-import { applySessionUpdate } from './acpStore';
+import { applyConfigOptions, applySessionUpdate } from './acpStore';
 import type { AcpSession } from './acpStore';
 import { parseAgentBlockConfig } from './EmbeddedAgentBlock';
 import { getPreferences } from '../platform/preferences';
@@ -220,5 +220,54 @@ describe('agent blocks in a note', () => {
     expect(vaultFolder('C:\\Windows\\System32', vault)).toBe(vault);
     expect(vaultFolder('../../secrets', vault)).toBe(vault);
     expect(vaultFolder('/home/me', null)).toBeUndefined();
+  });
+});
+
+describe('models and modes among an agent’s options', () => {
+  const session = {
+    modes: [],
+    currentModeId: null,
+    models: [],
+    currentModelId: null,
+  } as unknown as AcpSession;
+  const model = {
+    id: 'llm',
+    category: 'model',
+    type: 'select',
+    currentValue: 'big',
+    options: [
+      { group: 'one', name: 'Maker', options: [{ value: 'big', name: 'Big' }] },
+      { group: 'two', name: 'Other', options: [{ value: 'small', name: 'Small', description: 'Quick' }] },
+    ],
+  };
+
+  it('reads them, in groups too', () => {
+    const next = applyConfigOptions(session, [
+      { id: 'web', type: 'boolean', currentValue: true },
+      { id: 'mode', type: 'select', currentValue: 'ask', options: [{ value: 'ask', name: 'Ask' }] },
+      model,
+    ]);
+    expect(next.modelOption).toBe('llm');
+    expect(next.currentModelId).toBe('big');
+    expect(next.models).toEqual([
+      { modelId: 'big', name: 'Big', description: 'Maker' },
+      { modelId: 'small', name: 'Small', description: 'Quick' },
+    ]);
+    expect(next).toMatchObject({
+      modeOption: 'mode',
+      currentModeId: 'ask',
+      modes: [{ id: 'ask', name: 'Ask' }],
+    });
+  });
+
+  it('follows a change the agent makes, and keeps the older ways of an agent without options', () => {
+    const next = applySessionUpdate(applyConfigOptions(session, [model]), {
+      sessionUpdate: 'config_option_update',
+      configOptions: [{ ...model, currentValue: 'small' }],
+    });
+    expect(next.currentModelId).toBe('small');
+    const older = { ...session, models: [{ modelId: 'x', name: 'X' }], currentModelId: 'x' };
+    expect(applyConfigOptions(older, undefined)).toBe(older);
+    expect(applyConfigOptions(older, [{ id: 'mode', options: [] }]).currentModelId).toBe('x');
   });
 });

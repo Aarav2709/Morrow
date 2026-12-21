@@ -1831,6 +1831,10 @@ export const ru: TranslationSchema = {
     learnMore: 'Справка по LaTeX',
   },
   assistant: {
+    model: 'Модель',
+    chooseModel: 'Выберите модель',
+    loadingModels: 'Загрузка моделей…',
+    noModels: 'Здесь нет моделей на выбор.',
     resize: 'Изменить размер ассистента',
     searchedPages: 'Поиск по страницам',
     lookedThroughPages: 'Просмотр страниц',

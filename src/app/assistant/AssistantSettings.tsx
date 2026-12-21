@@ -22,6 +22,7 @@ const MAKERS: Record<AssistantProviderId, string> = {
   gemini: 'Google',
   openrouter: 'Many models, one key',
   groq: 'Open models, quickly',
+  opencode: 'Models picked for coding, one key',
   custom: 'Ollama, LM Studio, your own',
 };
 

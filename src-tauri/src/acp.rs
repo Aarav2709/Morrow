@@ -1442,6 +1442,8 @@ pub async fn start_or_load_session(params: StartSessionParams, hooks: Arc<HostHo
         "currentModeId": current_mode_id,
         "models": models,
         "currentModelId": current_model_id,
+        // where agents list their models and modes now, read by the page as it also comes in updates
+        "configOptions": session_res.get("configOptions"),
         "agentName": agent_name,
         "agentVersion": agent_version,
     })
@@ -1560,6 +1562,31 @@ pub async fn set_model(client_session_id: &str, model_id: &str) -> Value {
         .await
     {
         Ok(_) => json!({ "ok": true }),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+// the answer has every option as it is afterwards, another model can come with other choices
+pub async fn set_config(client_session_id: &str, config_id: &str, value: &str) -> Value {
+    let Some(runtime) = get_runtime(client_session_id).await else {
+        return json!({ "ok": false, "error": "Agent session is not running." });
+    };
+    let agent_session_id = runtime
+        .agent_session_id
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let Some(sid) = agent_session_id else {
+        return json!({ "ok": false, "error": "Missing agent sessionId." });
+    };
+    match runtime
+        .send_request(
+            "session/set_config_option",
+            json!({ "sessionId": sid, "configId": config_id, "value": value }),
+        )
+        .await
+    {
+        Ok(res) => json!({ "ok": true, "configOptions": res.get("configOptions") }),
         Err(error) => json!({ "ok": false, "error": error }),
     }
 }

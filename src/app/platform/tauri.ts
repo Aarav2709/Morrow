@@ -357,6 +357,8 @@ export function tauriBridge(): DesktopBridge | null {
             cancel: (clientSessionId) => invoke('acp_cancel', { clientSessionId }),
             setMode: (clientSessionId, modeId) => invoke('acp_set_mode', { clientSessionId, modeId }),
             setModel: (clientSessionId, modelId) => invoke('acp_set_model', { clientSessionId, modelId }),
+            setConfig: (clientSessionId, configId, value) =>
+              invoke('acp_set_config', { clientSessionId, configId, value }),
             respondPermission: (requestId, optionId) =>
               invoke('acp_respond_permission', { requestId, optionId }),
             onEvent: (listener) => subscribe('acp:event', listener),

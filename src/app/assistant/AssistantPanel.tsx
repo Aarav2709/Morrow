@@ -23,6 +23,7 @@ import { displayTitle } from '../../core/model';
 import { resolveLinkTarget } from '../../core/search';
 import { docToHtml } from '../../core/site';
 import { formatShortcut } from '../actions';
+import { Select } from '../components/Select';
 import { openHref } from '../editor/EditorMenus';
 import { desktop } from '../platform/desktop';
 import type { AssistantSettings } from '../platform/desktop';
@@ -246,8 +247,6 @@ function ApiAssistantPanel({
   useEffect(() => {
     if (ready) input.current?.focus();
   }, [ready]);
-  const label = settings?.providers.find((item) => item.id === settings.provider)?.label ?? '';
-
   const highlighted = useAttachedSelection();
   // highlighting text to ask about brings the cursor here, ready to type
   useEffect(() => {
@@ -280,11 +279,6 @@ function ApiAssistantPanel({
       />
       <header className="assistant-header">
         <strong>{t('settings.sections.assistant')}</strong>
-        {settings?.model && (
-          <span className="assistant-model" title={`${label}, ${settings.model}`}>
-            {settings.model}
-          </span>
-        )}
         <span className="assistant-header-actions">
           <button
             type="button"
@@ -391,7 +385,7 @@ function ApiAssistantPanel({
         </div>
       )}
       <form
-        className="assistant-input"
+        className="assistant-input has-tools"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
@@ -418,6 +412,9 @@ function ApiAssistantPanel({
             }
           }}
         />
+        {settings && (settings.hasKey || !providerNeedsKey(settings)) && (
+          <ModelPicker settings={settings} busy={chat.busy} onPicked={setSettings} />
+        )}
         <div className="assistant-options">
           {settings && searchesWeb(settings) && (
             <button
@@ -465,6 +462,47 @@ function ApiAssistantPanel({
         )}
       </form>
     </aside>
+  );
+}
+
+// the model the conversation goes on with. the service is only asked for its models once the list is opened
+function ModelPicker({
+  settings,
+  busy,
+  onPicked,
+}: {
+  settings: AssistantSettings;
+  busy: boolean;
+  onPicked: (settings: AssistantSettings) => void;
+}) {
+  const from = `${settings.provider}|${settings.baseUrl}`;
+  const [listed, setListed] = useState<{ from: string; models: string[]; error: string | null } | null>(null);
+  const known = listed?.from === from ? listed : null;
+  const label = settings.providers.find((item) => item.id === settings.provider)?.label ?? '';
+  return (
+    <Select
+      className="model-button"
+      label={`${t('assistant.model')}, ${label}`}
+      placeholder={t('assistant.chooseModel')}
+      value={settings.model || null}
+      options={(known?.models ?? []).map((model) => ({ value: model, label: model }))}
+      note={known ? (known.error ?? t('assistant.noModels')) : t('assistant.loadingModels')}
+      disabled={busy}
+      onOpen={() => {
+        if (known?.error) setListed(null);
+        void desktop?.assistant
+          ?.models()
+          .then((result) =>
+            setListed({ from, models: result.models, error: result.ok ? null : (result.error ?? '') }),
+          );
+      }}
+      onChange={(model) =>
+        void desktop?.assistant?.configure({ model }).then((next) => {
+          onPicked(next);
+          window.dispatchEvent(new Event(SETTINGS_CHANGED));
+        })
+      }
+    />
   );
 }
 

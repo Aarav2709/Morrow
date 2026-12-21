@@ -1835,6 +1835,10 @@ export const es: TranslationSchema = {
     learnMore: 'Ayuda de LaTeX',
   },
   assistant: {
+    model: 'Modelo',
+    chooseModel: 'Elige un modelo',
+    loadingModels: 'Cargando modelos…',
+    noModels: 'Aquí no hay modelos para elegir.',
     resize: 'Cambiar el tamaño del asistente',
     searchedPages: 'Buscó en las páginas',
     lookedThroughPages: 'Revisó las páginas',

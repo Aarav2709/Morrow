@@ -92,6 +92,9 @@ export interface AcpSession {
   currentModeId: string | null;
   models: AcpSessionModel[];
   currentModelId: string | null;
+  // what the agent calls these two among its options, null when it has them the older way
+  modeOption?: string | null;
+  modelOption?: string | null;
   availableCommands: AcpSlashCommand[];
   items: AcpChatItem[];
   debugLog: AcpDebugEntry[];
@@ -319,6 +322,70 @@ function extractTerminalId(content: unknown): string | undefined {
   return undefined;
 }
 
+// one of an agent's options that is picked from a list, its choices sometimes in groups
+function choicesOf(options: unknown[], category: 'mode' | 'model') {
+  const all = options.filter(
+    (option): option is Record<string, unknown> =>
+      !!option &&
+      typeof option === 'object' &&
+      typeof (option as Record<string, unknown>).id === 'string' &&
+      Array.isArray((option as Record<string, unknown>).options),
+  );
+  const found =
+    all.find((option) => option.category === category) ??
+    all.find((option) => !option.category && option.id === category);
+  if (!found) return null;
+  const choices = (found.options as Array<Record<string, unknown> | null>).flatMap((item) =>
+    Array.isArray(item?.options)
+      ? (item.options as Array<Record<string, unknown> | null>).map((inner) => ({
+          ...inner,
+          description: inner?.description ?? item.name,
+        }))
+      : [item],
+  );
+  return {
+    option: found.id as string,
+    current: typeof found.currentValue === 'string' ? found.currentValue : null,
+    choices: choices.flatMap((item) => {
+      const choice = item as Record<string, unknown> | null;
+      return typeof choice?.value === 'string'
+        ? [
+            {
+              id: choice.value,
+              name: typeof choice.name === 'string' ? choice.name : choice.value,
+              ...(typeof choice.description === 'string' ? { description: choice.description } : {}),
+            },
+          ]
+        : [];
+    }),
+  };
+}
+
+// the modes and models among the options an agent sent, always all of them at once. an agent without
+// options keeps the modes and models it gave the older way
+export function applyConfigOptions(session: AcpSession, options: unknown): AcpSession {
+  if (!Array.isArray(options) || options.length === 0) return session;
+  const mode = choicesOf(options, 'mode');
+  const model = choicesOf(options, 'model');
+  return {
+    ...session,
+    ...(mode
+      ? { modeOption: mode.option, modes: mode.choices, currentModeId: mode.current }
+      : session.modeOption
+        ? { modeOption: null, modes: [], currentModeId: null }
+        : {}),
+    ...(model
+      ? {
+          modelOption: model.option,
+          models: model.choices.map(({ id, ...rest }) => ({ modelId: id, ...rest })),
+          currentModelId: model.current,
+        }
+      : session.modelOption
+        ? { modelOption: null, models: [], currentModelId: null }
+        : {}),
+  };
+}
+
 export function applySessionUpdate(session: AcpSession, update: Record<string, unknown>): AcpSession {
   const kind = String(update.sessionUpdate ?? '');
   const now = Date.now();
@@ -425,6 +492,9 @@ export function applySessionUpdate(session: AcpSession, update: Record<string, u
       : [];
     return { ...session, availableCommands: cmds, updatedAt: now };
   }
+
+  if (kind === 'config_option_update')
+    return { ...applyConfigOptions(session, update.configOptions), updatedAt: now };
 
   if (kind === 'current_mode_update') {
     const modeId = typeof update.currentModeId === 'string' ? update.currentModeId : session.currentModeId;
@@ -599,18 +669,25 @@ export async function connectAcpSession(sessionId: string): Promise<boolean> {
     return false;
   }
 
-  updateSession(sessionId, (s) => ({
-    ...s,
-    connected: true,
-    status: 'idle',
-    agentSessionId: res.agentSessionId,
-    cwd: res.cwd,
-    modes: res.modes,
-    currentModeId: res.currentModeId,
-    models: res.models,
-    currentModelId: res.currentModelId,
-    agentName: res.agentName || s.agentName,
-  }));
+  updateSession(sessionId, (s) =>
+    applyConfigOptions(
+      {
+        ...s,
+        connected: true,
+        status: 'idle',
+        agentSessionId: res.agentSessionId,
+        cwd: res.cwd,
+        modes: res.modes,
+        currentModeId: res.currentModeId,
+        models: res.models,
+        currentModelId: res.currentModelId,
+        modeOption: null,
+        modelOption: null,
+        agentName: res.agentName || s.agentName,
+      },
+      res.configOptions,
+    ),
+  );
   return true;
 }
 
@@ -835,7 +912,22 @@ export async function cancelAcpTurn(sessionId: string): Promise<void> {
   }));
 }
 
+async function setAcpOption(sessionId: string, option: string, value: string): Promise<void> {
+  const res = await desktop?.acp?.setConfig(sessionId, option, value);
+  if (!res) return;
+  updateSession(sessionId, (s) =>
+    res.ok
+      ? applyConfigOptions(s, res.configOptions)
+      : {
+          ...s,
+          items: [...s.items, { kind: 'note', id: nextId('err'), text: res.error ?? '', tone: 'error' }],
+        },
+  );
+}
+
 export async function setAcpMode(sessionId: string, modeId: string): Promise<void> {
+  const option = getAcpSession(sessionId)?.modeOption;
+  if (option) return setAcpOption(sessionId, option, modeId);
   const res = await desktop?.acp?.setMode(sessionId, modeId);
   if (res?.ok) {
     updateSession(sessionId, (s) => ({ ...s, currentModeId: modeId }));
@@ -843,6 +935,8 @@ export async function setAcpMode(sessionId: string, modeId: string): Promise<voi
 }
 
 export async function setAcpModel(sessionId: string, modelId: string): Promise<void> {
+  const option = getAcpSession(sessionId)?.modelOption;
+  if (option) return setAcpOption(sessionId, option, modelId);
   const res = await desktop?.acp?.setModel(sessionId, modelId);
   if (res?.ok) {
     updateSession(sessionId, (s) => ({ ...s, currentModelId: modelId }));

@@ -121,7 +121,8 @@ export interface DesktopSyncApi {
   onEvent(listener: (event: SyncEvent) => void): () => void;
 }
 
-export type AssistantProviderId = 'anthropic' | 'openai' | 'gemini' | 'openrouter' | 'groq' | 'custom';
+export type AssistantProviderId =
+  'anthropic' | 'openai' | 'gemini' | 'openrouter' | 'groq' | 'opencode' | 'custom';
 
 export interface AssistantSettings {
   provider: AssistantProviderId;
@@ -322,6 +323,8 @@ export type AcpStartSessionResult =
       currentModeId: string | null;
       models: AcpSessionModel[];
       currentModelId: string | null;
+      // the choices newer agents offer instead of modes and models, as they sent them
+      configOptions?: unknown;
       agentName?: string;
       agentVersion?: string;
     }
@@ -379,6 +382,11 @@ export interface DesktopAcpApi {
   cancel(clientSessionId: string): Promise<void>;
   setMode(clientSessionId: string, modeId: string): Promise<{ ok: boolean; error?: string }>;
   setModel(clientSessionId: string, modelId: string): Promise<{ ok: boolean; error?: string }>;
+  setConfig(
+    clientSessionId: string,
+    configId: string,
+    value: string,
+  ): Promise<{ ok: boolean; error?: string; configOptions?: unknown }>;
   respondPermission(requestId: string, optionId: string | null): Promise<void>;
   onEvent(listener: (event: AcpEvent) => void): () => void;
 }
