@@ -154,6 +154,15 @@ const CodePreview = Extension.create({
       {
         types: ['codeBlock'],
         attributes: {
+          caption: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (element) =>
+              element.getAttribute('data-caption') ??
+              element.closest('figure')?.querySelector('figcaption')?.textContent?.trim() ??
+              null,
+            renderHTML: (attrs) => (attrs.caption ? { 'data-caption': attrs.caption } : {}),
+          },
           preview: {
             default: null,
             keepOnSplit: false,

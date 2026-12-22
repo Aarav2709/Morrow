@@ -252,6 +252,17 @@ describe('markdown import', () => {
     });
   });
 
+  it('keeps the caption of a block of code', () => {
+    const code: DocNode = {
+      type: 'codeBlock',
+      attrs: { language: 'js', caption: 'Runs -- once' },
+      content: [text('go()')],
+    };
+    const markdown = docToMarkdown({ type: 'doc', content: [code] });
+    expect(markdown.trimEnd()).toBe('<!-- caption: Runs - once -->\n```js\ngo()\n```');
+    expect(markdownToDoc(markdown).content![0]!.attrs).toEqual({ language: 'js', caption: 'Runs - once' });
+  });
+
   it('keeps a callout background through a save and load', () => {
     const doc: DocNode = {
       type: 'doc',

@@ -61,6 +61,13 @@ describe('exporting a page as html', () => {
     );
   });
 
+  it('puts the caption of a block of code under it in a figure', () => {
+    const out = file({ type: 'codeBlock', attrs: { caption: 'a < b' }, content: [text('x')] });
+    expect(out).toMatch(
+      /<figure><pre class="code code-wrap[^>]*>.*<\/pre><figcaption>a &lt; b<\/figcaption><\/figure>/,
+    );
+  });
+
   it('says on the code itself how it wraps in a file, and calls no language plaintext', () => {
     const code = (language: string | null) =>
       file({ type: 'codeBlock', attrs: { language }, content: [text('a < b')] });

@@ -7,6 +7,7 @@ import {
   ALIGN_COMMENT,
   BACKGROUND_COMMENT,
   calloutIcon,
+  CAPTION_COMMENT,
   LARGE_QUOTE_COMMENT,
 } from '../core/markdown/serialize';
 
@@ -265,7 +266,10 @@ function blocks(parent: Element): string[] {
       // notion's name for code in no language, and prism's
       const language = /^(plaintext|plain|none)$/i.test(named) ? '' : named.toLowerCase();
       const fence = code.includes('```') ? '~~~~' : '```';
-      out.push(`${fence}${language}\n${code.replace(/\n$/, '')}\n${fence}`);
+      const words = node.closest('figure')?.querySelector('figcaption')?.textContent?.trim();
+      out.push(
+        `${words ? `${CAPTION_COMMENT(words)}\n` : ''}${fence}${language}\n${code.replace(/\n$/, '')}\n${fence}`,
+      );
     } else if (tag === 'BLOCKQUOTE') {
       flush();
       const inner = blocks(node).join('\n\n');
@@ -303,8 +307,8 @@ function blocks(parent: Element): string[] {
       if (summary) summary.remove();
       const inner = blocks(node).join('\n\n');
       out.push(`<details>\n<summary>${title}</summary>\n\n${inner}\n\n</details>`);
-    } else if (tag === 'FIGCAPTION' && node.closest('figure')?.querySelector('img')) {
-      // already the picture's caption
+    } else if (tag === 'FIGCAPTION' && node.closest('figure')?.querySelector('img, pre')) {
+      // already the caption of the picture or the code
       flush();
     } else if (BLOCK.has(tag) || tag === 'FIGCAPTION') {
       flush();

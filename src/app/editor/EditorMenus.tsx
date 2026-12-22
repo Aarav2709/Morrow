@@ -1670,6 +1670,18 @@ export function BlockMenu({
       { separator: true },
     );
   }
+  if (line?.type.name === 'codeBlock' && editor.isEditable && line.attrs.language !== 'button')
+    entries.unshift(
+      {
+        label: line.attrs.caption ? t('editor.editCaption') : t('editor.addCaption'),
+        icon: Type,
+        onSelect: () =>
+          editor.view.dom.dispatchEvent(
+            new CustomEvent('morrow:caption', { detail: request.pos, bubbles: true }),
+          ),
+      },
+      { separator: true },
+    );
   // an html block can draw what it makes, beside or in place of its code
   if (line?.type.name === 'codeBlock' && line.attrs.language === 'html') {
     entries.unshift(

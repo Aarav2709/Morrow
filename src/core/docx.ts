@@ -255,7 +255,11 @@ export function docToDocx(doc: DocNode, options: DocxOptions): Record<string, Ui
           .map((child) => child.text ?? '')
           .join('')
           .split('\n');
-        return lines.map((line) => paragraph(textRun(line), 'Code')).join('');
+        const caption = String(node.attrs?.caption ?? '').trim();
+        return (
+          lines.map((line) => paragraph(textRun(line), 'Code')).join('') +
+          (caption ? paragraph(textRun(caption, [{ type: 'italic' }])) : '')
+        );
       }
       case 'blockMath':
         return paragraph(

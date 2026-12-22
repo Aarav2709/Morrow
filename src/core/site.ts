@@ -556,7 +556,9 @@ export function docToHtml(doc: DocNode, context: RenderContext): string {
         // the wrapping is said on the code itself in a file, a prism theme has rules of its own for the class
         const wrap = context.toFile ? ' style="white-space:pre-wrap;word-break:break-all"' : '';
         const syntax = language === 'plaintext' ? '' : ` data-notion-code-syntax="${language}"`;
-        return `<pre class="code code-wrap language-${language}" tabindex="0"><code${wrap} class="language-${language}"${syntax}>${code}</code></pre>`;
+        const pre = `<pre class="code code-wrap language-${language}" tabindex="0"><code${wrap} class="language-${language}"${syntax}>${code}</code></pre>`;
+        const caption = String(node.attrs?.caption ?? '').trim();
+        return caption ? `<figure>${pre}<figcaption>${escape(caption)}</figcaption></figure>` : pre;
       }
       case 'blockMath': {
         const latex = String(node.attrs?.latex ?? '');

@@ -9,6 +9,7 @@ import {
   BOOKMARK_PATTERN,
   MENTION_TITLE,
   BACKGROUND_PATTERN,
+  CAPTION_PATTERN,
   EMBED_TITLE_COMMENT,
   PREVIEW_COMMENT,
   calloutIcon,
@@ -388,6 +389,11 @@ export function markdownToDoc(source: string, options: ParseOptions = {}): DocNo
           }
           if (token.content.trim() === PREVIEW_COMMENT) {
             note({ preview: true });
+            break;
+          }
+          const caption = CAPTION_PATTERN.exec(token.content.trim())?.[1];
+          if (caption) {
+            note({ caption });
             break;
           }
           if (token.content.trim() === LETTERS_COMMENT) {

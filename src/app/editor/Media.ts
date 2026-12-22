@@ -246,10 +246,11 @@ interface Sizes {
 const POST_WIDTH = 550;
 
 // what is known about a picture, a video or a post, changed from its own view
+const CAPTIONED = new Set(['image', 'codeBlock']);
 function saveImage(editor: Editor, getPos: NodePos, attrs: Record<string, unknown>): void {
   const pos = getPos();
   const current = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null;
-  if (typeof pos !== 'number' || !current || current.type.name !== 'image') return;
+  if (typeof pos !== 'number' || !current || !CAPTIONED.has(current.type.name)) return;
   if (Object.entries(attrs).every(([key, value]) => current.attrs[key] === value)) return;
   editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }));
 }
@@ -305,9 +306,9 @@ function sizeAndPlace(
   return show;
 }
 
-// the words under a picture, a video or a post, shown when there are some or when they are asked for from the
+// the words under a picture, a video, a post or a block of code, shown when there are some or when they are asked for from the
 // block's menu
-function captionUnder(dom: HTMLElement, node: ProseNode, getPos: NodePos, editor: Editor) {
+export function captionUnder(dom: HTMLElement, node: ProseNode, getPos: NodePos, editor: Editor) {
   const caption = document.createElement('figcaption');
   caption.className = 'image-caption';
   caption.textContent = String(node.attrs.caption ?? '');

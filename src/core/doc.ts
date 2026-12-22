@@ -91,6 +91,7 @@ export function docToPlainText(doc: DocNode): string {
     ) {
       const text = inlineText(node);
       if (text.length > 0) lines.push(text);
+      if (node.type === 'codeBlock' && node.attrs?.caption) lines.push(String(node.attrs.caption));
       return;
     }
     if (node.type === 'image' && node.attrs?.alt) lines.push(String(node.attrs.alt));

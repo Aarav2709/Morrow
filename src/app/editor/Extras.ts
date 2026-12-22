@@ -33,6 +33,7 @@ import { getPreferences, setPreferences } from '../platform/preferences';
 import { desktop, openExternal } from '../platform/desktop';
 import { openDialog } from '../ui';
 import { calloutIcon } from '../../core/markdown/serialize';
+import { captionUnder } from './Media';
 import { t } from '../i18n';
 import type { TranslationKey } from '../i18n';
 
@@ -723,6 +724,11 @@ export const CodeBlock = CodeBlockLowlight.extend({
       split.className = 'code-split';
       split.append(pre, diagram);
       dom.append(select, toggle, split);
+      // kept out of what the page itself edits, or the words typed in it would land in the page
+      const foot = document.createElement('div');
+      foot.contentEditable = 'false';
+      dom.append(foot);
+      const caption = captionUnder(foot, current, getPos, editor);
       layout();
       draw();
       const stopWatching = onThemeChange(() => {
@@ -736,6 +742,7 @@ export const CodeBlock = CodeBlockLowlight.extend({
         draw();
       });
       const ours = (target: EventTarget | globalThis.Node | null) =>
+        caption.owns(target) ||
         select.contains(target as globalThis.Node) ||
         toggle.contains(target as globalThis.Node) ||
         diagram.contains(target as globalThis.Node);
@@ -756,6 +763,7 @@ export const CodeBlock = CodeBlockLowlight.extend({
           sync();
           layout();
           draw();
+          caption.show(current);
           return true;
         },
         stopEvent: (event) => ours(event.target),
@@ -771,6 +779,7 @@ export const CodeBlock = CodeBlockLowlight.extend({
           }
           stopWatching();
           stopPages();
+          caption.destroy();
         },
       };
     };

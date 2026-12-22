@@ -138,6 +138,13 @@ print(1)
     expect(docToMarkdown(markdownToDoc(back.markdown))).toBe(docToMarkdown(markdownToDoc(markdown)));
   });
 
+  it('keeps the caption under a block of code', () => {
+    const { markdown } = htmlToMarkdown(
+      '<figure><pre class="code code-wrap"><code class="language-js">go()</code></pre><figcaption>Runs once</figcaption></figure>',
+    );
+    expect(markdown.trim()).toBe('<!-- caption: Runs once -->\n```js\ngo()\n```');
+  });
+
   it('keeps the caption under a picture', () => {
     const { markdown } = htmlToMarkdown(
       '<figure class="image"><a href="a.png"><img src="a.png" alt="A"></a><figcaption>The view</figcaption></figure>',
