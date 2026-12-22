@@ -702,6 +702,19 @@
   vertical-align: top;
 }
 
+/* as wide as the picture, so its caption starts and ends where the picture does */
+.prose .image-holder {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.prose .image-holder > .image-caption {
+  width: 0;
+  min-width: max(100%, 160px);
+}
+.prose .image-block.is-linked img {
+  cursor: pointer;
+}
 .prose .image-block img {
   display: block;
   max-width: 100%;
@@ -794,8 +807,9 @@
   opacity: 0;
   transition: opacity 120ms;
 }
-.prose .image-alt-badge.has-alt {
-  background: rgba(0, 0, 0, 0.75);
+/* there only once the picture has alt text, which is added from its menu */
+.prose .image-alt-badge:not(.has-alt) {
+  display: none;
 }
 .prose .image-block:hover .image-alt-badge,
 .prose .image-block.ProseMirror-selectednode .image-alt-badge,

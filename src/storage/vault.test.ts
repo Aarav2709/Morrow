@@ -211,6 +211,20 @@ describe('opening a folder of markdown files', () => {
     await session.close();
   });
 
+  it('writes the link of a picture again when the page it opens is renamed or moved', async () => {
+    const vault = new MemoryVault({
+      'Trips/Album.md': 'Before\n\n[![Map|200](https://a.example/m.png)](Plan.md)\n',
+      'Plan.md': 'Go\n',
+    });
+    const session = await open(vault);
+    await run(session, { type: 'page.rename', id: idOf(session, 'Plan'), title: 'Big plan', now: 5 });
+    const written = '[![Map|200](https://a.example/m.png)](<Big plan.md>)';
+    expect(vault.text('Trips/Album.md')).toContain(written);
+    const again = await open(vault);
+    const album = again.getState().docs[idOf(again, 'Album')]!;
+    expect(album.content![1]!.attrs!.link).toBe(`#/page/${idOf(again, 'Big plan')}`);
+  });
+
   it('renames the file and updates links in other files without touching the rest of them', async () => {
     const vault = new MemoryVault(OBSIDIAN);
     const session = await open(vault);

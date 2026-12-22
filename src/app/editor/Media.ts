@@ -5,6 +5,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { FileMeta } from '../../core/model';
 import { mimeType } from '../../core/importer';
+import { pageIdFromHref } from '../../core/links';
 import { downloadFile, fileUrl, formatBytes, storeFiles } from '../platform/attachments';
 import { desktop, nativeFileUrl, openExternal } from '../platform/desktop';
 import { activeRoute } from '../router';
@@ -14,6 +15,7 @@ import { t } from '../i18n';
 import type { PdfViewHandle } from './PdfView';
 import { mediaInList } from './listMedia';
 import { getPreferences } from '../platform/preferences';
+import { toast } from '../ui';
 
 export const Image = Node.create({
   name: 'image',
@@ -46,6 +48,12 @@ export const Image = Node.create({
         },
         renderHTML: (attributes) => (attributes.align ? { 'data-align': attributes.align } : {}),
       },
+      // the page or website a click on it opens
+      link: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-link') ?? linkAround(element),
+        renderHTML: (attributes) => (attributes.link ? { 'data-link': attributes.link } : {}),
+      },
       // the width the picture was dragged to, null to fit the page
       width: {
         default: null,
@@ -65,7 +73,9 @@ export const Image = Node.create({
         getAttrs: (element) => {
           const src = pastedImageSrc(element);
           const caption = element.closest('figure')?.querySelector('figcaption')?.textContent?.trim() ?? '';
-          return src ? { src, alt: element.getAttribute('alt') ?? '', caption } : false;
+          return src
+            ? { src, alt: element.getAttribute('alt') ?? '', caption, link: linkAround(element) }
+            : false;
         },
       },
     ];
@@ -229,6 +239,22 @@ export const Image = Node.create({
   },
 });
 
+// the website a pasted picture was linked to. one that only opens itself larger has no link worth keeping
+function linkAround(element: Element): string | null {
+  const href = element.closest('a')?.getAttribute('href') ?? '';
+  return /^https?:/i.test(href) && !/\.(png|jpe?g|gif|webp|svg|avif)([?#]|$)/i.test(href) ? href : null;
+}
+
+// a picture gets its file's name for alt text when it is put in, which says nothing about what it shows
+export function writtenAlt({ attrs }: ProseNode): string {
+  const alt = String(attrs.alt ?? '').trim();
+  const name = String(attrs.fileId ?? '')
+    .split('/')
+    .pop()!;
+  const stem = name.replace(/\.[^.]+$/, '');
+  return [name, stem, stem.replace(/(-cropped)?( \d+)?$/, '')].includes(alt) ? '' : alt;
+}
+
 type NodePos = () => number | undefined;
 
 interface Sizes {
@@ -367,15 +393,33 @@ function pictureNotes(
   getPos: NodePos,
   editor: Editor,
 ) {
-  const caption = captionUnder(dom, node, getPos, editor);
+  // the caption lines up with the sides of the picture rather than of the page
+  const holder = document.createElement('div');
+  holder.className = 'image-holder';
+  frame.replaceWith(holder);
+  holder.append(frame);
+  const caption = captionUnder(holder, node, getPos, editor);
+  let link = '';
+  const showLink = ({ attrs }: ProseNode) => {
+    link = String(attrs.link ?? '');
+    dom.classList.toggle('is-linked', !!link);
+    img.title = pageIdFromHref(link) ? t('editor.openLink') : link;
+  };
+  showLink(node);
+  img.addEventListener('click', (event) => {
+    if (!link || event.button !== 0) return;
+    event.preventDefault();
+    dom.dispatchEvent(new CustomEvent('morrow:picture-open', { bubbles: true, detail: { link, event } }));
+  });
   const badge = document.createElement('button');
   badge.type = 'button';
   badge.className = 'image-alt-badge';
   badge.textContent = 'ALT';
   let alt = '';
-  const showAlt = ({ attrs }: ProseNode) => {
-    alt = String(attrs.alt ?? '');
-    img.alt = alt;
+  const showAlt = (updated: ProseNode) => {
+    const { attrs } = updated;
+    alt = writtenAlt(updated);
+    img.alt = String(attrs.alt ?? '');
     badge.classList.toggle('has-alt', !!alt);
     badge.title = alt || t('editor.altAdd');
   };
@@ -385,10 +429,7 @@ function pictureNotes(
     box?.remove();
     box = null;
   };
-  badge.addEventListener('mousedown', (event) => event.preventDefault());
-  badge.addEventListener('click', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const openAlt = () => {
     if (box) return close();
     box = document.createElement('div');
     box.className = 'image-alt-box';
@@ -408,13 +449,26 @@ function pictureNotes(
       }
     });
     input.addEventListener('blur', () => {
-      if (editor.isEditable) saveImage(editor, getPos, { alt: input.value.replace(/\s+/g, ' ').trim() });
+      const words = input.value.replace(/\s+/g, ' ').trim();
+      if (editor.isEditable && words !== alt) saveImage(editor, getPos, { alt: words });
       close();
     });
     box.appendChild(input);
     frame.appendChild(box);
     input.focus();
+  };
+  badge.addEventListener('mousedown', (event) => event.preventDefault());
+  badge.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openAlt();
   });
+  // the block's menu asks to describe this picture
+  const onAsk = (event: Event) => {
+    if (!dom.isConnected || !(event.target instanceof globalThis.Node) || !event.target.contains(dom)) return;
+    if ((event as CustomEvent<number>).detail === getPos()) requestAnimationFrame(openAlt);
+  };
+  document.addEventListener('morrow:alt', onAsk);
   frame.appendChild(badge);
   const own = (target: EventTarget | null) =>
     caption.owns(target) ||
@@ -423,15 +477,36 @@ function pictureNotes(
     show: (updated: ProseNode) => {
       caption.show(updated);
       showAlt(updated);
+      showLink(updated);
     },
     view: {
       stopEvent: (event: Event) => own(event.target),
       // a picture has nothing the editor reads back from it, the caption and alt text are saved by themselves.
       // reading its changes rebuilt the picture each time it loaded
       ignoreMutation: () => true,
-      destroy: caption.destroy,
+      destroy: () => {
+        caption.destroy();
+        document.removeEventListener('morrow:alt', onAsk);
+      },
     },
   };
+}
+
+// another picture in the place of one, which keeps its width, its side, its caption and its link
+export async function replacePicture(editor: Editor, pos: number, file: File): Promise<void> {
+  const before = editor.state.doc.nodeAt(pos);
+  const [stored] = await storeFiles([file]);
+  if (!stored || editor.isDestroyed) return;
+  const node = editor.state.doc.nodeAt(pos);
+  // the page changed above it while the picture was being picked
+  if (node?.type.name !== 'image' || node.attrs.fileId !== before?.attrs.fileId) {
+    toast(t('editor.replaceMoved'), { tone: 'error' });
+    return;
+  }
+  const alt = writtenAlt(node) || stored.name.replace(/\.[^.]+$/, '');
+  editor.view.dispatch(
+    editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, fileId: stored.id, src: null, alt }),
+  );
 }
 
 export const FileAttachment = Node.create({

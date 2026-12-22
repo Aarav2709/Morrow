@@ -1147,6 +1147,11 @@ export const ru: TranslationSchema = {
     captionPlaceholder: 'Напишите подпись…',
     addCaption: 'Добавить подпись',
     editCaption: 'Изменить подпись',
+    addLink: 'Добавить ссылку',
+    pictureLinkHint: 'Найдите страницу или вставьте ссылку',
+    altEdit: 'Изменить альтернативный текст',
+    replacePicture: 'Заменить',
+    replaceMoved: 'Страница изменилась, пока выбиралась картинка, поэтому она осталась прежней.',
     altAdd: 'Добавить альтернативный текст',
     altPlaceholder: 'Добавьте альтернативный текст, описывающий изображение…',
     lightbox: {

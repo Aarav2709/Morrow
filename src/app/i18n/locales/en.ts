@@ -1137,6 +1137,11 @@ export const en = {
     captionPlaceholder: 'Write a caption…',
     addCaption: 'Add caption',
     editCaption: 'Edit caption',
+    addLink: 'Add link',
+    pictureLinkHint: 'Find a page or paste a link',
+    altEdit: 'Edit alt text',
+    replacePicture: 'Replace',
+    replaceMoved: 'The page changed while the picture was being picked, so it was left as it is.',
     altAdd: 'Add alt text',
     altPlaceholder: 'Add alt text to describe this image…',
     lightbox: {

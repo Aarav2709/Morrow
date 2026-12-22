@@ -267,6 +267,23 @@ describe('markdown import', () => {
     expect(whole.content![0]!.attrs).toEqual({ src: 'https://a.example/x', height: null });
   });
 
+  it('keeps what a picture links to, a website or a page', () => {
+    const site = '[![A map|300](https://a.example/m.png "The way")](https://b.example/x)\n';
+    const picture = markdownToDoc(site).content![0]!;
+    expect(picture).toMatchObject({
+      type: 'image',
+      attrs: { alt: 'A map', width: 300, caption: 'The way', link: 'https://b.example/x' },
+    });
+    expect(docToMarkdown({ type: 'doc', content: [picture] })).toBe(site);
+    const page = '[![A](https://a.example/m.png)](<Trip plan.md>)\n';
+    const options = { resolvePage: (name: string) => (name === 'Trip plan' ? 'p1' : null) };
+    const linked = markdownToDoc(page, options);
+    expect(linked.content![0]!.attrs!.link).toBe('#/page/p1');
+    expect(docToMarkdown(linked, { linkTarget: () => 'Trip plan' })).toBe(page);
+    // a page that is not there yet keeps its link
+    expect(docToMarkdown(markdownToDoc(page))).toBe('[![A](https://a.example/m.png)](Trip%20plan.md)\n');
+  });
+
   it('keeps the caption of a block of code', () => {
     const code: DocNode = {
       type: 'codeBlock',

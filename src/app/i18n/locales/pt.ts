@@ -1147,6 +1147,11 @@ export const pt: TranslationSchema = {
     captionPlaceholder: 'Escreva uma legenda…',
     addCaption: 'Adicionar legenda',
     editCaption: 'Editar legenda',
+    addLink: 'Adicionar link',
+    pictureLinkHint: 'Procure uma página ou cole um link',
+    altEdit: 'Editar texto alternativo',
+    replacePicture: 'Substituir',
+    replaceMoved: 'A página mudou enquanto a imagem era escolhida, por isso ela ficou como estava.',
     altAdd: 'Adicionar texto alternativo',
     altPlaceholder: 'Adicione um texto alternativo para descrever esta imagem…',
     lightbox: {

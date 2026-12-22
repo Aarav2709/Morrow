@@ -20,6 +20,7 @@ export function SearchPicker({
   value,
   label,
   placeholder,
+  typed,
   onPick,
   onClose,
 }: {
@@ -28,6 +29,8 @@ export function SearchPicker({
   value: string;
   label: string;
   placeholder?: string;
+  // something to pick made of what is typed itself, such as a web address
+  typed?: (query: string) => PickerOption | null;
   onPick: (value: string) => void;
   onClose: () => void;
 }) {
@@ -35,14 +38,15 @@ export function SearchPicker({
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase();
     if (!words) return options;
+    const own = typed?.(query.trim());
     const starts = options.filter((option) => option.label.toLowerCase().startsWith(words));
     const rest = options.filter(
       (option) =>
         !starts.includes(option) &&
         `${option.label} ${option.value} ${option.keywords ?? ''}`.toLowerCase().includes(words),
     );
-    return [...starts, ...rest];
-  }, [options, query]);
+    return [...(own ? [own] : []), ...starts, ...rest];
+  }, [options, query, typed]);
   const [active, setActive] = useState(() =>
     Math.max(
       0,

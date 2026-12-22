@@ -1,6 +1,7 @@
 import { formatRepeat, parseRepeat, REPEAT_MARK } from '../repeat';
 import MarkdownIt from 'markdown-it';
 import type { StateBlock, StateInline, Token } from 'markdown-it';
+import { pageHref } from '../links';
 import { BACKGROUND_HEX, calloutTone, COLORS, emptyDoc, nearestColor, TEXT_HEX } from '../model';
 import type { DocMark, DocNode, PageId } from '../model';
 import { inlineText } from '../doc';
@@ -770,7 +771,14 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
   let pageTarget: { id: PageId; label: string } | null = null;
   let mention: { href: string; title: string } | null = null;
 
-  for (const token of tokens) {
+  // where the picture about to be read leads when it is clicked
+  let pictureLink: string | null = null;
+
+  for (const [index, token] of tokens.entries()) {
+    if (pictureLink && token.type === 'link_close') {
+      pictureLink = null;
+      continue;
+    }
     if (pageTarget && token.type !== 'link_close') {
       pageTarget.label += token.content;
       continue;
@@ -806,6 +814,10 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
         const href = String(token.attrGet('href') ?? '');
         if (token.attrGet('title') === MENTION_TITLE && /^https?:\/\//i.test(href)) {
           mention = { href, title: '' };
+          break;
+        }
+        if (tokens[index + 1]?.type === 'image' && tokens[index + 2]?.type === 'link_close') {
+          pictureLink = linkOfPicture(href, options);
           break;
         }
         const pageId = options.resolveLink?.(href) ?? null;
@@ -849,7 +861,11 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
         const src = String(token.attrGet('src') ?? '');
         const { alt, width } = sizedAlt(token.content || String(token.attrGet('alt') ?? ''));
         const title = String(token.attrGet('title') ?? '').trim();
-        const sized = { ...(width ? { width } : {}), ...(title ? { caption: title } : {}) };
+        const sized = {
+          ...(width ? { width } : {}),
+          ...(title ? { caption: title } : {}),
+          ...(pictureLink ? { link: pictureLink } : {}),
+        };
         const file = options.resolveFile?.(src) ?? null;
         if (file?.image) out.push({ type: 'image', attrs: { fileId: file.fileId, alt, ...sized } });
         else if (file) add(alt || file.name, [{ type: 'link', attrs: { href: src, fileRef: file } }]);
@@ -882,6 +898,23 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
     }
   }
   return dateTimes(mergeText(out));
+}
+
+// a page is found the way a plain link finds it, or by its name alone, which is how morrow writes it
+function linkOfPicture(href: string, options: ParseOptions): string {
+  const name = /^[a-z][a-z0-9+.-]*:/i.test(href) ? null : /^([^#?]+)\.(?:md|(canvas))$/i.exec(decoded(href));
+  const id =
+    options.resolveLink?.(href) ??
+    (name ? options.resolvePage?.(name[2] ? `${name[1]}.${name[2]}` : name[1]!) : null);
+  return id ? pageHref(id) : href;
+}
+
+function decoded(href: string): string {
+  try {
+    return decodeURIComponent(href);
+  } catch {
+    return href;
+  }
 }
 
 // obsidian sizes a picture in its alt text: "a cat|300", "a cat|300x200", or just "300" in an embed

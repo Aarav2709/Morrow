@@ -5,6 +5,7 @@ import { fileIdsInProperties, withFilesAt } from '../core/database';
 import type { PageKey } from '../core/crypto';
 import { fileIdsInDoc, isDocEmpty, isRecord, validateDoc, walk } from '../core/doc';
 import { snapshotsToPrune } from '../core/history';
+import { picturePage } from '../core/links';
 import { parseWikiLink } from '../core/markdown/parse';
 import { docToMarkdown } from '../core/markdown/serialize';
 import { markdownToDoc } from '../core/markdown/parse';
@@ -435,7 +436,15 @@ export class VaultRepository implements WorkspaceRepository {
     const linksChange = fileRefsOf(doc, null, false).some(
       (fileId) => relativePath(dirBefore, fileWas(fileId)) !== relativePath(dir, fileAt(fileId)),
     );
-    if (source && source.body !== null && (edited || linksChange)) {
+    // the link of a picture is not one of the [[links]] that are changed in the text below
+    let pictureMoves = false;
+    if (retargeted.size > 0)
+      walk(doc, (node) => {
+        const linked = picturePage(node);
+        if (linked && retargeted.has(linked)) pictureMoves = true;
+        return !pictureMoves;
+      });
+    if (source && source.body !== null && (edited || linksChange || pictureMoves)) {
       source = { ...source, body: null };
       this.sources.set(id, source);
     }
@@ -1246,6 +1255,8 @@ function linksTo(doc: DocNode, ids: Set<PageId>): boolean {
     if (found) return false;
     if (node.type === 'pageLink' && typeof node.attrs?.id === 'string' && ids.has(node.attrs.id))
       found = true;
+    const linked = picturePage(node);
+    if (linked && ids.has(linked)) found = true;
     if (node.type === 'canvas' && Array.isArray(node.attrs?.nodes)) {
       for (const item of node.attrs.nodes as Array<{ type?: string; pageId?: string }>) {
         if (item.type === 'page' && item.pageId && ids.has(item.pageId)) found = true;

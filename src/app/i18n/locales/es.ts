@@ -1147,6 +1147,11 @@ export const es: TranslationSchema = {
     captionPlaceholder: 'Escribe un pie de foto…',
     addCaption: 'Añadir pie de foto',
     editCaption: 'Editar pie de foto',
+    addLink: 'Añadir enlace',
+    pictureLinkHint: 'Busca una página o pega un enlace',
+    altEdit: 'Editar texto alternativo',
+    replacePicture: 'Reemplazar',
+    replaceMoved: 'La página cambió mientras se elegía la imagen, así que se dejó como estaba.',
     altAdd: 'Añadir texto alternativo',
     altPlaceholder: 'Añade un texto alternativo que describa esta imagen…',
     lightbox: {

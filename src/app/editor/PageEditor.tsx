@@ -5,7 +5,7 @@ import { EditorState, TextSelection } from '@tiptap/pm/state';
 import type { Node as ProseNode, Slice } from '@tiptap/pm/model';
 import { EditorContent } from '@tiptap/react';
 import katex from 'katex';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { docToMarkdown } from '../../core/markdown/serialize';
@@ -16,7 +16,7 @@ import { newId } from '../platform/files';
 import { updateDatabase } from '../components/database/data';
 import type { DocNode, PageId } from '../../core/model';
 import { findPagesByTitle, foldText, pageIdByTitle, resolveLinkTarget } from '../../core/search';
-import { ancestorsOf, isEffectivelyTrashed } from '../../core/tree';
+import { ancestorsOf, isEffectivelyTrashed, livePages } from '../../core/tree';
 import { dateKey, parseDateKey } from '../../core/daily';
 import {
   Bell,
@@ -27,11 +27,13 @@ import {
   CalendarRange,
   CalendarX,
   Clock,
+  Link2,
 } from 'lucide-react';
 import { MonthPickerPopover } from '../components/MonthPicker';
 import { CropDialog } from './CropDialog';
 import { ButtonBlockSettings, runButtonBlock } from './ButtonBlock';
 import { SearchPicker } from '../components/SearchPicker';
+import type { PickerOption } from '../components/SearchPicker';
 import { CODE_LANGUAGES, codeLanguageName, setCodeLanguage } from './Extras';
 import { Lightbox, picturesIn } from './Lightbox';
 import type { LightboxPicture } from './Lightbox';
@@ -53,7 +55,7 @@ import { getSession, getState, run } from '../workspace';
 import type { BlockMenuRequest } from './BlockHandle';
 import { registerCommit, setFocusedEditor } from './commits';
 import { revealAt } from './Blocks';
-import { linkedBlockIds, pageIdFromHref } from '../../core/links';
+import { linkedBlockIds, pageHref, pageIdFromHref } from '../../core/links';
 import { openTab } from '../tabs';
 import {
   BlockMenu,
@@ -63,6 +65,7 @@ import {
   noteMouseButton,
   openHref,
   TableMenu,
+  normalizeHref,
 } from './EditorMenus';
 import { FindBar } from './FindBar';
 import { createExtensions } from './extensions';
@@ -499,6 +502,13 @@ function holdInView(locate: () => HTMLElement | null, onShown?: (dom: HTMLElemen
   step();
 }
 
+// a web address typed into the list of pages is a link itself
+function typedLink(query: string): PickerOption | null {
+  if (!/^(https?:\/\/|mailto:)\S|^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(query)) return null;
+  const href = normalizeHref(query);
+  return href ? { value: href, label: href, icon: Link2 } : null;
+}
+
 export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onDirty, onReady }: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [blockMenu, setBlockMenu] = useState<BlockMenuRequest | null>(null);
@@ -527,6 +537,16 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   const [selected, setSelected] = useState<{ words: number; characters: number } | null>(null);
   const countsSelection = usePreferences().selectionCount;
   // /linked view asks which database to show a view of
+  const [pictureLink, setPictureLink] = useState<{ pos: number; rect: DOMRect } | null>(null);
+  const linkablePages = useMemo(
+    () =>
+      pictureLink
+        ? livePages(getState().pages)
+            .map((page) => ({ value: pageHref(page.id), label: displayTitle(page) }))
+            .sort((a, b) => a.label.localeCompare(b.label))
+        : [],
+    [pictureLink],
+  );
   const [databasePicker, setDatabasePicker] = useState<{ pos: number; rect: DOMRect } | null>(null);
   const [languagePicker, setLanguagePicker] = useState<{
     pos: number;
@@ -932,6 +952,18 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
     const linked = (event: Event) =>
       setDatabasePicker((event as CustomEvent<{ pos: number; rect: DOMRect }>).detail);
     dom.addEventListener('morrow:linked-view', linked);
+    // a picture's menu asks for what it links to, and a click on a linked one opens it
+    const pictureLink = (event: Event) =>
+      setPictureLink((event as CustomEvent<{ pos: number; rect: DOMRect }>).detail);
+    dom.addEventListener('morrow:picture-link', pictureLink);
+    const openPicture = (event: Event) => {
+      const { link, event: click } = (event as CustomEvent<{ link: string; event: MouseEvent }>).detail;
+      const page = pageIdFromHref(link);
+      if (page && (click.ctrlKey || click.metaKey))
+        openTab(`#/page/${encodeURIComponent(page)}`, { background: !click.shiftKey });
+      else openHref(link);
+    };
+    dom.addEventListener('morrow:picture-open', openPicture);
     // a button block is run, or its steps opened, by the page it is on
     const runButton = (event: Event) =>
       runButtonBlock(editor, pageId, (event as CustomEvent<{ pos: number }>).detail.pos);
@@ -943,6 +975,8 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
       dom.removeEventListener('morrow:button-run', runButton);
       dom.removeEventListener('morrow:button-edit', editButton);
       dom.removeEventListener('morrow:linked-view', linked);
+      dom.removeEventListener('morrow:picture-link', pictureLink);
+      dom.removeEventListener('morrow:picture-open', openPicture);
       dom.removeEventListener('morrow:crop', crop);
       dom.removeEventListener('morrow:lightbox', view);
       dom.removeEventListener('morrow:code-language', language);
@@ -1073,6 +1107,24 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
               .run();
           }}
           onClose={() => setDatabasePicker(null)}
+        />
+      )}
+      {pictureLink && (
+        <SearchPicker
+          anchor={pictureLink.rect}
+          label={t('editor.addLink')}
+          placeholder={t('editor.pictureLinkHint')}
+          value={String(editor.state.doc.nodeAt(pictureLink.pos)?.attrs.link ?? '')}
+          options={linkablePages}
+          typed={typedLink}
+          onPick={(link) => {
+            const node = editor.state.doc.nodeAt(pictureLink.pos);
+            if (node?.type.name === 'image')
+              editor.view.dispatch(
+                editor.state.tr.setNodeMarkup(pictureLink.pos, undefined, { ...node.attrs, link }),
+              );
+          }}
+          onClose={() => setPictureLink(null)}
         />
       )}
       {viewing && (

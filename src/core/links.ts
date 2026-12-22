@@ -10,6 +10,13 @@ export function pageIdFromHref(href: unknown): PageId | null {
   return PAGE_HREF.exec(href)?.[1] ?? null;
 }
 
+export const pageHref = (id: PageId) => `#/page/${id}`;
+
+// the page a picture links to, when a click on it opens one
+export function picturePage(node: DocNode): PageId | null {
+  return node.type === 'image' ? pageIdFromHref(node.attrs?.link) : null;
+}
+
 export interface LinkOccurrence {
   targetId: PageId;
   context: string;
@@ -47,6 +54,9 @@ function findLinks(doc: DocNode): LinkOccurrence[] {
   };
   const visit = (node: DocNode) => {
     if (node.type === 'paragraph' || node.type === 'heading') return visitBlock(node);
+    const linked = picturePage(node);
+    if (linked)
+      result.push({ targetId: linked, context: String(node.attrs?.caption || node.attrs?.alt || '').trim() });
     for (const child of node.content ?? []) visit(child);
   };
   visit(doc);

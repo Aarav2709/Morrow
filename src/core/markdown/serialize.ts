@@ -1,3 +1,4 @@
+import { pageIdFromHref } from '../links';
 import { REPEAT_MARK } from '../repeat';
 import { BACKGROUND_HEX, COLORS, TEXT_HEX } from '../model';
 import type { ColorName, DocMark, DocNode, PageId } from '../model';
@@ -106,6 +107,16 @@ function withBlockId(text: string, node: DocNode, options: SerializeOptions): st
   return typeof id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(id) && text ? `${text} ^${id}` : text;
 }
 
+// a picture that opens a page or a website when clicked is written inside a link, [![alt](picture)](link)
+function pictureLink(picture: string, node: DocNode, options: SerializeOptions): string {
+  const link = typeof node.attrs?.link === 'string' ? node.attrs.link : '';
+  if (!link) return picture;
+  const page = pageIdFromHref(link);
+  if (!page) return `[${picture}](${formatHref(link)})`;
+  const name = options.linkTarget?.(page) ?? options.titleOf?.(page);
+  return name ? `[${picture}](${formatHref(/\.canvas$/i.test(name) ? name : `${name}.md`)})` : picture;
+}
+
 function block(node: DocNode, options: SerializeOptions, turned = false): string | null {
   switch (node.type) {
     case 'paragraph':
@@ -180,7 +191,7 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
       const picture = src
         ? `![${label}](${formatHref(src)}${caption ? ` "${caption}"` : ''})`
         : `*[image${alt ? `: ${alt}` : ''}]*`;
-      return withBlockId(picture, node, options);
+      return withBlockId(pictureLink(picture, node, options), node, options);
     }
     case 'fileAttachment': {
       const name = escapeText(String(node.attrs?.name ?? 'file'));

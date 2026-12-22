@@ -4,7 +4,7 @@ import { contactHref } from './contact';
 import { mapsUrl } from './place';
 import { formatValue, rowsOf, valueOf } from './database';
 import { docToPlainText, inlineText } from './doc';
-import { linksInDoc } from './links';
+import { linksInDoc, picturePage } from './links';
 import { calloutIcon, columnWidth } from './markdown/serialize';
 import { calloutEmoji, CALLOUT_TONES, displayTitle } from './model';
 import type { CalloutTone, DocMark, DocNode, FileId, PageId, PageMeta, WorkspaceState } from './model';
@@ -601,7 +601,14 @@ export function docToHtml(doc: DocNode, context: RenderContext): string {
             : '';
           // a picture held in the file itself has nowhere to link to, and would be in there twice
           const picture = `<img${style} src="${src}" alt="${alt}">`;
-          const linked = src.startsWith('data:') ? picture : `<a href="${src}">${picture}</a>`;
+          const page = picturePage(node);
+          const link = String(node.attrs?.link ?? '');
+          const to = page ? context.href(page) : SAFE_HREF.test(link) ? escape(link) : null;
+          const linked = to
+            ? `<a href="${to}"${page ? '' : ' rel="noopener noreferrer"'}>${picture}</a>`
+            : src.startsWith('data:')
+              ? picture
+              : `<a href="${src}">${picture}</a>`;
           return `<figure class="image${align}">${linked}${caption}</figure>`;
         }
         // a published page never loads anything from elsewhere, remote images become links

@@ -43,6 +43,8 @@ import {
   Italic,
   Link2,
   Link2Off,
+  ImageUp,
+  Accessibility,
   PanelTop,
   List,
   ListChecks,
@@ -81,6 +83,8 @@ import type { MenuEntry } from '../components/Menu';
 import { copyImageFile, downloadFile } from '../platform/attachments';
 import { copyText, desktop, openExternal } from '../platform/desktop';
 import { attachSelection } from '../assistant/selection';
+import { pickFiles } from '../platform/files';
+import { replacePicture, writtenAlt } from './Media';
 import { getPreferences, setPreferences, usePreferences } from '../platform/preferences';
 import { activeRoute, openPage } from '../router';
 import { moveBlock, selectedTextBlocks } from './BlockHandle';
@@ -1743,6 +1747,14 @@ export function BlockMenu({
       ...(editor.isEditable
         ? [
             {
+              label: t('editor.replacePicture'),
+              icon: ImageUp,
+              onSelect: () =>
+                void pickFiles('image/*', false).then(
+                  ([file]) => file && replacePicture(editor, request.pos, file),
+                ),
+            },
+            {
               label: picture?.attrs.caption ? t('editor.editCaption') : t('editor.addCaption'),
               icon: Type,
               // the picture's own view shows the caption and puts the cursor in it
@@ -1751,6 +1763,42 @@ export function BlockMenu({
                   new CustomEvent('morrow:caption', { detail: request.pos, bubbles: true }),
                 ),
             },
+            {
+              label: picture && writtenAlt(picture) ? t('editor.altEdit') : t('editor.altAdd'),
+              icon: Accessibility,
+              onSelect: () =>
+                editor.view.dom.dispatchEvent(
+                  new CustomEvent('morrow:alt', { detail: request.pos, bubbles: true }),
+                ),
+            },
+            {
+              label: picture?.attrs.link ? t('editor.editLink') : t('editor.addLink'),
+              icon: Link2,
+              onSelect: () =>
+                editor.view.dom.dispatchEvent(
+                  new CustomEvent('morrow:picture-link', {
+                    detail: { pos: request.pos, rect: request.rect },
+                  }),
+                ),
+            },
+            ...(picture?.attrs.link
+              ? [
+                  {
+                    label: t('editor.removeLink'),
+                    icon: Link2Off,
+                    onSelect: () => {
+                      const node = editor.state.doc.nodeAt(request.pos);
+                      if (node)
+                        editor.view.dispatch(
+                          editor.state.tr.setNodeMarkup(request.pos, undefined, {
+                            ...node.attrs,
+                            link: null,
+                          }),
+                        );
+                    },
+                  },
+                ]
+              : []),
             { separator: true as const },
           ]
         : []),
