@@ -2083,10 +2083,79 @@ span.prop-place-cell {
   width: 200px;
   font-size: var(--text-sm);
 }
+.graph-controls {
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+.graph-controls > * {
+  flex: none;
+}
 .graph-controls .checkbox-row {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.graph-tools {
+  display: flex;
+  gap: 2px;
+  margin: -4px -4px 0;
+}
+.graph-tools > :last-child {
+  margin-left: auto;
+}
+.graph-open {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+.graph-section {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.graph-section[open] {
+  display: grid;
+  gap: 6px;
+}
+.graph-section summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.graph-slider {
+  display: grid;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.graph-slider input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.graph-group {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.graph-group-row {
+  display: flex;
+  gap: 2px;
+}
+.graph-group-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.graph-group .db-color-swatches {
+  gap: 3px;
+}
+.graph-color {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.graph-color.is-picked {
+  box-shadow:
+    0 0 0 1.5px var(--surface),
+    0 0 0 3px var(--accent);
 }
 
 /* outline, mentions and focus mode */

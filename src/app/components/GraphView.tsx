@@ -8,39 +8,102 @@ import {
   forceY,
 } from 'd3-force';
 import type { Simulation, SimulationLinkDatum, SimulationNodeDatum } from 'd3-force';
-import { Network } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Maximize, Network, Play, Plus, RotateCcw, SlidersHorizontal, Square, X } from 'lucide-react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { buildGraph, DEFAULT_GRAPH_OPTIONS } from '../../core/graph';
 import type { GraphLink, GraphNode, GraphOptions } from '../../core/graph';
-import { displayTitle } from '../../core/model';
-import type { PageId } from '../../core/model';
-import { foldText } from '../../core/search';
+import { COLORS, displayTitle } from '../../core/model';
+import type { ColorName, PageId } from '../../core/model';
+import { foldText, pageFilter } from '../../core/search';
+import { colorLabel } from '../i18n/labels';
+import { createPage } from '../operations';
+import { desktop } from '../platform/desktop';
+import { newId } from '../platform/files';
 import { setVaultItem, vaultItem } from '../platform/vaultStorage';
-import { navigate, openPage } from '../router';
-import { useWorkspace } from '../workspace';
+import { navigate, openPage, routeHash } from '../router';
+import { openTab } from '../tabs';
+import { getSession, getState, useWorkspace } from '../workspace';
 import { TopBar } from './TopBar';
 import { t } from '../i18n';
 
 type SimNode = GraphNode & SimulationNodeDatum;
-type SimLink = SimulationLinkDatum<SimNode> & { kind: GraphLink['kind'] };
+type SimLink = SimulationLinkDatum<SimNode> & Pick<GraphLink, 'kind' | 'both'>;
 
 const OPTIONS_KEY = 'morrow.graph';
 
 // the graph opens showing how pages sit inside each other, and leaves out the ones nothing connects to
 const VIEW_DEFAULTS: GraphOptions = { ...DEFAULT_GRAPH_OPTIONS, hierarchy: true, orphans: false };
 
-function readOptions(): GraphOptions {
+// how the graph is drawn and what pulls it into shape, each number from 0 to 1 the way its slider is
+interface GraphLook {
+  arrows: boolean;
+  textFade: number;
+  nodeSize: number;
+  linkWidth: number;
+  center: number;
+  repel: number;
+  linkStrength: number;
+  linkDistance: number;
+}
+const SLIDERS = {
+  display: ['textFade', 'nodeSize', 'linkWidth'],
+  forces: ['center', 'repel', 'linkStrength', 'linkDistance'],
+} as const;
+const LOOK_DEFAULTS: GraphLook = {
+  arrows: false,
+  textFade: 0.5,
+  nodeSize: 0.5,
+  linkWidth: 0.5,
+  center: 0.5,
+  repel: 0.5,
+  linkStrength: 0.6,
+  linkDistance: 0.5,
+};
+// the middle of a slider is as it was designed, its ends a quarter and four times that
+const around = (value: number, middle: number) => middle * 4 ** (value * 2 - 1);
+
+// pages found by a filter, in a colour of their own. the first one that fits a page gives it its colour
+interface GraphGroup {
+  id: string;
+  query: string;
+  color: ColorName;
+}
+
+interface Saved extends GraphOptions {
+  look: GraphLook;
+  groups: GraphGroup[];
+  panel: boolean;
+}
+
+function readOptions(): Saved {
+  const defaults = { ...VIEW_DEFAULTS, look: LOOK_DEFAULTS, groups: [], panel: true };
   try {
-    const raw = JSON.parse(vaultItem(OPTIONS_KEY) ?? '{}') as Partial<GraphOptions>;
+    const raw = JSON.parse(vaultItem(OPTIONS_KEY) ?? '{}') as Partial<Saved>;
+    const look = { ...LOOK_DEFAULTS, arrows: raw.look?.arrows === true };
+    for (const key of [...SLIDERS.display, ...SLIDERS.forces]) {
+      const value = raw.look?.[key];
+      if (typeof value === 'number' && value >= 0 && value <= 1) look[key] = value;
+    }
     return {
       ...VIEW_DEFAULTS,
       tags: raw.tags === true,
+      files: raw.files === true,
+      missing: raw.missing === true,
       hierarchy: raw.hierarchy !== false,
       orphans: raw.orphans === true,
-      depth: raw.depth === 2 || raw.depth === 3 ? raw.depth : 1,
+      depth: [1, 2, 3, 4, 5].find((depth) => depth === raw.depth) ?? 1,
+      filter: typeof raw.filter === 'string' ? raw.filter : '',
+      look,
+      groups: (Array.isArray(raw.groups) ? raw.groups : [])
+        .filter(
+          (group) =>
+            typeof group?.id === 'string' && typeof group.query === 'string' && COLORS.includes(group.color),
+        )
+        .slice(0, 30),
+      panel: raw.panel !== false,
     };
   } catch {
-    return VIEW_DEFAULTS;
+    return defaults;
   }
 }
 
@@ -58,21 +121,67 @@ function themeColors(element: HTMLElement) {
     groups: ['blue', 'orange', 'green', 'purple', 'pink', 'yellow', 'red', 'brown'].map((name) =>
       read(`--c-${name}-text`),
     ),
+    named: Object.fromEntries(COLORS.map((name) => [name, read(`--c-${name}-text`)])),
     colorful: document.documentElement.dataset.colorful !== 'false',
   };
 }
 
+const GROUP_COLORS: readonly ColorName[] = [
+  'blue',
+  'orange',
+  'green',
+  'purple',
+  'red',
+  'cyan',
+  'pink',
+  'yellow',
+];
+
 export function GraphView({ focus }: { focus: PageId | null }) {
   const state = useWorkspace();
-  const [options, setOptions] = useState<GraphOptions>(readOptions);
+  const [saved, setSaved] = useState<Saved>(readOptions);
+  const { look, groups, panel, tags, files, missing, hierarchy, orphans, depth } = saved;
+  const filter = useDeferredValue(saved.filter);
   const [query, setQuery] = useState('');
-  const graph = useMemo(() => buildGraph(state, { ...options, focus }), [state, options, focus]);
+  const [playing, setPlaying] = useState(false);
+  const graph = useMemo(
+    () => buildGraph(state, { tags, files, missing, hierarchy, orphans, depth, filter, focus }),
+    [state, tags, files, missing, hierarchy, orphans, depth, filter, focus],
+  );
+  const colorOf = useMemo(() => {
+    const colors = new Map<string, ColorName>();
+    for (const group of [...groups].reverse()) {
+      const fits = pageFilter(state, group.query);
+      if (!fits) continue;
+      const words = foldText(group.query.trim());
+      for (const node of graph.nodes) {
+        const page = node.pageId ? state.pages[node.pageId] : undefined;
+        if (page ? fits(page) : foldText(node.label).startsWith(words)) colors.set(node.id, group.color);
+      }
+    }
+    return colors;
+  }, [state, graph, groups]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  const change = (patch: Partial<GraphOptions>) => {
-    const next = { ...options, ...patch };
-    setOptions(next);
+  // what only changes how the graph looks reaches it without laying it out again
+  const live = useRef({ look, query, colorOf });
+  const engine = useRef<{ redraw: () => void; reshape: () => void; fit: () => void; play: () => () => void }>(
+    null,
+  );
+  // where everything was, so switching something on moves the rest as little as possible
+  const places = useRef(new Map<string, { x: number; y: number }>());
+  const lastView = useRef({ x: 0, y: 0, k: 1 });
+  useEffect(() => {
+    const before = live.current.look;
+    live.current = { look, query, colorOf };
+    if (before !== look) engine.current?.reshape();
+    engine.current?.redraw();
+  }, [look, query, colorOf]);
+
+  const change = (patch: Partial<Saved>) => {
+    const next = { ...saved, ...patch };
+    setSaved(next);
     try {
       setVaultItem(OPTIONS_KEY, JSON.stringify(next));
     } catch {
@@ -87,23 +196,21 @@ export function GraphView({ focus }: { focus: PageId | null }) {
     const context = canvas.getContext('2d');
     if (!context) return;
     const colors = themeColors(wrap);
-    const nodes: SimNode[] = graph.nodes.map((node) => ({ ...node }));
-    const links: SimLink[] = graph.links.map((link) => ({
-      source: link.source,
-      target: link.target,
-      kind: link.kind,
-    }));
+    const known = places.current;
+    const settled = graph.nodes.filter((node) => known.has(node.id)).length;
+    const allNodes: SimNode[] = graph.nodes.map((node) => ({ ...node, ...known.get(node.id) }));
+    const allLinks: SimLink[] = graph.links.map((link) => ({ ...link }));
+    let nodes = allNodes;
+    let links = allLinks;
     const neighbours = new Map<string, Set<string>>();
     for (const link of graph.links) {
       neighbours.set(link.source, (neighbours.get(link.source) ?? new Set()).add(link.target));
       neighbours.set(link.target, (neighbours.get(link.target) ?? new Set()).add(link.source));
     }
-    const folded = foldText(query.trim());
-    const matches = (node: SimNode) => !folded || foldText(node.label).includes(folded);
 
     let width = 0;
     let height = 0;
-    let view = { x: 0, y: 0, k: 1 };
+    let view = lastView.current;
     let hover: SimNode | null = null;
     let dragging: SimNode | null = null;
     let panning: { x: number; y: number; vx: number; vy: number } | null = null;
@@ -116,45 +223,69 @@ export function GraphView({ focus }: { focus: PageId | null }) {
       return colors.groups[hash % colors.groups.length] ?? colors.node;
     };
     const radius = (node: SimNode) =>
-      (node.kind === 'tag' ? 3 : 3 + Math.sqrt(node.degree) * 1.6) + (node.id === focus ? 2 : 0);
+      ((node.kind === 'page' ? 3 + Math.sqrt(node.degree) * 1.6 : 3) + (node.id === focus ? 2 : 0)) *
+      around(live.current.look.nodeSize, 1);
 
     const draw = () => {
       frame = 0;
+      lastView.current = view;
+      const { look, colorOf } = live.current;
+      const folded = foldText(live.current.query.trim());
+      const matches = (node: SimNode) => !folded || foldText(node.label).includes(folded);
+      const thickness = around(look.linkWidth, 1);
       const ratio = window.devicePixelRatio || 1;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, width, height);
       context.translate(width / 2 + view.x, height / 2 + view.y);
       context.scale(view.k, view.k);
       const lit = hover ? new Set([hover.id, ...(neighbours.get(hover.id) ?? [])]) : null;
-      context.lineWidth = 1 / view.k;
+      context.lineWidth = thickness / view.k;
       for (const link of links) {
         const source = link.source as SimNode;
         const target = link.target as SimNode;
         const on = lit && lit.has(source.id) && lit.has(target.id);
         context.strokeStyle = on ? colors.accent : colors.link;
+        context.fillStyle = context.strokeStyle;
         context.globalAlpha = lit && !on ? 0.15 : link.kind === 'link' ? 0.9 : 0.5;
         context.setLineDash(link.kind === 'link' ? [] : [3 / view.k, 3 / view.k]);
         context.beginPath();
         context.moveTo(source.x ?? 0, source.y ?? 0);
         context.lineTo(target.x ?? 0, target.y ?? 0);
         context.stroke();
+        if (look.arrows && link.kind === 'link') {
+          arrow(source, target, thickness);
+          if (link.both) arrow(target, source, thickness);
+        }
       }
       context.setLineDash([]);
       for (const node of nodes) {
         const on = !lit || lit.has(node.id);
         const found = folded ? matches(node) : true;
         context.globalAlpha = on && found ? 1 : 0.18;
+        const named = colorOf.get(node.id);
         context.fillStyle =
           node.id === focus || node === hover || (folded && found)
             ? colors.accent
-            : node.kind === 'tag'
-              ? colors.tag
-              : colors.colorful
-                ? groupColor(node.group)
-                : colors.node;
+            : named
+              ? (colors.named[named] ?? colors.node)
+              : node.kind === 'tag'
+                ? colors.tag
+                : node.kind === 'page' && colors.colorful
+                  ? groupColor(node.group)
+                  : colors.node;
         context.beginPath();
-        context.arc(node.x ?? 0, node.y ?? 0, radius(node), 0, Math.PI * 2);
-        context.fill();
+        const size = radius(node);
+        // a file is a square, and a page that is not there yet only an outline
+        if (node.kind === 'file')
+          context.rect((node.x ?? 0) - size, (node.y ?? 0) - size, size * 2, size * 2);
+        else context.arc(node.x ?? 0, node.y ?? 0, size, 0, Math.PI * 2);
+        if (node.kind === 'missing') {
+          context.strokeStyle = context.fillStyle;
+          context.lineWidth = 1.5 / view.k;
+          context.fillStyle = colors.bg;
+          context.fill();
+          context.stroke();
+        } else context.fill();
       }
       // labels appear when zoomed in, or for the node under the pointer and its neighbours
       context.textAlign = 'center';
@@ -163,12 +294,14 @@ export function GraphView({ focus }: { focus: PageId | null }) {
       context.font = `${fontSize}px ${getComputedStyle(wrap).fontFamily}`;
       const labelOf = (node: SimNode) =>
         node.label.length > 40 ? `${node.label.slice(0, 39)}…` : node.label;
+      // names fade in while zooming in, from the zoom that is set
+      const from = around(look.textFade, 1.1);
+      const faded = Math.min(1, Math.max(0, (view.k / from - 0.85) / 0.3));
       for (const node of nodes) {
         if (node === hover) continue;
-        const show =
-          view.k > 1.1 || (lit && lit.has(node.id)) || node.id === focus || (folded && matches(node));
-        if (!show) continue;
-        context.globalAlpha = lit && !lit.has(node.id) ? 0.2 : 1;
+        const named = (lit && lit.has(node.id)) || node.id === focus || (folded && matches(node));
+        if (!named && faded === 0) continue;
+        context.globalAlpha = named ? 1 : lit ? 0.2 * faded : faded;
         context.fillStyle = colors.text;
         context.fillText(labelOf(node), node.x ?? 0, (node.y ?? 0) + radius(node) + 3 / view.k);
       }
@@ -184,6 +317,19 @@ export function GraphView({ focus }: { focus: PageId | null }) {
         context.fillText(labelOf(hover), hover.x ?? 0, y);
       }
       context.globalAlpha = 1;
+    };
+    // the head sits at the edge of the dot it points at
+    const arrow = (from: SimNode, to: SimNode, thickness: number) => {
+      const angle = Math.atan2((to.y ?? 0) - (from.y ?? 0), (to.x ?? 0) - (from.x ?? 0));
+      const gap = radius(to) + 1 / view.k;
+      const x = (to.x ?? 0) - Math.cos(angle) * gap;
+      const y = (to.y ?? 0) - Math.sin(angle) * gap;
+      const long = (4 + 2 * thickness) / Math.max(view.k, 0.7);
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x - Math.cos(angle - 0.45) * long, y - Math.sin(angle - 0.45) * long);
+      context.lineTo(x - Math.cos(angle + 0.45) * long, y - Math.sin(angle + 0.45) * long);
+      context.fill();
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(draw);
@@ -204,23 +350,111 @@ export function GraphView({ focus }: { focus: PageId | null }) {
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
 
+    const linkForce = forceLink<SimNode, SimLink>(links).id((node) => node.id);
+    const charge = forceManyBody<SimNode>();
+    const pull = [forceX<SimNode>(0), forceY<SimNode>(0)] as const;
+    const collide = forceCollide<SimNode>((node) => radius(node) + 4);
+    const shape = () => {
+      const { look } = live.current;
+      linkForce.distance(around(look.linkDistance, 50)).strength(look.linkStrength);
+      charge.strength(-around(look.repel, 90)).distanceMax(around(look.repel, 400));
+      for (const force of pull) force.strength(around(look.center, 0.04));
+      collide.radius((node) => radius(node) + 4);
+    };
+    shape();
     const simulation: Simulation<SimNode, SimLink> = forceSimulation(nodes)
-      .force(
-        'link',
-        forceLink<SimNode, SimLink>(links)
-          .id((node) => node.id)
-          .distance(50)
-          .strength(0.6),
-      )
-      .force('charge', forceManyBody().strength(-90).distanceMax(400))
+      .force('link', linkForce)
+      .force('charge', charge)
       .force('center', forceCenter(0, 0))
-      .force('x', forceX(0).strength(0.04))
-      .force('y', forceY(0).strength(0.04))
-      .force(
-        'collide',
-        forceCollide<SimNode>((node) => radius(node) + 4),
-      )
+      .force('x', pull[0])
+      .force('y', pull[1])
+      .force('collide', collide)
       .on('tick', schedule);
+    // a graph that is mostly where it was only settles, it does not fly apart again
+    if (settled > allNodes.length / 2) simulation.alpha(settled === allNodes.length ? 0.1 : 0.4);
+
+    let gone = false;
+    const show = (next: SimNode[], heat: number) => {
+      if (gone) return;
+      const ids = new Set(next.map((node) => node.id));
+      const end = (node: SimLink['source']) => (typeof node === 'object' ? node.id : String(node));
+      nodes = next;
+      links =
+        next === allNodes
+          ? allLinks
+          : allLinks.filter((link) => ids.has(end(link.source)) && ids.has(end(link.target)));
+      simulation.nodes(nodes);
+      linkForce.links(links);
+      simulation.alpha(Math.max(simulation.alpha(), heat)).restart();
+      schedule();
+    };
+    engine.current = {
+      redraw: schedule,
+      reshape: () => {
+        shape();
+        simulation.alpha(Math.max(simulation.alpha(), 0.3)).restart();
+      },
+      fit: () => {
+        if (nodes.length === 0) return;
+        const xs = nodes.map((node) => node.x ?? 0);
+        const ys = nodes.map((node) => node.y ?? 0);
+        const [left, right, top, bottom] = [
+          Math.min(...xs),
+          Math.max(...xs),
+          Math.min(...ys),
+          Math.max(...ys),
+        ];
+        // beside the controls rather than behind them
+        const aside = (wrap.querySelector<HTMLElement>('.graph-controls')?.offsetWidth ?? -24) + 24;
+        const room = Math.max(120, width - aside);
+        const k = Math.min(
+          3,
+          Math.max(0.1, Math.min(room / (right - left + 80), height / (bottom - top + 80))),
+        );
+        view = { k, x: (-(left + right) / 2) * k - (width - room) / 2, y: (-(top + bottom) / 2) * k };
+        schedule();
+      },
+      play: () => {
+        const pages = getState().pages;
+        const born = new Map(
+          allNodes.map((node) => [node.id, pages[node.pageId ?? '']?.createdAt ?? Infinity]),
+        );
+        // a tag or a file comes with the first page it is on
+        for (const link of graph.links)
+          for (const [id, other] of [
+            [link.source, link.target],
+            [link.target, link.source],
+          ] as const)
+            if (!pages[id]) born.set(id, Math.min(born.get(id)!, born.get(other)!));
+        const order = [...allNodes].sort((a, b) => born.get(a.id)! - born.get(b.id)!);
+        const at = new Map(allNodes.map((node) => [node.id, node]));
+        let count = 0;
+        const every = 50;
+        // a small vault takes its time, a big one is done in half a minute
+        const step = Math.max(0.25, order.length / (30_000 / every));
+        for (const node of allNodes) node.x = node.y = undefined;
+        show([], 0);
+        const timer = setInterval(() => {
+          const before = Math.floor(count);
+          count = Math.min(order.length, count + step);
+          const next = order.slice(0, Math.floor(count));
+          if (next.length === before) return;
+          for (const node of next.slice(before)) {
+            const near = [...(neighbours.get(node.id) ?? [])]
+              .map((id) => at.get(id)!)
+              .find((other) => other.x != null);
+            node.x = (near?.x ?? 0) + (Math.random() - 0.5) * 40;
+            node.y = (near?.y ?? 0) + (Math.random() - 0.5) * 40;
+          }
+          if (next.length === order.length) setPlaying(false);
+          else show(next, 0.3);
+        }, every);
+        return () => {
+          clearInterval(timer);
+          show(allNodes, 0.3);
+        };
+      },
+    };
 
     const toWorld = (event: PointerEvent | MouseEvent) => {
       const rect = canvas.getBoundingClientRect();
@@ -283,7 +517,15 @@ export function GraphView({ focus }: { focus: PageId | null }) {
         simulation.alphaTarget(0);
         if (!moved) {
           const node = dragging;
-          if (node.pageId) openPage(node.pageId);
+          // with ctrl or cmd a page opens in a tab of its own, like any link
+          if (node.pageId && (event.ctrlKey || event.metaKey))
+            openTab(routeHash({ name: 'page', id: node.pageId, find: null }), {
+              background: !event.shiftKey,
+            });
+          else if (node.pageId) openPage(node.pageId);
+          else if (node.kind === 'file')
+            void desktop?.vault?.openFile(getSession().currentFileId(node.id.slice('file:'.length)));
+          else if (node.kind === 'missing') createPage({ title: node.label });
           else navigate({ name: 'tag', tag: node.label.replace(/^#/, '') });
         }
       }
@@ -318,7 +560,11 @@ export function GraphView({ focus }: { focus: PageId | null }) {
       attributeFilter: ['data-theme', 'data-accent', 'data-colorful'],
     });
     return () => {
+      gone = true;
       simulation.stop();
+      engine.current = null;
+      for (const node of allNodes)
+        if (node.x != null && node.y != null) known.set(node.id, { x: node.x, y: node.y });
       observer.disconnect();
       theme.disconnect();
       if (frame) cancelAnimationFrame(frame);
@@ -328,9 +574,40 @@ export function GraphView({ focus }: { focus: PageId | null }) {
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);
     };
-  }, [graph, query, focus]);
+  }, [graph, focus]);
+
+  // pages come in one by one in the order they were made
+  useEffect(() => {
+    if (!playing) return;
+    return engine.current?.play();
+  }, [playing, graph]);
 
   const focused = focus ? state.pages[focus] : undefined;
+  const changeGroup = (id: string, patch: Partial<GraphGroup>) =>
+    change({ groups: groups.map((group) => (group.id === id ? { ...group, ...patch } : group)) });
+  const toggle = (key: 'tags' | 'hierarchy' | 'files' | 'missing' | 'orphans', label: string) => (
+    <label className="checkbox-row">
+      <input
+        type="checkbox"
+        checked={saved[key]}
+        onChange={(event) => change({ [key]: event.target.checked })}
+      />{' '}
+      {label}
+    </label>
+  );
+  const slider = (key: (typeof SLIDERS)[keyof typeof SLIDERS][number]) => (
+    <label key={key} className="graph-slider">
+      {t(`graph.sliders.${key}`)}
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={look[key]}
+        onChange={(event) => change({ look: { ...look, [key]: Number(event.target.value) } })}
+      />
+    </label>
+  );
 
   return (
     <div className="view">
@@ -346,66 +623,182 @@ export function GraphView({ focus }: { focus: PageId | null }) {
           role="img"
           aria-label={t('graph.canvasAria', { nodes: graph.nodes.length, links: graph.links.length })}
         />
-        <div className="graph-controls popover">
-          <input
-            className="text-input small"
-            placeholder={t('graph.findPlaceholder')}
-            aria-label={t('graph.findAria')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={options.tags}
-              onChange={(event) => change({ tags: event.target.checked })}
-            />{' '}
-            {t('graph.tags')}
-          </label>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={options.hierarchy}
-              onChange={(event) => change({ hierarchy: event.target.checked })}
-            />{' '}
-            {t('graph.subpages')}
-          </label>
-          {focus ? (
-            <label className="checkbox-row">
-              {t('graph.depth')}
-              <select
-                className="text-input small"
-                value={options.depth}
-                onChange={(event) => change({ depth: Number(event.target.value) })}
+        {panel ? (
+          <div className="graph-controls popover">
+            <div className="graph-tools">
+              <button
+                type="button"
+                className="icon-button small"
+                aria-label={t('graph.fit')}
+                title={t('graph.fit')}
+                onClick={() => engine.current?.fit()}
               >
-                <option value={1}>1</option>
-                <option value={2}>2</option>
-                <option value={3}>3</option>
-              </select>
-            </label>
-          ) : (
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={options.orphans}
-                onChange={(event) => change({ orphans: event.target.checked })}
-              />{' '}
-              {t('graph.unlinkedPages')}
-            </label>
-          )}
-          {focus && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => navigate({ name: 'graph', focus: null })}
-            >
-              <Network size={13} /> {t('graph.wholeGraph')}
-            </button>
-          )}
-          <span className="muted small">
-            {t('graph.stats', { nodes: graph.nodes.length, links: graph.links.length })}
-          </span>
-        </div>
+                <Maximize size={14} />
+              </button>
+              <button
+                type="button"
+                className="icon-button small"
+                aria-label={playing ? t('graph.stop') : t('graph.play')}
+                title={playing ? t('graph.stop') : t('graph.play')}
+                onClick={() => setPlaying(!playing)}
+              >
+                {playing ? <Square size={13} /> : <Play size={14} />}
+              </button>
+              <button
+                type="button"
+                className="icon-button small"
+                aria-label={t('graph.reset')}
+                title={t('graph.reset')}
+                onClick={() => change({ ...VIEW_DEFAULTS, look: LOOK_DEFAULTS })}
+              >
+                <RotateCcw size={14} />
+              </button>
+              <button
+                type="button"
+                className="icon-button small"
+                aria-label={t('graph.hideControls')}
+                title={t('graph.hideControls')}
+                onClick={() => change({ panel: false })}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <input
+              className="text-input small"
+              placeholder={t('graph.findPlaceholder')}
+              aria-label={t('graph.findAria')}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <input
+              className="text-input small"
+              placeholder={t('graph.filterPlaceholder')}
+              aria-label={t('graph.filterPlaceholder')}
+              title={t('graph.filterHelp')}
+              value={saved.filter}
+              onChange={(event) => change({ filter: event.target.value })}
+            />
+            {toggle('tags', t('graph.tags'))}
+            {toggle('hierarchy', t('graph.subpages'))}
+            {toggle('files', t('graph.files'))}
+            {toggle('missing', t('graph.missingPages'))}
+            {focus ? (
+              <label className="checkbox-row">
+                {t('graph.depth')}
+                <select
+                  className="text-input small"
+                  value={depth}
+                  onChange={(event) => change({ depth: Number(event.target.value) })}
+                >
+                  {[1, 2, 3, 4, 5].map((step) => (
+                    <option key={step} value={step}>
+                      {step}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              toggle('orphans', t('graph.unlinkedPages'))
+            )}
+            <details className="graph-section" open={groups.length > 0}>
+              <summary>{t('graph.groups')}</summary>
+              {groups.map((group, index) => (
+                <div key={group.id} className="graph-group">
+                  <span className="graph-group-row">
+                    <input
+                      className="text-input small"
+                      placeholder={t('graph.filterPlaceholder')}
+                      aria-label={t('graph.groupAria', { number: index + 1 })}
+                      title={t('graph.filterHelp')}
+                      value={group.query}
+                      onChange={(event) => changeGroup(group.id, { query: event.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="icon-button small"
+                      aria-label={t('graph.removeGroup')}
+                      title={t('graph.removeGroup')}
+                      onClick={() => change({ groups: groups.filter((other) => other.id !== group.id) })}
+                    >
+                      <X size={14} />
+                    </button>
+                  </span>
+                  <div className="db-color-swatches" role="radiogroup" aria-label={t('editor.colour')}>
+                    {COLORS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        role="radio"
+                        aria-checked={group.color === color}
+                        aria-label={colorLabel(color)}
+                        title={colorLabel(color)}
+                        className={`graph-color${group.color === color ? ' is-picked' : ''}`}
+                        style={{ background: `var(--c-${color}-text)` }}
+                        onClick={() => changeGroup(group.id, { color })}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="link-button"
+                disabled={groups.length >= 30}
+                onClick={() =>
+                  change({
+                    groups: [
+                      ...groups,
+                      { id: newId(), query: '', color: GROUP_COLORS[groups.length % GROUP_COLORS.length]! },
+                    ],
+                  })
+                }
+              >
+                <Plus size={13} /> {t('graph.addGroup')}
+              </button>
+            </details>
+            <details className="graph-section">
+              <summary>{t('graph.display')}</summary>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={look.arrows}
+                  onChange={(event) => change({ look: { ...look, arrows: event.target.checked } })}
+                />{' '}
+                {t('graph.arrows')}
+              </label>
+              {SLIDERS.display.map(slider)}
+            </details>
+            <details className="graph-section">
+              <summary>{t('graph.forces')}</summary>
+              {SLIDERS.forces.map(slider)}
+            </details>
+            {focus && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => navigate({ name: 'graph', focus: null })}
+              >
+                <Network size={13} /> {t('graph.wholeGraph')}
+              </button>
+            )}
+            <span className="muted small">
+              {t('graph.stats', {
+                nodes: graph.nodes.filter((node) => node.kind === 'page').length,
+                links: graph.links.length,
+              })}
+            </span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="icon-button graph-open popover"
+            aria-label={t('graph.showControls')}
+            title={t('graph.showControls')}
+            onClick={() => change({ panel: true })}
+          >
+            <SlidersHorizontal size={15} />
+          </button>
+        )}
       </div>
     </div>
   );

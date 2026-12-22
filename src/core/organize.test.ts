@@ -268,6 +268,55 @@ describe('tags and graph', () => {
     const withTags = buildGraph(state, { ...DEFAULT_GRAPH_OPTIONS, tags: true });
     expect(withTags.nodes.some((node) => node.id === '#ideas')).toBe(true);
   });
+
+  it('puts files and missing pages in the graph, and filters it', () => {
+    const page = (id: string, title: string, parentId: string | null = null) =>
+      newPageMeta({ id, title, parentId, createdAt: 1 });
+    const link = (attrs: Record<string, unknown>) => ({ type: 'pageLink', attrs });
+    const text = (...content: DocNode[]): DocNode => ({
+      type: 'doc',
+      content: [{ type: 'paragraph', content }],
+    });
+    const small: WorkspaceState = {
+      pages: Object.fromEntries(
+        [page('work', 'Work'), page('one', 'One', 'work'), page('two', 'Two'), page('three', 'Three')].map(
+          (item) => [item.id, item],
+        ),
+      ),
+      docs: {
+        one: text(link({ id: 'two', label: 'Two' }), link({ id: null, target: 'Later', label: 'Later' })),
+        two: {
+          type: 'doc',
+          content: [
+            ...text(link({ id: 'one', label: 'One' }), link({ id: null, target: 'Three', label: 'Three' }))
+              .content!,
+            { type: 'image', attrs: { fileId: 'attachments/cat.png' } },
+          ],
+        },
+      },
+    };
+    const graph = (patch: object) => buildGraph(small, { ...DEFAULT_GRAPH_OPTIONS, ...patch });
+    expect(graph({}).links).toEqual([
+      { source: 'one', target: 'two', kind: 'link', both: true },
+      { source: 'two', target: 'three', kind: 'link' },
+    ]);
+    const all = graph({ files: true, missing: true }).nodes;
+    expect(all.filter((node) => !node.pageId).map((node) => [node.kind, node.label])).toEqual([
+      ['missing', 'Later'],
+      ['file', 'cat.png'],
+    ]);
+    const kept = (filter: string) =>
+      graph({ filter })
+        .nodes.map((node) => node.id)
+        .sort();
+    expect(kept('path:work')).toEqual(['one', 'work']);
+    expect(kept('-path:work')).toEqual(['three', 'two']);
+    expect(kept('-three -later')).toEqual(['work']);
+    expect(kept('path:work OR three')).toEqual(['one', 'three', 'two', 'work']);
+    // each step goes one link further and no more
+    expect(graph({ focus: 'one', depth: 1 }).nodes.map((node) => node.id)).toEqual(['one', 'two']);
+    expect(graph({ focus: 'one', depth: 2 }).nodes).toHaveLength(3);
+  });
 });
 
 describe('vault layout', () => {

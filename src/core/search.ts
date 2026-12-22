@@ -86,6 +86,36 @@ export function parseQuery(query: string): ParsedQuery {
   return parsed;
 }
 
+// which pages a filter lets through. it is written like a search, and also takes path:folder for where a page
+// is, words alone behind a -, and OR between two filters. null when there is nothing to filter by
+export function pageFilter(state: WorkspaceState, query: string): ((page: PageMeta) => boolean) | null {
+  const either = query
+    .split(/\s+OR\s+/)
+    .map((part) => {
+      const paths: Array<{ path: string; out: boolean }> = [];
+      const rest = part.replace(/(^|\s)(-?)path:(?:"([^"]*)"?|(\S*))/gi, (_, space, out, quoted, word) => {
+        const path = foldText(quoted ?? word ?? '').trim();
+        if (path) paths.push({ path, out: out === '-' });
+        return space as string;
+      });
+      return { ...parseQuery(rest), paths };
+    })
+    .filter((part) => part.terms.length + part.excluded.length + part.tags.length + part.paths.length > 0);
+  if (either.length === 0) return null;
+  return (page) =>
+    either.some(({ terms, excluded, tags, paths }) => {
+      if (paths.length > 0) {
+        const place = [...ancestorsOf(state.pages, page.id).reverse(), page].map(foldedTitle).join('/');
+        if (paths.some(({ path, out }) => place.includes(path) === out)) return false;
+      }
+      const own = tags.length > 0 ? tagsOf(page, state.docs[page.id]).map(foldText) : [];
+      if (!tags.every((wanted) => own.some((tag) => tagMatches(tag, wanted)))) return false;
+      const title = foldedTitle(page);
+      const has = (term: string) => title.includes(term) || textOf(state.docs[page.id]).folded.includes(term);
+      return terms.every(has) && !excluded.some(has);
+    });
+}
+
 // #tag keeps only pages with that tag, "a phrase" matches those words together, -word leaves pages out
 export function searchWorkspace(
   state: WorkspaceState,
