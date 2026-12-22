@@ -1,4 +1,4 @@
-import { rowsOf } from '../../../core/database';
+import { isDayAlone, lockedTime, rowsOf } from '../../../core/database';
 import { Check, ExternalLink, Mail, Phone, Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
@@ -336,7 +336,9 @@ export function RowTime({ time, cell }: { time: number; cell?: boolean }) {
   if (Number.isNaN(date.getTime())) return null;
   return (
     <time className={`prop-text prop-time${cell ? ' is-cell' : ''}`} dateTime={date.toISOString()}>
-      {date.toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })}
+      {isDayAlone(date)
+        ? date.toLocaleDateString(dateLocale(), { dateStyle: 'medium' })
+        : date.toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })}
     </time>
   );
 }
@@ -367,9 +369,9 @@ export function PropertyInput({
     case 'uniqueId':
       return <span className="prop-text prop-unique-id">{formatValue(prop, value)}</span>;
     case 'createdTime':
-      return <RowTime time={row.createdAt} cell />;
+      return <RowTime time={lockedTime(value) ?? row.createdAt} cell />;
     case 'editedTime':
-      return <RowTime time={row.updatedAt} cell />;
+      return <RowTime time={lockedTime(value) ?? row.updatedAt} cell />;
     case 'rollup':
       return <RollupCell dbId={dbId} prop={prop} row={row} />;
     case 'button':

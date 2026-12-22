@@ -7,6 +7,8 @@ import {
   formatDateValue,
   parseDateValue,
   parseLooseDate,
+  parseRelativeDays,
+  relativeRange,
   readDateText,
 } from './dates';
 import { looksLikePlaces, placeText } from './place';
@@ -62,12 +64,11 @@ export const VIEW_LABELS: Record<ViewType, string> = {
 export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
   switch (type) {
     case 'number':
-    case 'date':
       return ['is', 'isNot', 'gt', 'lt', 'empty', 'notEmpty'];
-    // every row has both times, so asking for an empty one finds nothing
+    case 'date':
     case 'createdTime':
     case 'editedTime':
-      return ['is', 'isNot', 'gt', 'lt'];
+      return ['is', 'isNot', 'lt', 'gt', 'lte', 'gte', 'between', 'relative', 'empty', 'notEmpty'];
     // a unique id is found by its number or by the text it shows, such as TASK-12
     case 'uniqueId':
       return ['is', 'isNot', 'gt', 'lt', 'contains', 'notContains', 'empty', 'notEmpty'];
@@ -89,6 +90,15 @@ export function filterOpsFor(type: PropType | 'title'): FilterOp[] {
 const VALUELESS_OPS: ReadonlySet<FilterOp> = new Set<FilterOp>(['empty', 'notEmpty', 'checked', 'unchecked']);
 export function filterNeedsValue(op: FilterOp): boolean {
   return !VALUELESS_OPS.has(op);
+}
+
+// a time a row came with, from the date it had before its column was made a created or an edited time. it
+// stays as it is, morrow only fills in the rows without one
+export function lockedTime(value: PropValue | undefined): number | null {
+  const date = parseDateValue(value);
+  if (!date) return null;
+  const time = new Date(`${date.start}T${date.startTime ?? '00:00'}`).getTime();
+  return Number.isNaN(time) ? null : time;
 }
 
 export function newOption(name: string, index: number, newId: () => string): SelectOption {
@@ -375,9 +385,11 @@ export function valueOf(page: PageMeta, propId: string, database?: DatabaseDef):
   if (propId === UPDATED_PROP) return page.updatedAt;
   const prop = database?.properties.find((candidate) => candidate.id === propId);
   if (prop?.type === 'formula') return formulaResult(page, prop, database!).value;
-  // kept for every page rather than in the row's file, so they always have a value and change by themselves
-  if (prop?.type === 'createdTime') return page.createdAt;
-  if (prop?.type === 'editedTime') return page.updatedAt;
+  // kept for every page, so they always have a value and change by themselves, unless the row came with one
+  if (prop && isRowTime(prop.type))
+    return (
+      lockedTime(page.properties[propId]) ?? (prop.type === 'createdTime' ? page.createdAt : page.updatedAt)
+    );
   if (prop?.type === 'rollup') return rollupResult(page, prop, database!).value;
   // a button does something when clicked, it holds no value
   if (prop?.type === 'button') return null;
@@ -950,9 +962,13 @@ export function formatValue(prop: PropDef | undefined, value: PropValue, locale?
 }
 
 // a time as local yyyy-mm-dd hh:mm, the same in every language, so it sorts, searches and reads in formulas
+export function isDayAlone(time: Date): boolean {
+  return time.getHours() + time.getMinutes() + time.getSeconds() + time.getMilliseconds() === 0;
+}
 export function timeText(time: number): string {
   const date = new Date(time);
   if (Number.isNaN(date.getTime())) return '';
+  if (isDayAlone(date)) return dateKey(date);
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${dateKey(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
@@ -985,7 +1001,8 @@ export function matchesFilter(page: PageMeta, rule: FilterRule, database: Databa
   const value = valueOf(page, rule.prop, database);
   const text = formatValue(prop, value).toLowerCase();
   const wanted = rule.value;
-  const day = timeDay(page, rule, prop);
+  if (DAY_OPS.has(rule.op)) return matchesDays(rule, prop, value);
+  const day = timeDay(rule, prop, value);
   // a created or edited time is filtered by the day it falls on, the way a date is
   if (day !== null && typeof wanted === 'string' && DAY.test(wanted)) {
     const asked = wanted.slice(0, 10);
@@ -1060,10 +1077,35 @@ const DAY = /^\d{4}-\d{2}-\d{2}/;
 
 // the day a row's created or edited time falls on, for its own properties and the created and updated ones
 // every row has, null for any other property
-function timeDay(page: PageMeta, rule: FilterRule, prop: PropDef | undefined): string | null {
-  if (rule.prop === CREATED_PROP || prop?.type === 'createdTime') return dateKey(new Date(page.createdAt));
-  if (rule.prop === UPDATED_PROP || prop?.type === 'editedTime') return dateKey(new Date(page.updatedAt));
-  return null;
+function timeDay(rule: FilterRule, prop: PropDef | undefined, value: PropValue): string | null {
+  const timed = rule.prop === CREATED_PROP || rule.prop === UPDATED_PROP || isRowTime(prop?.type);
+  return timed ? timeDayKey(value) : null;
+}
+
+const DAY_OPS: ReadonlySet<FilterOp> = new Set<FilterOp>(['gte', 'lte', 'between', 'relative']);
+
+// the conditions only days have. a date that runs over several days is in a stretch when any of them is, and
+// a condition still missing a day lets nothing through, the way before and after do
+function matchesDays(rule: FilterRule, prop: PropDef | undefined, value: PropValue): boolean {
+  const start = timeDay(rule, prop, value) ?? dateStart(value);
+  if (!start) return false;
+  const end = dateEnd(value) ?? start;
+  if (rule.op === 'relative') {
+    const relative = parseRelativeDays(rule.value);
+    if (!relative) return false;
+    const [from, to] = relativeRange(relative);
+    return start <= to && end >= from;
+  }
+  const [first, second] = (Array.isArray(rule.value) ? rule.value : [rule.value]).map((day) =>
+    dateStart(day),
+  );
+  if (!first) return false;
+  if (rule.op === 'gte') return start >= first;
+  if (rule.op === 'lte') return start <= first;
+  if (!second) return false;
+  // the two days work whichever way round they were picked
+  const [from, to] = first <= second ? [first, second] : [second, first];
+  return start <= to && end >= from;
 }
 
 // the number a filter asks for, read from TASK-12 as well as 12 for a unique id
@@ -1104,7 +1146,11 @@ export const NO_TINT: RowTint = { row: null, cells: {} };
 // which ones
 export function matchesColorRule(row: PageMeta, rule: ColorRule, database: DatabaseDef): boolean {
   const ready = rule.conditions.filter(
-    (condition) => !filterNeedsValue(condition.op) || (condition.value !== null && condition.value !== ''),
+    (condition) =>
+      !filterNeedsValue(condition.op) ||
+      (condition.value !== null &&
+        condition.value !== '' &&
+        !(Array.isArray(condition.value) && condition.value.includes(''))),
   );
   if (ready.length === 0) return false;
   const test = (condition: FilterRule) => matchesFilter(row, condition, database);
@@ -1290,14 +1336,17 @@ export function convertValue(from: PropDef, to: PropDef, value: PropValue): Prop
             .filter(Boolean)
         : null;
     // a unique id's numbers are given out by the database itself, see core/uniqueId, and every row has its
-    // own created and edited times
+    // own created and edited times, which are the ones a column of dates already had
+    case 'createdTime':
+    case 'editedTime': {
+      const date = parseDateValue(parseLooseDate(text));
+      return date ? formatDateValue({ ...date, end: null, endTime: null }) : null;
+    }
     case 'formula':
     case 'rollup':
     case 'button':
     case 'files':
     case 'uniqueId':
-    case 'createdTime':
-    case 'editedTime':
       return null;
     default:
       return text || null;

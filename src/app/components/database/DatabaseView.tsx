@@ -117,7 +117,7 @@ import {
 import { isPicture } from './FilesProperty';
 import { PropertySettings } from './PropertySettings';
 import { dateLocale, t, tp } from '../../i18n';
-import { propLabel, viewLabel, viewName } from '../../i18n/labels';
+import { propLabel, sortLabel, viewLabel, viewName } from '../../i18n/labels';
 
 const VIEW_ICONS: Record<ViewType, LucideIcon> = {
   table: Table2,
@@ -961,8 +961,11 @@ function Toolbar({
                   }))
                 }
               >
-                <option value="asc">{t('database.ascending')}</option>
-                <option value="desc">{t('database.descending')}</option>
+                {(['desc', 'asc'] as const).map((dir) => (
+                  <option key={dir} value={dir}>
+                    {sortLabel(database, sort.prop, dir)}
+                  </option>
+                ))}
               </select>
               <button
                 type="button"

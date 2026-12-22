@@ -221,7 +221,21 @@ export interface PropDef {
 }
 
 export type FilterOp =
-  'contains' | 'notContains' | 'is' | 'isNot' | 'empty' | 'notEmpty' | 'gt' | 'lt' | 'checked' | 'unchecked';
+  | 'contains'
+  | 'notContains'
+  | 'is'
+  | 'isNot'
+  | 'empty'
+  | 'notEmpty'
+  | 'gt'
+  | 'lt'
+  // only for days: on or after, on or before, between two of them, and counted from today, see core/dates
+  | 'gte'
+  | 'lte'
+  | 'between'
+  | 'relative'
+  | 'checked'
+  | 'unchecked';
 export const FILTER_OPS: ReadonlySet<FilterOp> = new Set<FilterOp>([
   'contains',
   'notContains',
@@ -231,6 +245,10 @@ export const FILTER_OPS: ReadonlySet<FilterOp> = new Set<FilterOp>([
   'notEmpty',
   'gt',
   'lt',
+  'gte',
+  'lte',
+  'between',
+  'relative',
   'checked',
   'unchecked',
 ]);

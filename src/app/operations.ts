@@ -18,7 +18,7 @@ import type { Command } from '../core/commands';
 import { applyCsvMapping, databaseFromCsv } from '../core/csvMerge';
 import type { CsvTarget } from '../core/csvMerge';
 import { defaultDatabase, fileIdsInProperties, findDatabaseOf, rowsOf } from '../core/database';
-import { displayTitle } from '../core/model';
+import { displayTitle, isRowTime } from '../core/model';
 import type {
   DocNode,
   FileId,
@@ -520,6 +520,8 @@ export function saveAsTemplate(id: PageId): void {
   const rowValues = parent?.database
     ? Object.fromEntries(
         parent.database.properties.flatMap((prop) => {
+          // a row made from the template is made then, not when this one was
+          if (isRowTime(prop.type)) return [];
           const written = writeProperty(prop, page.properties[prop.id]);
           return written === undefined ? [] : [[prop.name, written]];
         }),

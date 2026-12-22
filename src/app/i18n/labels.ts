@@ -1,7 +1,9 @@
 // names the core layer keeps in english, translated where they are shown
-import { VIEW_LABELS } from '../../core/database';
+import { CREATED_PROP, propType, UPDATED_PROP, VIEW_LABELS } from '../../core/database';
+import { isRowTime } from '../../core/model';
 import type {
   ColorName,
+  DatabaseDef,
   FilterOp,
   NumberFormat,
   PropType,
@@ -55,6 +57,10 @@ const FILTER: Record<FilterOp, TranslationKey> = {
   notEmpty: 'database.filterNotEmpty',
   gt: 'database.filterGt',
   lt: 'database.filterLt',
+  gte: 'database.filterOnOrAfter',
+  lte: 'database.filterOnOrBefore',
+  between: 'database.filterBetween',
+  relative: 'database.filterRelative',
   checked: 'database.filterChecked',
   unchecked: 'database.filterUnchecked',
 };
@@ -100,6 +106,14 @@ export const filterLabel = (op: FilterOp, type?: PropType | 'title'): string =>
   (op === 'gt' || op === 'lt') && (type === 'date' || type === 'createdTime' || type === 'editedTime')
     ? t(op === 'gt' ? 'database.filterAfter' : 'database.filterBefore')
     : t(FILTER[op]);
+// days are sorted by which is newer rather than up or down
+export function sortLabel(database: DatabaseDef, propId: string, dir: 'asc' | 'desc'): string {
+  const type = propType(database, propId);
+  const day =
+    propId === CREATED_PROP || propId === UPDATED_PROP || type === 'date' || isRowTime(type as PropType);
+  if (day) return t(dir === 'asc' ? 'database.sortOldNew' : 'database.sortNewOld');
+  return t(dir === 'asc' ? 'database.ascending' : 'database.descending');
+}
 export const colorLabel = (color: ColorName): string => t(COLOR[color]);
 
 // a view still called by its english default shows that name translated, a name someone typed stays as typed

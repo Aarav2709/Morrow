@@ -59,7 +59,7 @@ import { ButtonEditor } from './ButtonEditor';
 import { FormulaWords, formulaText } from './FormulaWords';
 import { DraftInput, FormulaCheck } from './PropertyValue';
 import { DateSettings } from './DateProperty';
-import { dateLocale, t } from '../../i18n';
+import { dateLocale, t, tp } from '../../i18n';
 import { tr } from '../../i18n/rich';
 import { colorLabel, numberFormatLabel, propLabel, statusGroupLabel } from '../../i18n/labels';
 
@@ -98,13 +98,19 @@ export function PropertySettings({
   // a status's options are moved stage by stage, see core/status
   const moveStatus = (change: (options: SelectOption[]) => SelectOption[]) =>
     updateProp(dbId, prop.id, (current) => ({ ...current, options: change(current.options) }));
+  // rows that keep the time they had before the column became one of morrow's own times
+  const locked = isRowTime(prop.type)
+    ? rowsOf(state, dbId).filter((row) => row.properties[prop.id] !== undefined)
+    : [];
   const changeType = (type: PropType) => {
     if (type === prop.type) return;
     const rows = rowsOf(state, dbId);
     // a created or edited time has no value of its own in the row, it turns into the time it shows, so a
     // created time made a date keeps the day each row was made
+    // between the two only the times rows came with are handed on, the others are morrow's to fill in
     const before = (row: PageMeta): PropValue =>
-      isRowTime(prop.type) ? valueOf(row, prop.id, database) : (row.properties[prop.id] ?? null);
+      row.properties[prop.id] ??
+      (isRowTime(prop.type) && !isRowTime(type) ? valueOf(row, prop.id, database) : null);
     // options carry over between the types that have them, or are made from the values the rows have. a
     // status with nothing to make them from starts with one in each stage
     const options = optionsForType(prop, type, () => {
@@ -304,6 +310,27 @@ export function PropertySettings({
           {t(prop.type === 'createdTime' ? 'database.createdTimeHint' : 'database.editedTimeHint')}
         </p>
       )}
+      {locked.length > 0 && (
+        <p className="muted small">
+          {tp('database.lockedTimes', locked.length)}{' '}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() =>
+              runAll(
+                locked.map<Command>((row) => ({
+                  type: 'page.setProperties',
+                  id: row.id,
+                  now: Date.now(),
+                  values: { [prop.id]: null },
+                })),
+              )
+            }
+          >
+            {t('database.unlockTimes')}
+          </button>
+        </p>
+      )}
       {prop.type === 'date' && <DateSettings dbId={dbId} prop={prop} />}
       {prop.type === 'button' && (
         <div className="field">
@@ -460,8 +487,25 @@ export function PropertySettings({
                 onClose();
               }}
             >
-              {t('database.sortAscending')}
+              {prop.type === 'date' || isRowTime(prop.type)
+                ? t('database.sortOldNew')
+                : t('database.sortAscending')}
             </button>
+            {(prop.type === 'date' || isRowTime(prop.type)) && (
+              <button
+                type="button"
+                className="button small"
+                onClick={() => {
+                  updateView(dbId, view!.id, (current) => ({
+                    ...current,
+                    sorts: [{ prop: prop.id, dir: 'desc' }],
+                  }));
+                  onClose();
+                }}
+              >
+                {t('database.sortNewOld')}
+              </button>
+            )}
             <button
               type="button"
               className="button small"

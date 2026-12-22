@@ -8,6 +8,7 @@ import { normalizeDatabase } from '../migrations';
 import {
   AUTO_COLORS,
   COMPUTED_TYPES,
+  isRowTime,
   displayTitle,
   MAX_ICON_LENGTH,
   MAX_TITLE_LENGTH,
@@ -173,7 +174,8 @@ export function renderPageText(
 
 export function writeProperty(prop: PropDef, value: PropValue | undefined): unknown {
   if (value === null || value === undefined || value === '') return undefined;
-  // computed every time, never written
+  // computed every time, never written, but for a time the row came with
+  if (isRowTime(prop.type)) return readDateText(value) ?? undefined;
   if (COMPUTED_TYPES.has(prop.type)) return undefined;
   switch (prop.type) {
     case 'number':
@@ -233,6 +235,7 @@ export function readProperty(
     added.push(option);
     return option.id;
   };
+  if (isRowTime(prop.type)) return { value: readDateText(raw), added };
   if (COMPUTED_TYPES.has(prop.type)) return { value: null, added };
   switch (prop.type) {
     case 'number': {
@@ -292,7 +295,7 @@ export function takeProperties(
   newOptionId: () => string,
 ): void {
   for (const prop of database.properties) {
-    if (COMPUTED_TYPES.has(prop.type)) continue;
+    if (COMPUTED_TYPES.has(prop.type) && !isRowTime(prop.type)) continue;
     const key = findKey(extra, prop.name);
     if (key === undefined) continue;
     const raw = extra[key];

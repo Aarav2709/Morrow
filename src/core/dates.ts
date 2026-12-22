@@ -259,3 +259,52 @@ export function dateOver(
   const [hour, minute] = (time ?? '23:59').split(':').map(Number);
   return moment(day.getFullYear(), day.getMonth(), day.getDate(), hour!, minute!, prop.timeZone ?? zone);
 }
+
+// a stretch of days counted from today, written past 2 week, this month or next 10 day, which is how a filter
+// keeps it
+export const RELATIVE_WAYS = ['past', 'this', 'next'] as const;
+export const RELATIVE_UNITS = ['day', 'week', 'month', 'year'] as const;
+export interface RelativeDays {
+  way: (typeof RELATIVE_WAYS)[number];
+  count: number;
+  unit: (typeof RELATIVE_UNITS)[number];
+}
+export function parseRelativeDays(value: unknown): RelativeDays | null {
+  const match = /^(past|this|next)(?: (\d{1,4}))? (day|week|month|year)$/.exec(String(value ?? ''));
+  if (!match) return null;
+  return {
+    way: match[1] as RelativeDays['way'],
+    count: Math.max(1, Number(match[2] ?? 1)),
+    unit: match[3] as RelativeDays['unit'],
+  };
+}
+export function formatRelativeDays({ way, count, unit }: RelativeDays): string {
+  return way === 'this' ? `this ${unit}` : `${way} ${count} ${unit}`;
+}
+
+// the day a week starts on in settings. the app sets it, core has no settings of its own
+let weekStart = (): number => 1;
+export function setWeekStart(read: () => number): void {
+  weekStart = read;
+}
+
+// the first and last day of it, today among them
+export function relativeRange({ way, count, unit }: RelativeDays, today = new Date()): [string, string] {
+  const [year, month, day] = [today.getFullYear(), today.getMonth(), today.getDate()];
+  const key = (y: number, m: number, d: number) => dateKey(new Date(y, m, d));
+  if (way === 'this') {
+    if (unit === 'year') return [key(year, 0, 1), key(year, 11, 31)];
+    if (unit === 'month') return [key(year, month, 1), key(year, month + 1, 0)];
+    if (unit === 'day') return [key(year, month, day), key(year, month, day)];
+    const first = day - ((today.getDay() - weekStart() + 7) % 7);
+    return [key(year, month, first), key(year, month, first + 6)];
+  }
+  const by = way === 'past' ? -count : count;
+  const months = unit === 'month' ? by : unit === 'year' ? by * 12 : 0;
+  const days = unit === 'day' ? by : unit === 'week' ? by * 7 : 0;
+  // a month from the 31st of january is the last day of february rather than a day in march
+  const last = new Date(year, month + months + 1, 0).getDate();
+  const other = key(year, month + months, months ? Math.min(day, last) : day + days);
+  const now = key(year, month, day);
+  return way === 'past' ? [other, now] : [now, other];
+}

@@ -1,10 +1,64 @@
 import { X } from 'lucide-react';
 import { filterNeedsValue, filterOpsFor, propType, TITLE_PROP } from '../../../core/database';
-import type { DatabaseDef, FilterOp, FilterRule } from '../../../core/model';
+import {
+  formatRelativeDays,
+  parseRelativeDays,
+  RELATIVE_UNITS,
+  RELATIVE_WAYS,
+  type RelativeDays,
+} from '../../../core/dates';
+import type { DatabaseDef, FilterOp, FilterRule, PropValue } from '../../../core/model';
 import { hasOptions, isRowTime, STATUS_GROUPS } from '../../../core/model';
 import { groupValueOf, orderedOptions } from '../../../core/status';
 import { t } from '../../i18n';
 import { filterLabel, statusGroupLabel } from '../../i18n/labels';
+
+// past, this or next, how many and of what
+function RelativeInputs({ value, onChange }: { value: PropValue; onChange: (value: string) => void }) {
+  const days = parseRelativeDays(value) ?? { way: 'past', count: 1, unit: 'week' };
+  const change = (patch: Partial<RelativeDays>) => onChange(formatRelativeDays({ ...days, ...patch }));
+  return (
+    <>
+      <select
+        className="text-input small"
+        aria-label={t('database.relativeWay')}
+        value={days.way}
+        onChange={(event) => change({ way: event.target.value as RelativeDays['way'] })}
+      >
+        {RELATIVE_WAYS.map((way) => (
+          <option key={way} value={way}>
+            {t(`database.relative.${way}`)}
+          </option>
+        ))}
+      </select>
+      {days.way !== 'this' && (
+        <input
+          className="text-input small db-rule-count"
+          type="number"
+          min={1}
+          max={9999}
+          aria-label={t('database.relativeCount')}
+          value={days.count}
+          onChange={(event) =>
+            change({ count: Math.min(9999, Math.max(1, Math.round(Number(event.target.value)) || 1)) })
+          }
+        />
+      )}
+      <select
+        className="text-input small"
+        aria-label={t('database.relativeUnit')}
+        value={days.unit}
+        onChange={(event) => change({ unit: event.target.value as RelativeDays['unit'] })}
+      >
+        {RELATIVE_UNITS.map((unit) => (
+          <option key={unit} value={unit}>
+            {t(`database.relative.${unit}`)}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
 
 // one condition on a row, a property, how it is tested and what against, used by a view's filters and by its
 // colour rules
@@ -32,7 +86,7 @@ export function FilterRuleEditor({
   // a rollup's value is typed as what it works out, a number or a day
   const valueType = prop?.type === 'rollup' && type !== 'title' ? type : prop?.type;
   return (
-    <div className="db-rule">
+    <div className={`db-rule${rule.op === 'relative' || rule.op === 'between' ? ' is-long' : ''}`}>
       <select
         className="text-input small"
         aria-label={t('database.property')}
@@ -56,7 +110,20 @@ export function FilterRuleEditor({
         className="text-input small"
         aria-label={t('database.condition')}
         value={rule.op}
-        onChange={(event) => onChange({ op: event.target.value as FilterOp })}
+        onChange={(event) => {
+          const op = event.target.value as FilterOp;
+          // a value goes along to a condition that can use it, one day to the first of two and back
+          const kept = Array.isArray(rule.value) ? rule.value[0] || null : rule.value;
+          const day = parseRelativeDays(kept) ? null : kept;
+          onChange({
+            op,
+            ...(op === 'relative'
+              ? { value: formatRelativeDays({ way: 'past', count: 1, unit: 'week' }) }
+              : op === 'between'
+                ? { value: [String(day ?? ''), ''] }
+                : { value: day }),
+          });
+        }}
       >
         {ops.map((op) => (
           <option key={op} value={op}>
@@ -64,7 +131,31 @@ export function FilterRuleEditor({
           </option>
         ))}
       </select>
+      {rule.op === 'relative' && (
+        <RelativeInputs value={rule.value} onChange={(value) => onChange({ value })} />
+      )}
+      {rule.op === 'between' &&
+        [0, 1].map((index) => {
+          const days = Array.isArray(rule.value) ? rule.value : ['', ''];
+          return (
+            <input
+              key={index}
+              className="text-input small"
+              type="date"
+              aria-label={t(index === 0 ? 'database.betweenFrom' : 'database.betweenTo')}
+              value={days[index] ?? ''}
+              onChange={(event) =>
+                onChange({
+                  value:
+                    index === 0 ? [event.target.value, days[1] ?? ''] : [days[0] ?? '', event.target.value],
+                })
+              }
+            />
+          );
+        })}
       {filterNeedsValue(rule.op) &&
+        rule.op !== 'relative' &&
+        rule.op !== 'between' &&
         (prop && hasOptions(prop.type) ? (
           <select
             className="text-input small"

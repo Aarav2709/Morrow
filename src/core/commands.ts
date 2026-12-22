@@ -3,7 +3,15 @@ import { isDocEmpty, validateDoc } from './doc';
 import { normalizeExtra, normalizeTag } from './vault/frontmatter';
 import { safeFileName } from './vault/paths';
 import { normalizeDatabase } from './migrations';
-import { emptyDoc, MAX_ICON_LENGTH, MAX_TITLE_LENGTH, newPageMeta, PAGE_KINDS, validCover } from './model';
+import {
+  emptyDoc,
+  isRowTime,
+  MAX_ICON_LENGTH,
+  MAX_TITLE_LENGTH,
+  newPageMeta,
+  PAGE_KINDS,
+  validCover,
+} from './model';
 import type { DatabaseDef, DocNode, PageId, PageKind, PageMeta, PropValue, WorkspaceState } from './model';
 import { errorMessage, fail, ok } from './result';
 import type { Result } from './result';
@@ -376,6 +384,18 @@ function movePage(
   return page.value.parentId === parentId ? moved : withUniqueIds(moved, [id], () => true);
 }
 
+// the times a row came with are its own, a copy of it is made and edited now
+function withoutTimes(
+  properties: Record<string, PropValue>,
+  database: DatabaseDef | null | undefined,
+): Record<string, PropValue> {
+  const times = database?.properties.filter((prop) => isRowTime(prop.type) && prop.id in properties) ?? [];
+  if (!times.length) return properties;
+  const kept = { ...properties };
+  for (const prop of times) delete kept[prop.id];
+  return kept;
+}
+
 function duplicatePage(
   state: WorkspaceState,
   command: Extract<Command, { type: 'page.duplicate' }>,
@@ -392,6 +412,7 @@ function duplicatePage(
     kind: 'page',
     dailyDate: null,
     favorite: false,
+    properties: withoutTimes(source.properties, parentDatabase(state, source)),
     createdAt: command.now,
     updatedAt: command.now,
     lastOpenedAt: null,

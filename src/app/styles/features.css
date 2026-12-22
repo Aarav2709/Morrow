@@ -772,6 +772,16 @@ textarea.text-input.small {
   flex: 1;
   min-width: 0;
 }
+/* a stretch of days or one counted from today takes a second line */
+.db-rule.is-long {
+  flex-wrap: wrap;
+}
+.db-rule.is-long > select:nth-child(-n + 2) {
+  flex-basis: 40%;
+}
+.db-rule > .db-rule-count {
+  flex: 0 0 56px;
+}
 /* a new relation's choices sit under its name and type */
 .db-new-prop {
   display: flex;

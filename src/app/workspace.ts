@@ -5,6 +5,7 @@ import { backRelationUpdates, relationRenameUpdates, renamedRelationUpdates } fr
 import type { RenamedLinks } from '../core/backRelations';
 import { dateKey } from '../core/daily';
 import { duplicateRow, relatedPages, setRelatedLookup } from '../core/database';
+import { setWeekStart } from '../core/dates';
 import { renamedTemplateLinks } from '../core/templates';
 import { displayTitle } from '../core/model';
 import type { DocNode, PageId, PageMeta, PropValue, WorkspaceState } from '../core/model';
@@ -13,6 +14,7 @@ import { childrenOf } from '../core/tree';
 import type { SaveStatus } from '../storage/saveQueue';
 import type { WorkspaceSession } from '../storage/session';
 import { newId } from './platform/files';
+import { getPreferences } from './platform/preferences';
 import { toast } from './ui';
 import { t, tp } from './i18n';
 
@@ -25,6 +27,7 @@ export function setSession(next: WorkspaceSession): void {
   renames.clear();
   // rollups find a relation's rows in the workspace open now
   setRelatedLookup((titles, databaseId) => relatedPages(next.getState(), titles, databaseId));
+  setWeekStart(() => getPreferences().weekStart);
 }
 
 export function getSession(): WorkspaceSession {

@@ -18,6 +18,7 @@ import {
 import { tableIntoDatabase } from './csvMerge';
 import { normalizeDatabase } from './migrations';
 import { emptyWorkspace, isAutomatic, isRowTime, newPageMeta, PROP_TYPES } from './model';
+import { parseRelativeDays, relativeRange } from './dates';
 import type { DatabaseDef, FilterRule, PageMeta, PropDef, PropValue, WorkspaceState } from './model';
 import {
   managedFrontmatter,
@@ -157,7 +158,7 @@ describe('created and last edited time properties', () => {
     const database = tasks();
     const page = row('a', at(2026, 1, 10, 8), at(2026, 2, 3, 18, 30));
     const matches = (filter: FilterRule) => matchesFilter(page, filter, database);
-    expect(filterOpsFor('createdTime')).toEqual(['is', 'isNot', 'gt', 'lt']);
+    expect(filterOpsFor('createdTime')).toEqual(filterOpsFor('date'));
     expect(matches(rule('made', 'is', '2026-01-10'))).toBe(true);
     expect(matches(rule('made', 'is', '2026-01-11'))).toBe(false);
     expect(matches(rule('made', 'isNot', '2026-01-11'))).toBe(true);
@@ -208,7 +209,56 @@ describe('created and last edited time properties', () => {
     expect(convertValue(created, date, at(2026, 4, 5, 10))).toBe('2026-04-05T10:00');
     expect(convertValue(created, text, at(2026, 4, 5, 10, 30))).toBe('2026-04-05 10:30');
     expect(convertValue(text, created, 'hello')).toBeNull();
-    expect(convertValue(date, edited, '2026-04-05')).toBeNull();
+  });
+
+  it('keep the times a column had before it became one, and give the other rows their own', () => {
+    const date: PropDef = { id: 'made', name: 'Created', type: 'date', options: [] };
+    const text: PropDef = { ...notes, id: 'made' };
+    expect(convertValue(date, edited, '2026-04-05')).toBe('2026-04-05');
+    expect(convertValue(date, created, '2026-04-05T09:30/2026-04-07')).toBe('2026-04-05T09:30');
+    expect(convertValue(text, created, 'December 19, 2024 11:19 AM')).toBe('2024-12-19T11:19');
+    const database = tasks();
+    const old = { ...row('a', at(2026, 1, 1)), properties: { made: '2024-12-19T11:19' } };
+    expect(valueOf(old, 'made', database)).toBe(at(2024, 12, 19, 11, 19));
+    expect(valueOf(old, 'changed', database)).toBe(old.updatedAt);
+    expect(formatValue(created, at(2024, 12, 19, 0))).toBe('2024-12-19');
+    // a copy is made now
+    let state = workspace();
+    state = apply(
+      state,
+      { type: 'page.create', id: 'a', parentId: 'db', now: 100, title: 'A' },
+      { type: 'page.setProperties', id: 'a', values: { made: '2024-12-19', notes: 'n' }, now: 200 },
+      { type: 'page.duplicate', id: 'a', newId: 'b', now: 300 },
+    );
+    expect(state.pages.b!.properties).toEqual({ notes: 'n' });
+  });
+
+  it('are found by days on, before, after, between and counted from today', () => {
+    const database = tasks([{ id: 'made', name: 'Due', type: 'date', options: [] }, edited]);
+    const page = { ...row('a', 1, at(2026, 4, 5, 18)), properties: { made: '2026-04-05/2026-04-08' } };
+    const fits = (prop: string, op: FilterRule['op'], value: PropValue) =>
+      matchesFilter(page, { id: 'f', prop, op, value }, database);
+    expect([fits('changed', 'gte', '2026-04-05'), fits('changed', 'gte', '2026-04-06')]).toEqual([
+      true,
+      false,
+    ]);
+    expect([fits('changed', 'lte', '2026-04-05'), fits('changed', 'lte', '2026-04-04')]).toEqual([
+      true,
+      false,
+    ]);
+    expect(fits('changed', 'between', ['2026-04-06', '2026-04-01'])).toBe(true);
+    expect(fits('made', 'between', ['2026-04-07', '2026-04-30'])).toBe(true);
+    expect(fits('made', 'between', ['2026-04-09', '2026-04-30'])).toBe(false);
+    expect(fits('made', 'between', ['2026-04-01', ''])).toBe(false);
+    expect(fits('changed', 'relative', 'past 9999 year')).toBe(true);
+    const today = new Date(2026, 0, 31, 15);
+    const range = (text: string) => relativeRange(parseRelativeDays(text)!, today);
+    expect(range('this week')).toEqual(['2026-01-26', '2026-02-01']);
+    expect(range('this month')).toEqual(['2026-01-01', '2026-01-31']);
+    expect(range('next 1 month')).toEqual(['2026-01-31', '2026-02-28']);
+    expect(range('past 2 week')).toEqual(['2026-01-17', '2026-01-31']);
+    expect(range('past 1 year')).toEqual(['2025-01-31', '2026-01-31']);
+    expect(parseRelativeDays('past week or so')).toBeNull();
   });
 
   it('are left alone by a csv put into the database', () => {
@@ -247,9 +297,11 @@ describe('created and last edited times in files', () => {
     expect(normalizeDatabase(yaml)?.properties).toEqual(tasks().properties);
   });
 
-  it('are never written into a row and leave a key of the same name in its file as it was', () => {
+  it('are only written into a row that came with one, under the key its file had', () => {
     expect(writeProperty(created, 123)).toBeUndefined();
-    expect(readProperty(edited, '2020-01-01', () => 'x').value).toBeNull();
+    expect(writeProperty(created, '2020-01-01')).toBe('2020-01-01');
+    expect(readProperty(edited, '2020-01-01', () => 'x').value).toBe('2020-01-01');
+    expect(readProperty(edited, 'some day', () => 'x').value).toBeNull();
     const database = tasks();
     const page = newPageMeta({
       id: 'r',
@@ -264,7 +316,7 @@ describe('created and last edited times in files', () => {
     const properties: Record<string, PropValue> = {};
     const extra = { ...read.extra };
     takeProperties(database, extra, properties, () => 'x');
-    expect(properties).toEqual({ notes: 'n' });
-    expect(extra).toEqual({ Created: '2020-01-01' });
+    expect(properties).toEqual({ made: '2020-01-01', notes: 'n' });
+    expect(extra).toEqual({});
   });
 });

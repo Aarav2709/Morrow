@@ -2,7 +2,8 @@
 // as yaml. morrow reads the same yaml in a ```base block, so a base written in obsidian shows here too.
 // this covers the common part of the language: filters, formulas, sorting, limits and the usual functions
 import { parse as parseYaml } from 'yaml';
-import { displayTitle } from './model';
+import { valueOf as rowValue } from './database';
+import { displayTitle, isRowTime } from './model';
 import type { DocNode, PageId, PageMeta, WorkspaceState } from './model';
 import { linksInDoc } from './links';
 import { tagMatches, tagsOf } from './tags';
@@ -392,8 +393,8 @@ class Note {
       (item) => item.name.toLowerCase() === name.toLowerCase(),
     );
     // a row's created and edited times are the page's own, as file.ctime and file.mtime are
-    if (property?.type === 'createdTime') return { date: this.page.createdAt };
-    if (property?.type === 'editedTime') return { date: this.page.updatedAt };
+    if (property && isRowTime(property.type))
+      return { date: Number(rowValue(this.page, property.id, parent!.database!)) };
     if (property) return fromUnknown(this.page.properties[property.id]);
     return null;
   }
