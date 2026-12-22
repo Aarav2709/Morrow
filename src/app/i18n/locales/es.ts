@@ -1073,6 +1073,7 @@ export const es: TranslationSchema = {
       copied: 'Bloque sincronizado copiado, pégalo en cualquier página para mostrar el mismo bloque allí.',
     },
     web: {
+      bar: 'Mostrar barra y borde',
       openInBrowser: 'Abrir en el navegador',
       load: 'Cargar sitio web',
       refused: 'Este sitio no deja que se muestre dentro de otra página.',

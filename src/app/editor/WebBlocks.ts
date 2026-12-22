@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/core';
 import { t } from '../i18n';
 import { desktop, openExternal } from '../platform/desktop';
 import { getPreferences } from '../platform/preferences';
+import { sizeAndPlace } from './Media';
 import { findIcon, knownIcon, pageHead } from './siteIcons';
 import type { SiteIcon } from './siteIcons';
 
@@ -87,6 +88,9 @@ export const WebEmbed = Node.create({
     return {
       src: { default: '' },
       height: { default: null },
+      width: { default: null },
+      // only the website itself, without the bar above it and the border around it
+      clean: { default: false },
     };
   },
 
@@ -97,13 +101,26 @@ export const WebEmbed = Node.create({
         getAttrs: (element) => {
           const src = element.getAttribute('src') ?? '';
           if (!/^https:\/\//i.test(src)) return false;
-          const height = Number(element.getAttribute('height'));
-          return { src, height: Number.isFinite(height) && height > 0 ? height : null };
+          const size = (name: string) => {
+            const value = Number(element.getAttribute(name));
+            return Number.isFinite(value) && value > 0 ? value : null;
+          };
+          return {
+            src,
+            height: size('height'),
+            width: size('width'),
+            clean: element.hasAttribute('data-clean'),
+          };
         },
       },
       {
         tag: 'div[data-web-embed]',
-        getAttrs: (element) => ({ src: element.getAttribute('data-web-embed') }),
+        getAttrs: (element) => ({
+          src: element.getAttribute('data-web-embed'),
+          height: Number(element.getAttribute('height')) || null,
+          width: Number(element.getAttribute('width')) || null,
+          clean: element.getAttribute('clean') === 'true',
+        }),
       },
     ];
   },
@@ -119,9 +136,14 @@ export const WebEmbed = Node.create({
   addNodeView() {
     return ({ node, getPos, editor }) => {
       let current = node;
+      // as wide as the page, what is drawn in it can be narrower
+      const block = document.createElement('div');
+      block.className = 'web-embed-block';
+      block.contentEditable = 'false';
       const dom = document.createElement('div');
       dom.className = 'web-embed';
-      dom.contentEditable = 'false';
+      dom.classList.toggle('is-clean', node.attrs.clean === true);
+      block.append(dom);
       const bar = document.createElement('div');
       bar.className = 'web-embed-bar';
       const host = document.createElement('span');
@@ -185,7 +207,7 @@ export const WebEmbed = Node.create({
           // the frame would take the pointer while it passes over it
           body.style.pointerEvents = 'none';
           const move = (moved: PointerEvent) => {
-            next = Math.round(Math.min(1600, Math.max(160, start + moved.clientY - startY)));
+            next = Math.round(Math.min(1600, Math.max(40, start + moved.clientY - startY)));
             body.style.height = `${next}px`;
           };
           const up = () => {
@@ -203,17 +225,20 @@ export const WebEmbed = Node.create({
         });
         dom.append(grip);
       }
+      const place = sizeAndPlace({ dom: block, frame: dom, sized: dom, least: 120 }, node, getPos, editor);
       return {
-        dom,
+        dom: block,
         update: (updated) => {
           if (updated.type !== current.type || updated.attrs.src !== current.attrs.src) return false;
           current = updated;
           body.style.height = `${height()}px`;
+          dom.classList.toggle('is-clean', current.attrs.clean === true);
+          place(current);
           return true;
         },
         stopEvent: (event) =>
           event.target instanceof HTMLButtonElement ||
-          (event.target as Element)?.closest?.('.web-embed-body') !== null,
+          Boolean((event.target as Element)?.closest?.('.web-embed-body, .web-embed-grip, .image-resize')),
         ignoreMutation: () => true,
       };
     };

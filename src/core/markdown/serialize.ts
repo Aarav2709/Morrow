@@ -144,8 +144,11 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
       // the way obsidian shows a website in a note
       const src = String(node.attrs?.src ?? '').replace(/"/g, '%22');
       if (options.plain) return src;
-      const height = Number(node.attrs?.height);
-      return `<iframe src="${src}"${Number.isFinite(height) && height > 0 ? ` height="${Math.round(height)}"` : ''}></iframe>`;
+      const size = (name: 'width' | 'height') => {
+        const value = Number(node.attrs?.[name]);
+        return Number.isFinite(value) && value > 0 ? ` ${name}="${Math.round(value)}"` : '';
+      };
+      return `<iframe src="${src}"${size('width')}${size('height')}${node.attrs?.clean === true ? ' data-clean' : ''}></iframe>`;
     }
     case 'bookmark': {
       // a link on a line of its own, its description kept in the comment above so it shows without going

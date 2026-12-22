@@ -552,10 +552,18 @@ function htmlBlock(source: string, options: ParseOptions, b: Builder): void {
   const frame = /^<iframe\b([^>]*)>\s*<\/iframe>$/i.exec(html);
   const frameSrc = frame ? /\ssrc\s*=\s*["']([^"']+)["']/i.exec(frame[1]!)?.[1] : null;
   if (frameSrc && /^https:\/\//i.test(frameSrc)) {
-    const height = Number(/\sheight\s*=\s*["']?(\d+)/i.exec(frame![1]!)?.[1]);
+    // a share of the page, such as 100%, is as wide as it gets, which needs no width
+    const size = (name: string) =>
+      Number(new RegExp(`\\s${name}\\s*=\\s*["']?(\\d+)(?![\\d.%])`, 'i').exec(frame![1]!)?.[1]) || null;
+    const width = size('width');
     b.push({
       type: 'webEmbed',
-      attrs: { src: decodeEntities(frameSrc), height: Number.isFinite(height) && height > 0 ? height : null },
+      attrs: {
+        src: decodeEntities(frameSrc),
+        height: size('height'),
+        ...(width ? { width } : {}),
+        ...(/\sdata-clean\b/i.test(frame![1]!) ? { clean: true } : {}),
+      },
     });
     return;
   }

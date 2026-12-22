@@ -735,6 +735,8 @@
   right: 8px;
 }
 .prose .image-block:hover .image-resize,
+.prose .web-embed:hover .image-resize,
+.prose .web-embed-block.ProseMirror-selectednode .image-resize,
 .prose .image-block.ProseMirror-selectednode .image-resize {
   opacity: 1;
 }

@@ -43,6 +43,7 @@ import {
   Italic,
   Link2,
   Link2Off,
+  PanelTop,
   List,
   ListChecks,
   ListOrdered,
@@ -1670,6 +1671,28 @@ export function BlockMenu({
       { separator: true },
     );
   }
+  // a website or a widget can be shown on its own, without the bar that says where it is from
+  if (line?.type.name === 'webEmbed')
+    entries.unshift(
+      {
+        label: t('editor.web.bar'),
+        icon: PanelTop,
+        checked: line.attrs.clean !== true,
+        onSelect: () =>
+          editor.view.dispatch(
+            editor.state.tr.setNodeMarkup(request.pos, undefined, {
+              ...line.attrs,
+              clean: line.attrs.clean !== true,
+            }),
+          ),
+      },
+      {
+        label: t('editor.web.openInBrowser'),
+        icon: ExternalLink,
+        onSelect: () => openExternal(String(line.attrs.src)),
+      },
+      { separator: true },
+    );
   if (line?.type.name === 'codeBlock' && editor.isEditable && line.attrs.language !== 'button')
     entries.unshift(
       {

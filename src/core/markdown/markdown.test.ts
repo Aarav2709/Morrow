@@ -252,6 +252,21 @@ describe('markdown import', () => {
     });
   });
 
+  it('keeps the size of a website in the page, and that it is shown without its bar', () => {
+    const markdown = '<iframe src="https://a.example/x" width="320" height="200" data-clean></iframe>\n';
+    const embed = markdownToDoc(markdown);
+    expect(embed.content![0]!.attrs).toEqual({
+      src: 'https://a.example/x',
+      width: 320,
+      height: 200,
+      clean: true,
+    });
+    expect(docToMarkdown(embed)).toBe(markdown);
+    // a share of the page is not a width in pixels
+    const whole = markdownToDoc('<iframe src="https://a.example/x" width="100%"></iframe>\n');
+    expect(whole.content![0]!.attrs).toEqual({ src: 'https://a.example/x', height: null });
+  });
+
   it('keeps the caption of a block of code', () => {
     const code: DocNode = {
       type: 'codeBlock',

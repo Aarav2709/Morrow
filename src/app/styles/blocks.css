@@ -1526,15 +1526,22 @@ button.db-group-calc:hover {
 }
 
 /* a website shown in the page, loaded only when asked */
+.web-embed-block {
+  margin: 8px 0;
+}
 .web-embed {
   position: relative;
-  margin: 8px 0;
+  max-width: 100%;
+  margin: 0 auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface);
 }
-.web-embed.ProseMirror-selectednode {
+.web-embed-block.ProseMirror-selectednode {
+  outline: none;
+}
+.web-embed-block.ProseMirror-selectednode > .web-embed {
   outline: 2px solid var(--accent);
 }
 .web-embed-bar {
@@ -1574,6 +1581,22 @@ button.db-group-calc:hover {
   bottom: 0;
   height: 8px;
   cursor: ns-resize;
+}
+/* a website without its bar and border, only what it draws itself */
+.web-embed.is-clean {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.web-embed.is-clean > .web-embed-bar {
+  display: none;
+}
+.web-embed.is-clean > .web-embed-body,
+.web-embed.is-clean iframe {
+  background: none;
+}
+.web-embed-block.is-resizing iframe {
+  pointer-events: none;
 }
 
 /* a link as a card with its page's title and description. it is a link, without a link's underline */

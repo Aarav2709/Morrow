@@ -245,12 +245,12 @@ interface Sizes {
 // x draws a post no wider than this
 const POST_WIDTH = 550;
 
-// what is known about a picture, a video or a post, changed from its own view
-const CAPTIONED = new Set(['image', 'codeBlock']);
+// what is known about a picture, a video, a post, a website or the caption of code, changed from its own view
+const CHANGED_HERE = new Set(['image', 'codeBlock', 'webEmbed']);
 function saveImage(editor: Editor, getPos: NodePos, attrs: Record<string, unknown>): void {
   const pos = getPos();
   const current = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null;
-  if (typeof pos !== 'number' || !current || !CAPTIONED.has(current.type.name)) return;
+  if (typeof pos !== 'number' || !current || !CHANGED_HERE.has(current.type.name)) return;
   if (Object.entries(attrs).every(([key, value]) => current.attrs[key] === value)) return;
   editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }));
 }
@@ -258,7 +258,7 @@ function saveImage(editor: Editor, getPos: NodePos, attrs: Record<string, unknow
 // where a picture, a video or a post sits in the page and how wide it is, with a bar at each side that drags it
 // smaller or larger. a centred one grows both ways, one set to a side grows from that side. gives back what
 // shows a later version of the same block
-function sizeAndPlace(
+export function sizeAndPlace(
   { dom, frame, sized, least, most = Infinity }: Sizes,
   node: ProseNode,
   getPos: NodePos,

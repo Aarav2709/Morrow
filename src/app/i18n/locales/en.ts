@@ -1063,6 +1063,7 @@ export const en = {
       copied: 'Synced block copied, paste it in any page to show the same block there.',
     },
     web: {
+      bar: 'Show bar and border',
       openInBrowser: 'Open in browser',
       load: 'Load website',
       refused: "This site doesn't let itself be shown inside another page.",
