@@ -84,6 +84,7 @@ import { copyImageFile, downloadFile } from '../platform/attachments';
 import { copyText, desktop, openExternal } from '../platform/desktop';
 import { attachSelection } from '../assistant/selection';
 import { pickFiles } from '../platform/files';
+import { foldSection } from './foldSection';
 import { replacePicture, writtenAlt } from './Media';
 import { getPreferences, setPreferences, usePreferences } from '../platform/preferences';
 import { activeRoute, openPage } from '../router';
@@ -1056,44 +1057,12 @@ export function turnInto(editor: Editor, pos: number, target: TurnTarget, next?:
           ]);
           tr.replaceWith(start, start + line.nodeSize, toggle);
           tr.setSelection(TextSelection.create(tr.doc, start + 2 + line.content.size));
+          foldSection(tr, next);
           return true;
         })
         .run();
-      foldSectionInto(editor, next);
       return;
   }
-}
-
-// a line turned into a toggle takes in the blocks under it, up to the next heading of any level or toggle
-// heading, and folds them away. a smaller heading under a toggle heading starts its own part and stays out
-function foldSectionInto(editor: Editor, end?: PmNode | null): void {
-  const { state } = editor;
-  const { $from } = state.selection;
-  let depth = $from.depth;
-  while (depth > 0 && $from.node(depth).type.name !== 'details') depth--;
-  if (depth === 0) return;
-  const toggle = $from.node(depth);
-  const togglePos = $from.before(depth);
-  const parent = $from.node(depth - 1);
-  const index = $from.index(depth - 1);
-  const isHeading = (node: PmNode): boolean =>
-    node.type.name === 'heading' || (node.type.name === 'details' && !!node.firstChild?.attrs.level);
-  const taken: PmNode[] = [];
-  for (let next = index + 1; next < parent.childCount; next++) {
-    const block = parent.child(next);
-    if (block === end || isHeading(block)) break;
-    taken.push(block);
-  }
-  // nothing under it but empty lines leaves the toggle as it was made
-  if (!taken.some((block) => block.textContent.trim() || block.isAtom || !block.isTextblock)) return;
-  const size = taken.reduce((sum, block) => sum + block.nodeSize, 0);
-  const after = togglePos + toggle.nodeSize;
-  const content = toggle.lastChild!;
-  const contentStart = after - 1 - content.nodeSize;
-  const tr = state.tr.delete(after, after + size);
-  tr.replaceWith(contentStart + 1, contentStart + 1 + content.content.size, taken);
-  tr.setNodeMarkup(togglePos, undefined, { ...toggle.attrs, open: false });
-  editor.view.dispatch(tr.scrollIntoView());
 }
 
 // blocks laid out side by side. one block goes in the first column with the rest left empty to write in,

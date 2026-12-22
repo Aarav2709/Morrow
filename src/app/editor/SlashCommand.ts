@@ -43,6 +43,7 @@ import type { TranslationKey } from '../i18n';
 import { pickFiles } from '../platform/files';
 import { promptEmbed } from './PasteMenu';
 import { editMathNear } from './Extras';
+import { foldSection, lineToToggle } from './foldSection';
 import { insertFiles } from './Media';
 import type { MenuItem } from './SuggestionMenu';
 import { renderSuggestion } from './SuggestionMenu';
@@ -103,6 +104,19 @@ const turnItem = (editor: Editor, range: Range, target: TurnTarget): boolean => 
   chain(editor, range).run();
   turnListItem(editor, item, target);
   return true;
+};
+
+// a line with words becomes the title of a toggle that takes in what is under it. an empty one is a new toggle
+const toggleLine = (editor: Editor, range: Range, level: number | null = null): boolean => {
+  const line = editor.state.doc.resolve(range.from).parent;
+  if (line.content.size <= range.to - range.from) return false;
+  return chain(editor, range)
+    .command(({ tr }) => {
+      if (!lineToToggle(tr, level)) return false;
+      foldSection(tr);
+      return true;
+    })
+    .run();
 };
 
 export const BLOCK_ITEMS: BlockItem[] = [
@@ -234,7 +248,7 @@ export const BLOCK_ITEMS: BlockItem[] = [
     icon: ChevronRight,
     hint: '>',
     keywords: 'details collapse fold accordion',
-    run: (e, r) => turnItem(e, r, { kind: 'toggle' }) || chain(e, r).setDetails().run(),
+    run: (e, r) => turnItem(e, r, { kind: 'toggle' }) || toggleLine(e, r) || chain(e, r).setDetails().run(),
   },
   ...([1, 2, 3, 4, 5, 6] as const).map((level) => ({
     id: `toggleH${level}`,
@@ -243,7 +257,7 @@ export const BLOCK_ITEMS: BlockItem[] = [
     icon: ChevronRight,
     keywords: `toggle heading h${level} collapse fold section`,
     run: (e: Editor, r: Range) => {
-      if (turnItem(e, r, { kind: 'toggle', level })) return;
+      if (turnItem(e, r, { kind: 'toggle', level }) || toggleLine(e, r, level)) return;
       chain(e, r)
         .setDetails()
         .command(({ tr }) => {

@@ -8,6 +8,7 @@ import { changeCase, setBlockBackground, setHeading, turnInto } from './EditorMe
 import { createExtensions } from './extensions';
 import { tagDecorations } from './Extras';
 import type { DecorationSet } from '@tiptap/pm/view';
+import type { SlashOptions } from './SlashCommand';
 
 // code blocks watch the vault's pages for bases, there is no vault open here
 vi.mock('./bases', async (original) => ({
@@ -687,6 +688,54 @@ describe('turning a line into a toggle', () => {
     const inside = doc.content![0]!.content![1]!.content!.map((node) => node.type);
     expect(inside).toEqual(['paragraph']);
     expect(doc.content![0]!.attrs?.open).toBe(false);
+  });
+});
+
+describe('making a toggle of a line with blocks under it', () => {
+  const page = (title: string) => ({
+    type: 'doc',
+    content: [
+      p(title),
+      p('One'),
+      p('Two'),
+      { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Next' }] },
+      p('Three'),
+    ],
+  });
+  const shape = (target: Editor) => json(target).content!.map((node) => node.type);
+  const inside = (target: Editor) =>
+    json(target).content![0]!.content![1]!.content!.map((node) => node.content?.[0]?.text ?? '');
+
+  it('folds them in when > is typed in front of it', () => {
+    const target = make(page('Plans'));
+    target.commands.setTextSelection(1);
+    type(target, '> ');
+    expect(shape(target)).toEqual(['details', 'heading', 'paragraph']);
+    expect(inside(target)).toEqual(['One', 'Two']);
+    expect(json(target).content![0]!.attrs?.open).toBe(false);
+  });
+
+  it('folds them in from the slash menu too, but a new empty toggle leaves them where they are', async () => {
+    const { BLOCK_ITEMS } = await import('./SlashCommand');
+    for (const [id, level] of [
+      ['toggle', null],
+      ['toggleH2', 2],
+    ] as const) {
+      const run = BLOCK_ITEMS.find((item) => item.id === id)!.run;
+      const target = make(page('Plans/tog'));
+      target.commands.setTextSelection(10);
+      run(target, { from: 6, to: 10 }, {} as SlashOptions);
+      expect(shape(target)).toEqual(['details', 'heading', 'paragraph']);
+      expect(inside(target)).toEqual(['One', 'Two']);
+      expect(json(target).content![0]!.content![0]).toMatchObject({
+        attrs: { level },
+        content: [{ text: 'Plans' }],
+      });
+      const empty = make(page('/tog'));
+      empty.commands.setTextSelection(5);
+      run(empty, { from: 1, to: 5 }, {} as SlashOptions);
+      expect(shape(empty)).toEqual(['details', 'paragraph', 'paragraph', 'heading', 'paragraph']);
+    }
   });
 });
 
