@@ -17,6 +17,7 @@ import {
   PAGE_KINDS,
   PROP_TYPES,
   ROLLUP_CALCS,
+  ROW_PLACES,
   SCHEMA_VERSION,
   STATUS_GROUPS,
   TOTALS,
@@ -47,6 +48,7 @@ import type {
   StatusGroup,
   Total,
   RollupCalc,
+  RowPlace,
   RollupDef,
   ViewDef,
   ViewType,
@@ -440,6 +442,14 @@ function normalizeWidths(raw: Record<string, unknown>): Record<string, number> {
   return out;
 }
 
+function rowLayout(raw: unknown): Pick<DatabaseDef, 'layout'> {
+  if (!isRecord(raw)) return {};
+  const places = Object.entries(raw)
+    .slice(0, 500)
+    .filter(([id, place]) => ID_PATTERN.test(id) && ROW_PLACES.includes(place as RowPlace));
+  return places.length ? { layout: Object.fromEntries(places) as Record<string, RowPlace> } : {};
+}
+
 export function normalizeDatabase(raw: unknown): DatabaseDef | null {
   if (!isRecord(raw)) return null;
   return {
@@ -454,6 +464,11 @@ export function normalizeDatabase(raw: unknown): DatabaseDef | null {
       ? { titleName: raw.titleName.trim().slice(0, 200) }
       : {}),
     ...(validId(raw.defaultTemplate) ? { defaultTemplate: raw.defaultTemplate } : {}),
+    ...(typeof raw.description === 'string' && raw.description.trim()
+      ? { description: raw.description.trim().slice(0, 5000) }
+      : {}),
+    ...(raw.hideDescription === true ? { hideDescription: true } : {}),
+    ...rowLayout(raw.layout),
     ...linkedPairs(raw),
   };
 }

@@ -411,6 +411,9 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
     ...(database.openIn ? { openIn: database.openIn } : {}),
     ...(database.titleName ? { titleName: database.titleName } : {}),
     ...(database.defaultTemplate ? { defaultTemplate: database.defaultTemplate } : {}),
+    ...(database.description ? { description: database.description } : {}),
+    ...(database.description && database.hideDescription ? { hideDescription: true } : {}),
+    ...(database.layout && Object.keys(database.layout).length ? { layout: { ...database.layout } } : {}),
     ...(database.subItems
       ? { subItems: { parent: database.subItems.parent, children: database.subItems.children } }
       : {}),

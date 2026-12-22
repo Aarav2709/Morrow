@@ -430,6 +430,10 @@ export interface ViewDef {
 export const OPEN_ROWS_IN = ['side', 'center'] as const;
 export type OpenRowsIn = (typeof OPEN_ROWS_IN)[number];
 
+// a property on a row's page: right under the title, beside the text, only with a value, or folded away
+export const ROW_PLACES = ['top', 'side', 'filled', 'hidden'] as const;
+export type RowPlace = (typeof ROW_PLACES)[number];
+
 export interface DatabaseDef {
   properties: PropDef[];
   views: ViewDef[];
@@ -443,6 +447,11 @@ export interface DatabaseDef {
   titleName?: string;
   // the template a new row starts from, one of the templates for this database
   defaultTemplate?: PageId;
+  // a few words under the title saying what the database is for, kept when they are hidden
+  description?: string;
+  hideDescription?: boolean;
+  // where properties show on a row's page, by property id, the ones missing are in the list under the title
+  layout?: Record<string, RowPlace>;
   // rows nested under other rows, see core/hierarchy
   subItems?: SubItemsDef;
   // rows that wait for others to finish, see core/dependencies

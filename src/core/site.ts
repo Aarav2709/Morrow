@@ -631,6 +631,10 @@ export function docToHtml(doc: DocNode, context: RenderContext): string {
 export function databaseHtml(state: WorkspaceState, page: PageMeta, context: RenderContext): string {
   const database = page.database!;
   const rows = rowsOf(state, page.id);
+  const about =
+    database.description && !database.hideDescription
+      ? `<p>${escape(database.description).replace(/\n/g, '<br>')}</p>\n`
+      : '';
   const head = `<tr><th>Name</th>${database.properties.map((prop) => `<th>${escape(prop.name)}</th>`).join('')}</tr>`;
   const body = rows
     .map((row) => {
@@ -649,7 +653,7 @@ export function databaseHtml(state: WorkspaceState, page: PageMeta, context: Ren
       return `<tr><td>${target ? `<a href="${target}">${title}</a>` : title}</td>${cells}</tr>`;
     })
     .join('');
-  return `<div class="table"><table class="collection-content"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+  return `${about}<div class="table"><table class="collection-content"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
 
 function canvasHtml(doc: DocNode | undefined, context: RenderContext): string {

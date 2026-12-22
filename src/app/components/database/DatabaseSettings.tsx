@@ -4,6 +4,7 @@ import { t } from '../../i18n';
 import { Switch } from '../primitives';
 import { useWorkspace } from '../../workspace';
 import { updateDatabase } from './data';
+import { RowLayout } from './RowLayout';
 import { mergeable, mergeDatabase } from './sources';
 
 // what holds for the whole database, whichever of its views is open
@@ -42,6 +43,10 @@ export function DatabaseSettings({ dbId, database }: { dbId: PageId; database: D
         />
       </label>
       <p className="muted small db-setting-help">{t('database.uniqueNamesHelp')}</p>
+      <details className="db-setting-layout">
+        <summary>{t('database.layout')}</summary>
+        <RowLayout dbId={dbId} database={database} />
+      </details>
       {others.length > 0 && (
         <>
           <label className="field-inline db-setting-place">

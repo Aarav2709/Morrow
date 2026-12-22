@@ -8,6 +8,7 @@ import {
   FileWarning,
   Image as ImageIcon,
   ListPlus,
+  Text,
   TableOfContents,
   RotateCcw,
   Smile,
@@ -43,6 +44,8 @@ import { DailyNav, MadeThisDay } from './DailyNav';
 import { Emoji } from './Emoji';
 import { LockedPage } from './EncryptDialog';
 import { PageProperties } from './PageProperties';
+import { updateDatabase } from './database/data';
+import { DatabaseDescription } from './database/DatabaseDescription';
 import { PageTags } from './TagsView';
 import { applyTemplateTo, deleteForever, restorePage, setArchived, trashPage } from '../operations';
 import { outlineShown, usePreferences } from '../platform/preferences';
@@ -141,6 +144,7 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
   const [coverPicker, setCoverPicker] = useState<HTMLElement | null>(null);
   // the page whose header asked for a first property, so the request does not follow to another page
   const [addingFor, setAddingFor] = useState<PageId | null>(null);
+  const [describing, setDescribing] = useState<PageId | null>(null);
   // a database with text of its own keeps showing it above its views, even once that text is cleared
   const [databaseTextFor, setDatabaseTextFor] = useState<PageId | null>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -207,6 +211,15 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
 
   const database = findDatabaseOf(state, page);
   // rows and pages that already show properties add more from that list instead
+  const canDescribe =
+    page.kind === 'database' &&
+    !unreadable &&
+    !reading &&
+    describing !== id &&
+    (!page.database?.description || page.database.hideDescription === true);
+  const hasSide =
+    !!database?.database?.layout &&
+    database.database.properties.some((prop) => database.database!.layout![prop.id] === 'side');
   const canAddProperty =
     page.kind === 'page' &&
     !database &&
@@ -285,7 +298,7 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
         {page.kind !== 'database' && !unreadable && outlineShown(prefs, page.id) && <Outline doc={doc} />}
         <CoverBanner page={page} editable={!trashed && !reading} />
         <article
-          className={`page font-${prefs.font} width-${prefs.pageWidths[page.id] ?? prefs.width}${page.cover ? ' has-cover' : ''}`}
+          className={`page font-${prefs.font} width-${prefs.pageWidths[page.id] ?? prefs.width}${page.cover ? ' has-cover' : ''}${hasSide && !unreadable ? ' has-side' : ''}`}
         >
           {!trashed && <ConflictBanner id={id} />}
           {page.icon && (
@@ -301,7 +314,7 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
               </button>
             </div>
           )}
-          {!trashed && (!page.icon || !page.cover || canAddProperty) && (
+          {!trashed && (!page.icon || !page.cover || canAddProperty || canDescribe) && (
             <div className="page-header-actions">
               {!page.icon && (
                 <button
@@ -319,6 +332,19 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
                   onClick={(event) => setCoverPicker(event.currentTarget)}
                 >
                   <ImageIcon size={14} /> {t('page.addCover')}
+                </button>
+              )}
+              {canDescribe && (
+                <button
+                  type="button"
+                  className="add-icon"
+                  onClick={() => {
+                    if (!page.database?.description) return setDescribing(id);
+                    updateDatabase(id, ({ hideDescription: _old, ...rest }) => rest);
+                  }}
+                >
+                  <Text size={14} />{' '}
+                  {t(page.database?.description ? 'database.showDescription' : 'database.addDescription')}
                 </button>
               )}
               {canAddProperty && (
@@ -345,6 +371,15 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
               }}
             />
           </h1>
+          {page.kind === 'database' && page.database && !unreadable && (
+            <DatabaseDescription
+              key={id}
+              page={page}
+              editable={!trashed && !reading}
+              adding={describing === id}
+              onDone={() => setDescribing(null)}
+            />
+          )}
           {page.kind !== 'database' && (
             <PageTags page={page} editable={!trashed && !unreadable && !reading} />
           )}

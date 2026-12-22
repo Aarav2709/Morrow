@@ -69,9 +69,14 @@ describe('deleting a property', () => {
       uniqueNames: true,
       openIn: 'side',
       titleName: 'Film',
+      description: 'What we saw',
+      layout: { d: 'side', other: 'top' },
     };
+    const page = newPageMeta({ id: 'films', parentId: null, kind: 'database', database });
+    expect(normalizeDatabase(managedFrontmatter(page, 'Films', null).get('database'))).toEqual(database);
     expect(withoutProperty(database, 'd')).toEqual({
       ...database,
+      layout: { other: 'top' },
       properties: [],
       views: [view('f1', 'Table')],
     });

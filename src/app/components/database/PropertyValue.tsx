@@ -581,6 +581,8 @@ export function WrappedText({
   className = 'prop-input prop-wrap',
   placeholder,
   singleLine = false,
+  autoFocus,
+  onDone,
 }: {
   label: string;
   value: string;
@@ -589,6 +591,8 @@ export function WrappedText({
   className?: string;
   placeholder?: string;
   singleLine?: boolean;
+  autoFocus?: boolean;
+  onDone?: () => void;
 }) {
   return (
     <DraftInput
@@ -599,6 +603,8 @@ export function WrappedText({
       onCommit={onCommit}
       className={className}
       placeholder={placeholder}
+      autoFocus={autoFocus}
+      onDone={onDone}
       wrap
       multiline={!singleLine}
     />

@@ -1,5 +1,16 @@
 import { DateField } from './MonthPicker';
-import { Braces, Check, Columns3, ExternalLink, Palette, Pencil, Plus, X } from 'lucide-react';
+import {
+  Braces,
+  Check,
+  ChevronRight,
+  Columns3,
+  ExternalLink,
+  LayoutPanelTop,
+  Palette,
+  Pencil,
+  Plus,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { stringify } from 'yaml';
 import { COMPUTED_TYPES, displayTitle, hasOptions } from '../../core/model';
@@ -18,14 +29,16 @@ import type { ChosenType } from '../propertyTypes';
 import { getState } from '../workspace';
 import { toast } from '../ui';
 import { run } from '../workspace';
+import { isEmpty, valueOf } from '../../core/database';
 import { addColumnsFromPages } from './database/data';
+import { RowLayout } from './database/RowLayout';
 import { PROP_ICONS } from './database/propIcons';
 import { DraftInput, NewProperty, PropertyInput, RelationChips } from './database/PropertyValue';
 import { PropertySettings } from './database/PropertySettings';
 import { Menu } from './Menu';
 import type { MenuEntry } from './Menu';
 import { Popover } from './Popover';
-import { t } from '../i18n';
+import { t, tp } from '../i18n';
 import { propLabel } from '../i18n/labels';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,6 +67,8 @@ export function PageProperties({
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [settings, setSettings] = useState<{ prop: PropDef; anchor: HTMLElement } | null>(null);
   const [extraMenu, setExtraMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  const [arranging, setArranging] = useState<HTMLElement | null>(null);
+  const [showTucked, setShowTucked] = useState(false);
   const chosenTypes = usePropertyTypes();
   // the values a template gives a new row are shown as its database's properties, unique ids are given to
   // each row as it is made. a property named like one of the template's own settings, such as repeat, can not
@@ -122,202 +137,252 @@ export function PageProperties({
     return true;
   };
 
-  return (
-    <section className="row-props" aria-label={t('properties.properties')}>
-      {template && templateProps.length > 0 && (
-        <p className="row-props-note muted small">
-          {t('properties.templateValues', { name: template.name })}
-        </p>
+  // the database says where each of its properties goes on its rows' pages, the rest are in the list
+  const layout = database?.database.layout ?? {};
+  const at = (place: string) => props.filter((prop) => layout[prop.id] === place);
+  const [top, side] = [at('top'), at('side')];
+  const tucked = props.filter(
+    (prop) =>
+      layout[prop.id] === 'hidden' ||
+      (layout[prop.id] === 'filled' && isEmpty(valueOf(page, prop.id, database!.database))),
+  );
+  const listed = props.filter((prop) => ![...top, ...side, ...tucked].includes(prop));
+  const row = (prop: PropDef) => (
+    <div key={prop.id} className="row-prop">
+      {editable ? (
+        <button
+          type="button"
+          className="row-prop-name row-prop-button"
+          title={t('properties.editProperty')}
+          onClick={(event) => setSettings({ prop, anchor: event.currentTarget })}
+        >
+          <PropIcon type={prop.type} />
+          <span>{prop.name}</span>
+        </button>
+      ) : (
+        <span className="row-prop-name">
+          <PropIcon type={prop.type} />
+          <span>{prop.name}</span>
+        </span>
       )}
-      {templateProps.map((prop) => {
-        const key = findKey(page.extra, prop.name);
-        return (
-          <div key={prop.id} className="row-prop">
-            <span className="row-prop-name" title={prop.name}>
-              <PropIcon type={prop.type} />
-              <span>{prop.name}</span>
-            </span>
-            <span className="row-prop-value">
-              <ExtraValue
-                propKey={prop.name}
-                type={templateValueType(prop)}
-                label={t('properties.valueOf', { key: prop.name, title: displayTitle(page) })}
-                value={templateValue(prop, key === undefined ? undefined : page.extra[key])}
-                editable={editable}
-                autoFocus={false}
-                choices={
-                  hasOptions(prop.type) ? orderedOptions(prop).map((option) => option.name) : undefined
-                }
-                onChange={(value) => setTemplateValue(prop, value)}
-              />
-            </span>
-          </div>
-        );
-      })}
-      {database &&
-        props.map((prop) => (
-          <div key={prop.id} className="row-prop">
+      <span className="row-prop-value">
+        <PropertyInput dbId={database!.id} prop={prop} row={page} editable={editable} />
+      </span>
+    </div>
+  );
+
+  return (
+    <>
+      {side.length > 0 && (
+        <aside className="row-side" aria-label={t('properties.beside')}>
+          {side.map(row)}
+        </aside>
+      )}
+      <section className="row-props" aria-label={t('properties.properties')}>
+        {top.length > 0 && <div className="row-top">{top.map(row)}</div>}
+        {template && templateProps.length > 0 && (
+          <p className="row-props-note muted small">
+            {t('properties.templateValues', { name: template.name })}
+          </p>
+        )}
+        {templateProps.map((prop) => {
+          const key = findKey(page.extra, prop.name);
+          return (
+            <div key={prop.id} className="row-prop">
+              <span className="row-prop-name" title={prop.name}>
+                <PropIcon type={prop.type} />
+                <span>{prop.name}</span>
+              </span>
+              <span className="row-prop-value">
+                <ExtraValue
+                  propKey={prop.name}
+                  type={templateValueType(prop)}
+                  label={t('properties.valueOf', { key: prop.name, title: displayTitle(page) })}
+                  value={templateValue(prop, key === undefined ? undefined : page.extra[key])}
+                  editable={editable}
+                  autoFocus={false}
+                  choices={
+                    hasOptions(prop.type) ? orderedOptions(prop).map((option) => option.name) : undefined
+                  }
+                  onChange={(value) => setTemplateValue(prop, value)}
+                />
+              </span>
+            </div>
+          );
+        })}
+        {database && listed.map(row)}
+        {tucked.length > 0 && (
+          <button
+            type="button"
+            className="add-icon row-prop-add"
+            aria-expanded={showTucked}
+            onClick={() => setShowTucked(!showTucked)}
+          >
+            <ChevronRight size={14} className={`db-group-chevron${showTucked ? ' is-open' : ''}`} />
+            {showTucked ? t('properties.hideMore') : tp('properties.showMore', tucked.length)}
+          </button>
+        )}
+        {showTucked && tucked.map(row)}
+        {extraKeys.map((key) => (
+          <div key={key} className="row-prop is-extra">
             {editable ? (
               <button
                 type="button"
                 className="row-prop-name row-prop-button"
-                title={t('properties.editProperty')}
-                onClick={(event) => setSettings({ prop, anchor: event.currentTarget })}
+                title={key}
+                onClick={(event) => setExtraMenu({ key, anchor: event.currentTarget })}
               >
-                <PropIcon type={prop.type} />
-                <span>{prop.name}</span>
+                <PropIcon type={extraType(page.extra[key], chosenTypes[key])} />
+                <span>{key}</span>
               </button>
             ) : (
-              <span className="row-prop-name">
-                <PropIcon type={prop.type} />
-                <span>{prop.name}</span>
+              <span className="row-prop-name" title={key}>
+                <PropIcon type={extraType(page.extra[key], chosenTypes[key])} />
+                <span>{key}</span>
               </span>
             )}
             <span className="row-prop-value">
-              <PropertyInput dbId={database.id} prop={prop} row={page} editable={editable} />
+              <ExtraValue
+                propKey={key}
+                type={extraType(page.extra[key], chosenTypes[key])}
+                label={t('properties.valueOf', { key, title: displayTitle(page) })}
+                value={page.extra[key]}
+                editable={editable}
+                autoFocus={focusKey === key}
+                onChange={(value) => setExtra({ ...page.extra, [key]: value })}
+              />
             </span>
-          </div>
-        ))}
-      {extraKeys.map((key) => (
-        <div key={key} className="row-prop is-extra">
-          {editable ? (
-            <button
-              type="button"
-              className="row-prop-name row-prop-button"
-              title={key}
-              onClick={(event) => setExtraMenu({ key, anchor: event.currentTarget })}
-            >
-              <PropIcon type={extraType(page.extra[key], chosenTypes[key])} />
-              <span>{key}</span>
-            </button>
-          ) : (
-            <span className="row-prop-name" title={key}>
-              <PropIcon type={extraType(page.extra[key], chosenTypes[key])} />
-              <span>{key}</span>
-            </span>
-          )}
-          <span className="row-prop-value">
-            <ExtraValue
-              propKey={key}
-              type={extraType(page.extra[key], chosenTypes[key])}
-              label={t('properties.valueOf', { key, title: displayTitle(page) })}
-              value={page.extra[key]}
-              editable={editable}
-              autoFocus={focusKey === key}
-              onChange={(value) => setExtra({ ...page.extra, [key]: value })}
-            />
-          </span>
-          {editable && (
-            <span className="row-prop-actions">
-              {database && inferFrontmatterType([page.extra[key]]) !== null && (
+            {editable && (
+              <span className="row-prop-actions">
+                {database && inferFrontmatterType([page.extra[key]]) !== null && (
+                  <button
+                    type="button"
+                    className="icon-button tiny"
+                    aria-label={t('properties.makeColumnAria', { key })}
+                    title={t('properties.makeColumn')}
+                    onClick={() => addColumnsFromPages(database.id, [key])}
+                  >
+                    <Columns3 size={13} />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="icon-button tiny"
-                  aria-label={t('properties.makeColumnAria', { key })}
-                  title={t('properties.makeColumn')}
-                  onClick={() => addColumnsFromPages(database.id, [key])}
+                  aria-label={t('properties.removeAria', { key })}
+                  title={t('properties.remove')}
+                  onClick={() => {
+                    const { [key]: _removed, ...rest } = page.extra;
+                    setExtra(rest);
+                  }}
                 >
-                  <Columns3 size={13} />
+                  <X size={13} />
                 </button>
-              )}
+              </span>
+            )}
+          </div>
+        ))}
+        {showNaming && (
+          <form
+            className="row-prop row-prop-new"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const input = event.currentTarget.elements.namedItem('name') as HTMLInputElement;
+              if (addKey(input.value)) {
+                setNaming(false);
+                onAdded();
+              }
+            }}
+          >
+            <input
+              name="name"
+              className="prop-input row-prop-name-input"
+              placeholder={t('page.propertyNamePlaceholder')}
+              aria-label={t('page.newPropertyNameAria')}
+              autoFocus
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                setNaming(false);
+                onAdded();
+              }}
+              onBlur={(event) => {
+                if (event.currentTarget.value.trim()) return;
+                setNaming(false);
+                onAdded();
+              }}
+            />
+            <span className="muted small">{t('page.pressEnterToAdd')}</span>
+          </form>
+        )}
+        {editable && !showNaming && (
+          <div className="row-prop-tools">
+            <button
+              type="button"
+              className="add-icon row-prop-add"
+              onClick={(event) => (database ? setMenu(event.currentTarget) : setNaming(true))}
+            >
+              <Plus size={14} /> {t('page.addAProperty')}
+            </button>
+            {database && props.length > 0 && (
               <button
                 type="button"
-                className="icon-button tiny"
-                aria-label={t('properties.removeAria', { key })}
-                title={t('properties.remove')}
-                onClick={() => {
+                className="add-icon row-prop-add"
+                onClick={(event) => setArranging(event.currentTarget)}
+              >
+                <LayoutPanelTop size={14} /> {t('database.layout')}
+              </button>
+            )}
+            {menu && database && (
+              <Popover
+                anchor={menu}
+                onClose={() => setMenu(null)}
+                label={t('properties.newProperty')}
+                className="db-panel"
+              >
+                <NewProperty dbId={database.id} database={database.database} onDone={() => setMenu(null)} />
+              </Popover>
+            )}
+          </div>
+        )}
+        {extraMenu && extraMenu.key in page.extra && (
+          <Menu
+            anchor={extraMenu.anchor}
+            label={t('properties.editProperty')}
+            onClose={() => setExtraMenu(null)}
+            entries={extraMenuEntries(
+              extraMenu.key,
+              page.extra[extraMenu.key],
+              chosenTypes[extraMenu.key],
+              (value) => {
+                const { key } = extraMenu;
+                if (value === undefined) {
                   const { [key]: _removed, ...rest } = page.extra;
                   setExtra(rest);
-                }}
-              >
-                <X size={13} />
-              </button>
-            </span>
-          )}
-        </div>
-      ))}
-      {showNaming && (
-        <form
-          className="row-prop row-prop-new"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const input = event.currentTarget.elements.namedItem('name') as HTMLInputElement;
-            if (addKey(input.value)) {
-              setNaming(false);
-              onAdded();
-            }
-          }}
-        >
-          <input
-            name="name"
-            className="prop-input row-prop-name-input"
-            placeholder={t('page.propertyNamePlaceholder')}
-            aria-label={t('page.newPropertyNameAria')}
-            autoFocus
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return;
-              setNaming(false);
-              onAdded();
-            }}
-            onBlur={(event) => {
-              if (event.currentTarget.value.trim()) return;
-              setNaming(false);
-              onAdded();
-            }}
+                } else setExtra({ ...page.extra, [key]: value });
+              },
+            )}
           />
-          <span className="muted small">{t('page.pressEnterToAdd')}</span>
-        </form>
-      )}
-      {editable && !showNaming && (
-        <>
-          <button
-            type="button"
-            className="add-icon row-prop-add"
-            onClick={(event) => (database ? setMenu(event.currentTarget) : setNaming(true))}
+        )}
+        {database && settings && (
+          <PropertySettings
+            dbId={database.id}
+            database={database.database}
+            prop={settings.prop}
+            anchor={settings.anchor}
+            onClose={() => setSettings(null)}
+          />
+        )}
+        {database && arranging && (
+          <Popover
+            anchor={arranging}
+            onClose={() => setArranging(null)}
+            label={t('database.layout')}
+            className="db-panel"
           >
-            <Plus size={14} /> {t('page.addAProperty')}
-          </button>
-          {menu && database && (
-            <Popover
-              anchor={menu}
-              onClose={() => setMenu(null)}
-              label={t('properties.newProperty')}
-              className="db-panel"
-            >
-              <NewProperty dbId={database.id} database={database.database} onDone={() => setMenu(null)} />
-            </Popover>
-          )}
-        </>
-      )}
-      {extraMenu && extraMenu.key in page.extra && (
-        <Menu
-          anchor={extraMenu.anchor}
-          label={t('properties.editProperty')}
-          onClose={() => setExtraMenu(null)}
-          entries={extraMenuEntries(
-            extraMenu.key,
-            page.extra[extraMenu.key],
-            chosenTypes[extraMenu.key],
-            (value) => {
-              const { key } = extraMenu;
-              if (value === undefined) {
-                const { [key]: _removed, ...rest } = page.extra;
-                setExtra(rest);
-              } else setExtra({ ...page.extra, [key]: value });
-            },
-          )}
-        />
-      )}
-      {database && settings && (
-        <PropertySettings
-          dbId={database.id}
-          database={database.database}
-          prop={settings.prop}
-          anchor={settings.anchor}
-          onClose={() => setSettings(null)}
-        />
-      )}
-    </section>
+            <RowLayout dbId={database.id} database={database.database} />
+          </Popover>
+        )}
+      </section>
+    </>
   );
 }
 

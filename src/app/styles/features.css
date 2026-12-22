@@ -1698,6 +1698,119 @@ span.prop-place-cell {
   background: var(--hover);
   color: var(--text);
 }
+.row-prop-tools {
+  display: flex;
+  flex-wrap: wrap;
+}
+/* the properties a database puts right under the title of its rows, side by side with their names above */
+.row-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+.row-top .row-prop {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 110px;
+  max-width: 260px;
+  padding: 2px 0;
+}
+.row-top .row-prop-name,
+.row-side .row-prop-name {
+  font-size: var(--text-xs);
+  height: 22px;
+}
+/* and the ones beside the text, under it all where there is no room at the side */
+.row-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+}
+.row-side .row-prop {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media not print {
+  .pane:not([data-size='narrow']) .page.has-side {
+    position: relative;
+    max-width: calc(var(--page-width) + 112px + 252px);
+    padding-right: 308px;
+  }
+  .pane:not([data-size='narrow']) .page.has-side.width-full {
+    max-width: none;
+  }
+  .pane:not([data-size='narrow']) .has-side .row-side {
+    position: absolute;
+    top: 86px;
+    right: 56px;
+    width: 224px;
+    margin: 0;
+  }
+}
+.db-description {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+  margin: 2px 0 18px;
+}
+.db-description-text {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font: inherit;
+  line-height: 1.5;
+}
+.db-description-text:focus {
+  outline: none;
+}
+.db-description > .icon-button {
+  opacity: 0;
+}
+.db-description:hover > .icon-button,
+.db-description > .icon-button:focus-visible {
+  opacity: 1;
+}
+.db-setting-layout > summary {
+  cursor: pointer;
+}
+.db-setting-layout[open] > summary {
+  margin-bottom: 6px;
+}
+.db-row-layout {
+  display: grid;
+  gap: 6px;
+}
+.db-row-layout .text-input {
+  flex: none;
+  width: 170px;
+}
+.db-row-layout-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.db-setting-place > .db-row-layout-name {
+  flex: 1;
+}
+.db-row-layout-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .row-prop-add {
   align-self: flex-start;
   margin-top: 2px;

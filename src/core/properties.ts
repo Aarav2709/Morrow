@@ -164,9 +164,11 @@ function adoptedOptions(before: DatabaseDef, after: DatabaseDef): boolean {
 }
 
 // the database with a property deleted, everywhere its views name it. what else the database has stays
-export function withoutProperty(database: DatabaseDef, propId: string): DatabaseDef {
+export function withoutProperty({ layout, ...database }: DatabaseDef, propId: string): DatabaseDef {
+  const places = Object.entries(layout ?? {}).filter(([id]) => id !== propId);
   return {
     ...database,
+    ...(places.length ? { layout: Object.fromEntries(places) } : {}),
     properties: database.properties.filter((prop) => prop.id !== propId),
     views: database.views.map((view) => ({
       ...view,

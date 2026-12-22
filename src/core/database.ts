@@ -979,7 +979,7 @@ export function timeText(time: number): string {
   return `${dateKey(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function isEmpty(value: PropValue): boolean {
+export function isEmpty(value: PropValue): boolean {
   return value === null || value === '' || value === false || (Array.isArray(value) && value.length === 0);
 }
 
