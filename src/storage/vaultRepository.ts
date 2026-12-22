@@ -1,6 +1,7 @@
 // stores the workspace as a folder of markdown files, one file per page with metadata in frontmatter
 import { canvasDoc, canvasFromDoc, readCanvas, writeCanvas } from '../core/canvas';
 import { decryptPage, encryptPage, isEncryptedText, newPageKey } from '../core/crypto';
+import { fileIdsInProperties, withFilesAt } from '../core/database';
 import type { PageKey } from '../core/crypto';
 import { fileIdsInDoc, isDocEmpty, isRecord, validateDoc, walk } from '../core/doc';
 import { snapshotsToPrune } from '../core/history';
@@ -116,6 +117,8 @@ export class VaultRepository implements WorkspaceRepository {
   private stopWatching: (() => void) | null = null;
   private currentState: () => WorkspaceState | null = () => null;
   private lastState: WorkspaceState | null = null;
+  // the properties each database's rows were last written with, see rowsShape
+  private rowShapes = new Map<PageId, string>();
 
   constructor(
     private readonly bridge: VaultBridge,
@@ -246,13 +249,17 @@ export class VaultRepository implements WorkspaceRepository {
       }
     }
     for (const id of metaChanged) {
-      if (state.pages[id]?.kind === 'database')
+      if (state.pages[id]?.kind === 'database' && this.rowShapes.get(id) !== rowsShape(state.pages[id]))
         for (const child of childrenOf(state.pages, id, true)) candidates.add(child.id);
     }
     // pages anywhere that show a file which moves in this save are written again with its new place
     if (planned !== this.fileMoves)
       for (const [id, page] of Object.entries(state.pages)) {
-        const refs = fileRefsOf(state.docs[id], page.cover, page.kind === 'canvas');
+        const parent = page.parentId ? state.pages[page.parentId] : undefined;
+        const refs = [
+          ...fileRefsOf(state.docs[id], page.cover, page.kind === 'canvas'),
+          ...fileIdsInProperties(page.properties, parent?.kind === 'database' ? parent.database : null),
+        ];
         if (refs.some((fileId) => fileAt(fileId) !== fileWas(fileId))) candidates.add(id);
       }
 
@@ -340,6 +347,8 @@ export class VaultRepository implements WorkspaceRepository {
     }
 
     await this.run(ops, next);
+    for (const id of metaChanged)
+      if (state.pages[id]?.kind === 'database') this.rowShapes.set(id, rowsShape(state.pages[id]));
     this.registryText = registry.workspace;
     this.recentText = registry.recent;
     this.registryDirty = false;
@@ -417,11 +426,13 @@ export class VaultRepository implements WorkspaceRepository {
       });
     }
     const parent = page.parentId ? state.pages[page.parentId] : undefined;
+    const database = parent?.kind === 'database' ? parent.database : null;
     const cover = page.cover && !page.cover.startsWith('gradient-') ? fileAt(page.cover) : page.cover;
+    // the files of a row's files properties are written where they are now, like its cover
     const managed = managedFrontmatter(
-      cover === page.cover ? page : { ...page, cover },
+      withFilesAt(cover === page.cover ? page : { ...page, cover }, database, fileAt),
       basename(placement.folder),
-      parent?.kind === 'database' ? parent.database : null,
+      database,
     );
     const text = renderPageText(composeFrontmatter(managed, page.extra, source), source, body);
     // the next save starts from what this one wrote, so keys added in morrow keep their spelling and order
@@ -1160,6 +1171,12 @@ export class VaultRepository implements WorkspaceRepository {
     if (!valid.ok) return { ok: false };
     return { ok: true, page, doc: valid.value, source: read.source, ...(database ? { database } : {}) };
   }
+}
+
+// what of a database its rows' files show: its properties, by name, but not a unique id's count. a new row
+// only moves that count on, so the other rows are not all rendered again for it
+function rowsShape(page: PageMeta | undefined): string {
+  return JSON.stringify(page?.database?.properties.map(({ nextNumber: _count, ...prop }) => prop) ?? null);
 }
 
 function linksTo(doc: DocNode, ids: Set<PageId>): boolean {

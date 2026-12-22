@@ -5,7 +5,8 @@ import { formatValue, formulaResult, rowsOf } from '../core/database';
 import { displayTitle } from '../core/model';
 import type { FormulaValue } from '../core/formula';
 import type { PropDef, WorkspaceState } from '../core/model';
-import { desktop } from './platform/desktop';
+import { dateLocale } from './i18n';
+import { logNotifications } from './notifications';
 import { getState } from './workspace';
 
 const KEY = 'morrow.formulaAlerts';
@@ -41,7 +42,7 @@ export function dueAlerts(
           key: `${row.id}:${prop.id}:${day}`,
           pageId: row.id,
           title: displayTitle(row),
-          body: `${prop.name}: ${formatValue(prop, value)}`,
+          body: `${prop.name}: ${formatValue(prop, value, dateLocale())}`,
         });
       }
     }
@@ -68,7 +69,14 @@ function check(): void {
   const already = told();
   const fresh = dueAlerts(state, new Date()).filter((alert) => !already.includes(alert.key));
   if (!fresh.length) return;
-  for (const alert of fresh) desktop?.notify?.(alert.title, alert.body, alert.pageId);
+  logNotifications(
+    fresh.map((alert) => ({
+      kind: 'formula' as const,
+      title: alert.title,
+      body: alert.body,
+      target: { pageId: alert.pageId },
+    })),
+  );
   try {
     localStorage.setItem(KEY, JSON.stringify([...already, ...fresh.map((alert) => alert.key)].slice(-500)));
   } catch {

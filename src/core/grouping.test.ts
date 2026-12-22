@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aggregate,
   arrangeGroups,
   columnTotal,
+  dayKey,
+  formatAggregate,
+  groupCalcOf,
   groupRows,
+  groupSummary,
   groupValue,
   linkedView,
   moveGroup,
   NO_VALUE_GROUP,
   subGroups,
+  TITLE_PROP,
+  totalsFor,
 } from './database';
+import { normalizeDatabase } from './migrations';
 import { newPageMeta } from './model';
 import type { DatabaseDef, ViewDef } from './model';
+import { managedFrontmatter } from './vault/pageFile';
 
 const database: DatabaseDef = {
   properties: [
@@ -155,5 +164,180 @@ describe('column totals', () => {
     expect(columnTotal('sum', rows, 'h', costs)).toBe(5);
     expect(columnTotal('max', rows, 'pay', costs)).toBe(30);
     expect(columnTotal('average', rows.slice(0, 2), 'pay', costs)).toBe(25);
+  });
+
+  it('works out the median, the range and the part of the rows with a value or without', () => {
+    expect(aggregate('median', rows, 'h', costs)).toBe(2.5);
+    expect(aggregate('median', rows.slice(0, 1), 'h', costs)).toBe(2);
+    const more = [...rows, newPageMeta({ id: 'r9', parentId: 'db', properties: { h: 10 } })];
+    expect(aggregate('median', more, 'h', costs)).toBe(3);
+    expect(aggregate('range', more, 'h', costs)).toBe(8);
+    expect(aggregate('range', more, 'pay', costs)).toBe(80);
+    expect(aggregate('percentFilled', rows, 'h', costs)).toBeCloseTo(66.67, 2);
+    expect(aggregate('percentEmpty', more, 'h', costs)).toBe(25);
+    // an unticked box counts as empty, as in a filter
+    const ticks = [true, false, true, true].map((done, i) =>
+      newPageMeta({ id: `t${i}`, parentId: 'db', properties: { done } }),
+    );
+    expect(aggregate('percentFilled', ticks, 'done', costs)).toBe(75);
+  });
+
+  it('has nothing to show for no rows or no numbers', () => {
+    expect(aggregate('median', [], 'h', costs)).toBeNull();
+    expect(aggregate('range', rows.slice(2), 'h', costs)).toBeNull();
+    expect(aggregate('percentFilled', [], 'h', costs)).toBeNull();
+    expect(aggregate('sum', [], 'h', costs)).toBe(0);
+    expect(aggregate('count', [], 'h', costs)).toBe(0);
+  });
+
+  it('works out the earliest and latest day of a date and the days between them', () => {
+    const dated: DatabaseDef = {
+      properties: [{ id: 'due', name: 'Due', type: 'date', options: [] }],
+      views: [],
+    };
+    const days = ['2026-03-10', '2026-01-31T09:30', null, 'soon'].map((due, i) =>
+      newPageMeta({ id: `d${i}`, parentId: 'db', properties: due === null ? {} : { due } }),
+    );
+    expect(dayKey(aggregate('min', days, 'due', dated)!)).toBe('2026-01-31');
+    expect(dayKey(aggregate('max', days, 'due', dated)!)).toBe('2026-03-10');
+    expect(aggregate('range', days, 'due', dated)).toBe(38);
+    expect(aggregate('min', days.slice(2), 'due', dated)).toBeNull();
+    expect(aggregate('filled', days, 'due', dated)).toBe(3);
+    expect(totalsFor('date')).toEqual([
+      'count',
+      'filled',
+      'empty',
+      'percentFilled',
+      'percentEmpty',
+      'min',
+      'max',
+      'range',
+    ]);
+    expect(totalsFor('text')).not.toContain('min');
+    expect(totalsFor('formula')).toContain('median');
+  });
+
+  it('works out the days a row was made and last edited on, on the calendar of this computer', () => {
+    const timed: DatabaseDef = {
+      properties: [
+        { id: 'made', name: 'Created', type: 'createdTime', options: [] },
+        { id: 'edited', name: 'Edited', type: 'editedTime', options: [] },
+      ],
+      views: [],
+    };
+    const at = (day: number, hour: number) => new Date(2026, 2, day, hour).getTime();
+    const rows = [
+      newPageMeta({ id: 'a', parentId: 'db', createdAt: at(10, 23), updatedAt: at(12, 1) }),
+      newPageMeta({ id: 'b', parentId: 'db', createdAt: at(1, 0), updatedAt: at(20, 12) }),
+    ];
+    expect(dayKey(aggregate('min', rows, 'made', timed)!)).toBe('2026-03-01');
+    expect(dayKey(aggregate('max', rows, 'made', timed)!)).toBe('2026-03-10');
+    expect(aggregate('range', rows, 'edited', timed)).toBe(8);
+    expect(totalsFor('createdTime')).toEqual(totalsFor('date'));
+    expect(totalsFor('editedTime')).toContain('range');
+  });
+
+  it('shows a part of the rows with a per cent sign', () => {
+    expect(formatAggregate('percentFilled', 200 / 3)).toBe('66.7%');
+    expect(formatAggregate('percentEmpty', 0)).toBe('0%');
+    expect(formatAggregate('average', 2.5)).toBe('2.5');
+    expect(formatAggregate('sum', 7)).toBe('7');
+    expect(formatAggregate('median', null)).toBe('—');
+  });
+});
+
+describe('group calculations', () => {
+  const tasks: DatabaseDef = {
+    properties: [
+      ...database.properties,
+      { id: 'h', name: 'Hours', type: 'number', options: [] },
+      { id: 'note', name: 'Note', type: 'text', options: [] },
+    ],
+    views: [],
+  };
+  const task = (id: string, status: string, h?: number, note?: string) =>
+    newPageMeta({
+      id,
+      parentId: 'db',
+      properties: { status, ...(h === undefined ? {} : { h }), ...(note ? { note } : {}) },
+    });
+  const rows = [task('a', 'todo', 1, 'x'), task('b', 'todo', 4), task('c', 'done', 10, 'y')];
+  const groups = groupRows(rows, 'status', tasks);
+  const todo = groups.find((group) => group.key === 'todo')!;
+
+  it('count the rows of each group when the view picks nothing', () => {
+    expect(groupSummary(todo.rows, view, tasks)).toEqual({ total: 'count', prop: null, value: 2 });
+  });
+
+  it('work out what the view picks over each group alone', () => {
+    const summing = { ...view, groupCalc: { total: 'sum' as const, prop: 'h' } };
+    expect(groupSummary(todo.rows, summing, tasks)?.value).toBe(5);
+    expect(groupSummary(groups.find((group) => group.key === 'done')!.rows, summing, tasks)?.value).toBe(10);
+    const ranging = { ...view, groupCalc: { total: 'range' as const, prop: 'h' } };
+    expect(groupSummary(todo.rows, ranging, tasks)?.value).toBe(3);
+    const filled = { ...view, groupCalc: { total: 'percentFilled' as const, prop: 'note' } };
+    expect(groupSummary(todo.rows, filled, tasks)?.value).toBe(50);
+    const named = { ...view, groupCalc: { total: 'filled' as const, prop: TITLE_PROP } };
+    expect(groupSummary(todo.rows, named, tasks)).toEqual({ total: 'filled', prop: TITLE_PROP, value: 2 });
+  });
+
+  it('show nothing when the view picks none', () => {
+    expect(groupSummary(todo.rows, { ...view, groupCalc: { total: 'none' } }, tasks)).toBeNull();
+  });
+
+  it('count the rows again when what was picked no longer fits', () => {
+    // the property was deleted, or it gives no numbers to add up
+    expect(groupCalcOf({ ...view, groupCalc: { total: 'sum', prop: 'gone' } }, tasks)).toEqual({
+      total: 'count',
+      prop: null,
+    });
+    expect(groupCalcOf({ ...view, groupCalc: { total: 'average', prop: 'note' } }, tasks).total).toBe(
+      'count',
+    );
+    expect(groupCalcOf({ ...view, groupCalc: { total: 'median', prop: TITLE_PROP } }, tasks).total).toBe(
+      'count',
+    );
+    expect(groupCalcOf({ ...view, groupCalc: { total: 'empty' } }, tasks).total).toBe('count');
+    // a date keeps its earliest day, but has nothing to add up
+    const dated = {
+      ...tasks,
+      properties: [...tasks.properties, { id: 'due', name: 'Due', type: 'date' as const, options: [] }],
+    };
+    expect(groupCalcOf({ ...view, groupCalc: { total: 'min', prop: 'due' } }, dated)).toEqual({
+      total: 'min',
+      prop: 'due',
+    });
+    expect(groupCalcOf({ ...view, groupCalc: { total: 'sum', prop: 'due' } }, dated).total).toBe('count');
+  });
+
+  it('keep what each view picks through the file', () => {
+    const saved: DatabaseDef = {
+      ...tasks,
+      views: [
+        { ...view, id: 's', groupCalc: { total: 'median', prop: 'h' } },
+        { ...view, id: 'n', groupCalc: { total: 'none' } },
+        { ...view, id: 'c' },
+      ],
+    };
+    const page = newPageMeta({ id: 'db', parentId: null, title: 'Tasks', kind: 'database', database: saved });
+    const written = managedFrontmatter(page, 'Tasks', null).get('database') as Record<string, unknown>;
+    const views = written.views as Array<Record<string, unknown>>;
+    expect(views.map((item) => item.groupCalc)).toEqual([
+      { total: 'median', prop: 'h' },
+      { total: 'none' },
+      undefined,
+    ]);
+    expect(normalizeDatabase(written)?.views).toEqual(saved.views);
+    // a kind morrow does not know, a count, or a kind without its property are left out
+    const odd = normalizeDatabase({
+      properties: [],
+      views: [
+        { id: 'a', name: 'T', type: 'table', groupCalc: { total: 'mode', prop: 'h' } },
+        { id: 'b', name: 'T', type: 'table', groupCalc: { total: 'count', prop: 'h' } },
+        { id: 'c', name: 'T', type: 'table', groupCalc: { total: 'sum' } },
+        { id: 'd', name: 'T', type: 'table', groupCalc: 'sum' },
+      ],
+    });
+    expect(odd?.views.every((item) => !('groupCalc' in item))).toBe(true);
   });
 });

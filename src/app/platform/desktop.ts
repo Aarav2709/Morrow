@@ -1,3 +1,5 @@
+import { placeMatches, placeSearchUrl } from '../../core/place';
+import type { PlaceMatch } from '../../core/place';
 import { tauriBridge } from './tauri';
 
 export interface CloudFolder {
@@ -8,7 +10,8 @@ export interface CloudFolder {
 export interface DesktopVaultApi {
   state(): Promise<{
     current: string | null;
-    recent: Array<{ path: string; name: string; exists: boolean }>;
+    // icon is the one a vault was given, kept in the vault like its name. older versions of morrow leave it out
+    recent: Array<{ path: string; name: string; icon?: string | null; exists: boolean }>;
   }>;
   choose(start?: string): Promise<string | null>;
   // the folders cloud apps sync on this computer, and the one the open vault is in
@@ -41,6 +44,8 @@ export interface DesktopVaultApi {
   identity(): Promise<{ id: string; name: string }>;
   // the name the open vault shows, kept in the vault. an empty one goes back to the folder's name
   rename?(name: string): Promise<{ name: string }>;
+  // the open vault's icon, an emoji or a flat icon, kept in the vault. none goes back to morrow's own
+  setIcon?(icon: string | null): Promise<{ icon: string | null }>;
   readSynced(path: string): Promise<string | null>;
   writeSynced(
     path: string,
@@ -140,7 +145,14 @@ export type AssistantTurnResult =
       // what was searched for on the web during the turn, by the provider itself
       searches?: string[];
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      // context: the conversation no longer fits the model, contextLikely: a model on this computer failed
+      // without a reason, which is what it does when the conversation outgrows its context window
+      code?: 'context' | 'contextLikely' | null;
+      status?: number | null;
+    };
 
 // the optional assistant, its key never leaves the main process
 export interface DesktopAssistantApi {
@@ -363,11 +375,15 @@ export interface DesktopBridge {
   setTheme(theme: 'light' | 'dark', color?: string): void;
   // the native window buttons of the electron versions, which took the colours under them
   paintTitleBar?(color: string, symbolColor: string): void;
+  // the window filling the whole screen without its bars, or back as it was
+  toggleFullscreen?(): Promise<void>;
   openExternal(url: string): Promise<void>;
   showDataFolder(): Promise<void>;
   writeAutoBackup(json: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
   showBackupsFolder(): Promise<void>;
   notify?(title: string, body: string, pageId: string | null): void;
+  // the number of unread notifications on morrow's taskbar button or dock icon, 0 takes it away
+  setBadge?(count: number): void;
   exportPdf(name: string): Promise<{ ok: true; path: string } | { ok: false; error: string | null }>;
   exportPng?(
     name: string,
@@ -396,6 +412,10 @@ export interface DesktopBridge {
   fetchImage?(url: string): Promise<{ type: string; data: ArrayBuffer } | null>;
   // the top of a web page, read for the title and description of a bookmark or a link mention
   fetchPageHead?(url: string): Promise<string>;
+  // an address searched for on openstreetmap, asked for by the native side the page can't reach the web from
+  lookUpPlace?(query: string, language: string): Promise<PlaceMatch[]>;
+  // a button's webhook step, posted when the button is clicked, the status the server answered with
+  postWebhook?(url: string, body: string): Promise<number>;
   // opening with the computer, perhaps minimized, and the quick capture box from any app
   backgroundSettings?(): Promise<BackgroundSettings>;
   setBackgroundSettings?(settings: BackgroundSettings): Promise<void>;
@@ -560,8 +580,22 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+// whether an address can be searched for on openstreetmap here
+export const canLookUpPlaces = !desktop || !!desktop.lookUpPlace;
+
+// an address searched for on openstreetmap. only ever called when someone clicks to search, never as they type
+export async function lookUpPlace(query: string, language: string): Promise<PlaceMatch[]> {
+  if (desktop) {
+    if (!desktop.lookUpPlace) return [];
+    return desktop.lookUpPlace(query, language);
+  }
+  const response = await fetch(placeSearchUrl(query, language), { headers: { accept: 'application/json' } });
+  if (!response.ok) throw new Error(`OpenStreetMap answered ${response.status}`);
+  return placeMatches(await response.json());
+}
+
 export function openExternal(url: string): void {
-  if (!/^(https?:|mailto:)/i.test(url)) return;
+  if (!/^(https?:|mailto:|tel:)/i.test(url)) return;
   if (desktop) void desktop.openExternal(url);
   else window.open(url, '_blank', 'noopener,noreferrer');
 }

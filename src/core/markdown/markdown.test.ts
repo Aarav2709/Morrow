@@ -879,3 +879,40 @@ describe('tabs', () => {
     expect(markdownToDoc(markdown)).toEqual(doc);
   });
 });
+
+describe('column widths', () => {
+  const column = (text: string, width?: number): DocNode => ({
+    type: 'column',
+    ...(width === undefined ? {} : { attrs: { width } }),
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+
+  it('keeps the widths columns were dragged to through a save and load', () => {
+    const doc: DocNode = {
+      type: 'doc',
+      content: [{ type: 'columns', content: [column('Wide', 1.4), column('Narrow', 0.6), column('Even')] }],
+    };
+    const markdown = docToMarkdown(doc);
+    expect(markdown).toContain('<div data-column data-width="1.4">\n\nWide');
+    expect(markdown).toContain('<div data-column data-width="0.6">\n\nNarrow');
+    expect(markdown).toContain('<div data-column>\n\nEven');
+    expect(markdownToDoc(markdown)).toEqual(doc);
+  });
+
+  it('writes columns that were never resized the same as before', () => {
+    const source =
+      '<div data-columns>\n<div data-column>\n\nLeft\n\n</div>\n<div data-column>\n\nRight\n\n</div>\n</div>\n';
+    const doc = markdownToDoc(source);
+    expect(doc.content![0]!.content!.map((node) => node.attrs)).toEqual([undefined, undefined]);
+    expect(docToMarkdown(doc)).toBe(source);
+  });
+
+  it('keeps the columns of a width that makes no sense, each with an even share', () => {
+    const doc = markdownToDoc(
+      '<div data-columns>\n<div data-column data-width="wide">\n\nA\n\n</div>\n<div data-column data-width="-2">\n\nB\n\n</div>\n<div data-column data-width="1">\n\nC\n\n</div>\n</div>',
+    );
+    expect(doc.content).toHaveLength(1);
+    expect(doc.content![0]!.type).toBe('columns');
+    expect(doc.content![0]!.content!.map((node) => node.attrs)).toEqual([undefined, undefined, undefined]);
+  });
+});

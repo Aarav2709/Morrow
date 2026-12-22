@@ -316,6 +316,74 @@ export const IndentedLines = Extension.create({
   },
 });
 
+const isDivider = (node: PMNode | null | undefined) => node?.type.name === 'horizontalRule';
+
+// backspace at the start of a line right under a divider takes the divider away and leaves the caret where
+// it is. on an empty line prosemirror would take the line instead and pick the divider, and a divider never
+// holds the caret. the first line of a list, quote or toggle under a divider still loses its bullet first
+function backspaceDivider(editor: Editor): boolean {
+  const { $from, empty } = editor.state.selection;
+  if (!empty || !$from.parent.isTextblock || $from.parentOffset !== 0 || $from.depth < 1) return false;
+  // an empty code block turns back into a line first, as it does anywhere else
+  if ($from.parent.type.spec.code && $from.parent.content.size === 0) return false;
+  const line = $from.before();
+  const divider = editor.state.doc.resolve(line).nodeBefore;
+  if (!isDivider(divider)) return false;
+  // backspace right after typing --- gives the dashes back
+  if (editor.commands.undoInputRule()) return true;
+  editor.view.dispatch(editor.state.tr.delete(line - divider!.nodeSize, line).scrollIntoView());
+  return true;
+}
+
+// delete at the end of a line right above a divider takes the divider away, from a line at any depth. from
+// inside a list prosemirror would only pick the divider, and from a quote or callout it pulled it inside
+function deleteDivider(editor: Editor): boolean {
+  const { $from, empty } = editor.state.selection;
+  if (!empty || !$from.parent.isTextblock || $from.parentOffset !== $from.parent.content.size) return false;
+  // where the line's end meets the next block, the way prosemirror's join forward finds it
+  if ($from.parent.type.spec.isolating) return false;
+  for (let depth = $from.depth - 1; depth >= 0; depth--) {
+    const parent = $from.node(depth);
+    if ($from.index(depth) + 1 < parent.childCount) {
+      const cut = $from.after(depth + 1);
+      const divider = editor.state.doc.resolve(cut).nodeAfter;
+      if (!isDivider(divider)) return false;
+      editor.view.dispatch(editor.state.tr.delete(cut, cut + divider!.nodeSize).scrollIntoView());
+      return true;
+    }
+    if (parent.type.spec.isolating) return false;
+  }
+  return false;
+}
+
+// backspace and delete beside a divider, ahead of block picking's group delete only
+export const DividerKeys = Extension.create({
+  name: 'dividerKeys',
+  priority: 1050,
+  addKeyboardShortcuts() {
+    const backspace = () => backspaceDivider(this.editor);
+    const del = () => deleteDivider(this.editor);
+    // the same keys tiptap's own backspace and delete answer to
+    return {
+      Backspace: backspace,
+      'Mod-Backspace': backspace,
+      'Shift-Backspace': backspace,
+      Delete: del,
+      'Mod-Delete': del,
+      ...(isMac
+        ? {
+            'Ctrl-h': backspace,
+            'Alt-Backspace': backspace,
+            'Ctrl-d': del,
+            'Ctrl-Alt-Backspace': del,
+            'Alt-Delete': del,
+            'Alt-d': del,
+          }
+        : {}),
+    };
+  },
+});
+
 // tab never leaves the page. where a line can't be indented or outdented any further it stays put, rather
 // than the browser moving focus to the next button on the page
 export const KeepTab = Extension.create({

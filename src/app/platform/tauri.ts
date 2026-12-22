@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { pressLineKey } from './lineKeys';
 import type { LineKey } from './lineKeys';
 import { listen } from '@tauri-apps/api/event';
+import { Image } from '@tauri-apps/api/image';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { BackgroundSettings, DesktopBridge } from './desktop';
 
@@ -71,6 +72,50 @@ async function bytesOrNull(command: string, args: Record<string, unknown>): Prom
   } catch {
     return null;
   }
+}
+
+// the unread count drawn as a small circle in the accent colour, which windows lays over morrow's taskbar
+// button as it has no badge of its own. raw pixels, so tauri needs nothing to read a picture format
+async function badgeImage(count: number): Promise<Image | null> {
+  const size = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  context.fillStyle = accent || '#c0582f';
+  context.beginPath();
+  context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+  context.fill();
+  const label = count > 9 ? '9+' : String(count);
+  context.fillStyle = '#ffffff';
+  context.font = `bold ${label.length > 1 ? 17 : 21}px system-ui, sans-serif`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(label, size / 2, size / 2 + 1);
+  const pixels = context.getImageData(0, 0, size, size).data;
+  return Image.new(new Uint8Array(pixels.buffer.slice(0)), size, size);
+}
+
+// the count on the dock icon on macos and the launcher on linux, a picture over the taskbar button on windows.
+// one at a time, so a quick run of changes ends on the last count
+let badging: Promise<void> = Promise.resolve();
+function showBadge(platform: string, count: number): void {
+  badging = badging
+    .then(async () => {
+      const current = getCurrentWindow();
+      if (platform !== 'win32') return current.setBadgeCount(count > 0 ? count : undefined);
+      if (count <= 0) return current.setOverlayIcon(undefined);
+      const image = await badgeImage(count);
+      if (!image) return;
+      try {
+        await current.setOverlayIcon(image);
+      } finally {
+        await image.close();
+      }
+    })
+    .catch(() => undefined);
 }
 
 // zoom goes in half steps of chromium's levels, as it did before
@@ -155,6 +200,9 @@ export function tauriBridge(): DesktopBridge | null {
     showBackupsFolder: () => invoke('show_backups'),
     writeAutoBackup: (json) => invoke('write_backup', { json }),
     notify: (title, body) => void invoke('notify', { title, body }),
+    ...(['win32', 'darwin', 'linux'].includes(info.platform)
+      ? { setBadge: (count: number) => showBadge(info.platform, count) }
+      : {}),
     exportPdf: (name) => invoke('export_pdf', { name }),
     ...(info.capturesWindow
       ? {
@@ -203,10 +251,17 @@ export function tauriBridge(): DesktopBridge | null {
         }
       : {}),
     fetchPageHead: (url) => invoke<string>('fetch_page_head', { url }),
+    lookUpPlace: (query, language) => invoke('look_up_place', { query, language }),
+    postWebhook: (url, body) => invoke<number>('post_webhook', { url, body }),
     allowFrame: (url) => invoke<boolean>('allow_frame', { url }),
     frameAllowed: (url) => invoke<boolean>('frame_allowed', { url }),
     ...(['win32', 'darwin', 'linux'].includes(info.platform)
       ? {
+          // the web view has no full screen of its own for f11, the window itself goes full screen
+          async toggleFullscreen() {
+            const current = getCurrentWindow();
+            await current.setFullscreen(!(await current.isFullscreen()));
+          },
           backgroundSettings: () => invoke<BackgroundSettings>('background_settings'),
           setBackgroundSettings: (settings: BackgroundSettings) =>
             invoke<void>('set_background_settings', { settings }),
@@ -306,6 +361,7 @@ export function tauriBridge(): DesktopBridge | null {
       syncIgnored: (other, paths) => invoke<string[]>('vault_sync_ignored', { other, paths }),
       identity: () => invoke('vault_identity'),
       rename: (name: string) => invoke('vault_rename', { name }),
+      setIcon: (icon: string | null) => invoke('vault_set_icon', { icon }),
       readSynced: (path) => invoke('vault_read_synced', { path }),
       writeSynced: (path, data, expect) => invoke('vault_write_synced', { path, data, expect }),
       prepareCopy: (dir, vaultId) => invoke('vault_prepare_copy', { dir, vaultId }),
@@ -329,6 +385,8 @@ function setupWindow(platform: string, run: (id: string) => Promise<unknown>): v
     if (mobile) return;
     if (event.button !== 0 || !(event.target instanceof Element)) return;
     if (!event.target.closest(DRAG_AREAS) || event.target.closest(NOT_DRAGGABLE)) return;
+    // a full screen window stays where it is, dragging would pull it off the screen
+    if (document.documentElement.hasAttribute('data-fullscreen')) return;
     event.preventDefault();
     if (event.detail === 2) void current.toggleMaximize();
     else void current.startDragging();
@@ -361,8 +419,19 @@ function setupWindow(platform: string, run: (id: string) => Promise<unknown>): v
     }
     return open(url, ...rest);
   };
-  // a mac has its own buttons, and a phone has no window of its own to move or close
-  if (platform === 'darwin' || mobile) return;
+  // a phone has no window of its own to move, close or put in full screen
+  if (mobile) return;
+  // full screen has no window to move or close, so the buttons step aside, and on a mac the room kept for its
+  // own buttons goes too. going in or out resizes the window, and it may open full screen the way it was left
+  const markFullscreen = () =>
+    void current
+      .isFullscreen()
+      .then((fullscreen) => document.documentElement.toggleAttribute('data-fullscreen', fullscreen))
+      .catch(() => undefined);
+  markFullscreen();
+  window.addEventListener('resize', markFullscreen);
+  // a mac has its own buttons
+  if (platform === 'darwin') return;
   const add = () => {
     if (document.querySelector('.window-controls')) return;
     const controls = document.createElement('div');

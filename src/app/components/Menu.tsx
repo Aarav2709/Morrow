@@ -4,11 +4,14 @@ import { ChevronRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Emoji } from './Emoji';
 
 export type MenuEntry =
   | {
       label: string;
       icon?: LucideIcon;
+      // an emoji or flat icon shown in place of icon, such as one a vault was given
+      emoji?: string | null;
       shortcut?: string;
       danger?: boolean;
       disabled?: boolean;
@@ -16,7 +19,7 @@ export type MenuEntry =
       onSelect: () => void;
     }
   // a row that opens more choices beside the menu, the way nested menus work everywhere
-  | { label: string; icon?: LucideIcon; checked?: boolean; submenu: MenuEntry[] }
+  | { label: string; icon?: LucideIcon; emoji?: string | null; checked?: boolean; submenu: MenuEntry[] }
   | { separator: true }
   | { heading: string; title?: string };
 
@@ -73,7 +76,8 @@ export function Menu({ anchor, entries, onClose, placement = 'bottom-start', lab
     const close = () => closeRef.current();
     openMenus.push(close);
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || openMenus[openMenus.length - 1] !== close) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || openMenus[openMenus.length - 1] !== close)
+        return;
       event.preventDefault();
       event.stopPropagation();
       close();
@@ -149,7 +153,6 @@ export function Menu({ anchor, entries, onClose, placement = 'bottom-start', lab
               {entry.heading}
             </div>
           );
-        const Icon = entry.icon;
         if ('submenu' in entry)
           return (
             <button
@@ -163,7 +166,7 @@ export function Menu({ anchor, entries, onClose, placement = 'bottom-start', lab
               onMouseEnter={(event) => setOpen({ index, button: event.currentTarget, focus: false })}
               onClick={(event) => setOpen({ index, button: event.currentTarget, focus: true })}
             >
-              <span className="menu-icon">{Icon && <Icon size={15} strokeWidth={1.75} />}</span>
+              <MenuIcon entry={entry} />
               <span className="menu-label">{entry.label}</span>
               {entry.checked && <span className="menu-check">✓</span>}
               <span className="menu-arrow">
@@ -185,7 +188,7 @@ export function Menu({ anchor, entries, onClose, placement = 'bottom-start', lab
               entry.onSelect();
             }}
           >
-            <span className="menu-icon">{Icon && <Icon size={15} strokeWidth={1.75} />}</span>
+            <MenuIcon entry={entry} />
             <span className="menu-label">{entry.label}</span>
             {entry.checked && <span className="menu-check">✓</span>}
             {entry.shortcut && <kbd className="menu-shortcut">{entry.shortcut}</kbd>}
@@ -209,6 +212,16 @@ export function Menu({ anchor, entries, onClose, placement = 'bottom-start', lab
     </div>,
     // inside the main landmark so assistive tech finds the menu where the page lives
     document.querySelector('main') ?? document.body,
+  );
+}
+
+// the icon cell is kept even when empty, so every label in a menu starts at the same place
+function MenuIcon({ entry }: { entry: { icon?: LucideIcon; emoji?: string | null } }) {
+  const Icon = entry.icon;
+  return (
+    <span className="menu-icon">
+      {entry.emoji ? <Emoji emoji={entry.emoji} /> : Icon && <Icon size={15} strokeWidth={1.75} />}
+    </span>
   );
 }
 

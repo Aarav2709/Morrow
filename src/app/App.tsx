@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from './i18n';
-import { allActions, matchesShortcut, runAction } from './actions';
+import { ACTION_SHORTCUTS, allActions, matchesShortcut, runAction } from './actions';
 import { CommandPalette } from './components/CommandPalette';
 import { Dialogs } from './components/Dialogs';
 import { ReviewView } from './components/ReviewView';
@@ -13,6 +13,8 @@ import { SearchView } from './components/SearchView';
 import { Sidebar } from './components/Sidebar';
 import { HomeView } from './components/Home';
 import { ArchiveView, TasksView, TrashView } from './components/Views';
+import { NotificationsView } from './components/NotificationsView';
+import { flushNotifications } from './notifications';
 import { TemplatesView } from './components/TemplatesView';
 import { JournalView } from './components/JournalView';
 import { FilesView } from './components/FilesView';
@@ -93,6 +95,13 @@ function useGlobalShortcuts() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       const ui = getUi();
+      // full screen is the window's own, so it goes in and out over a dialog too
+      const fullscreen = ACTION_SHORTCUTS.fullscreen;
+      if (fullscreen && matchesShortcut(event, fullscreen)) {
+        event.preventDefault();
+        runAction('view.fullscreen');
+        return;
+      }
       if (ui.dialog) return;
       if (event.key === 'Escape' && ui.focusMode && !ui.palette) {
         setUi({ focusMode: false });
@@ -254,6 +263,7 @@ function useLifecycle() {
         commitEditors();
         flushPlaces();
         await session.flush();
+        await flushNotifications();
         await writeAutoBackup();
         return;
       }
@@ -309,7 +319,14 @@ function viewFor(route: Route) {
     case 'page':
       return <PageView key={route.id} id={route.id} find={route.find} anchor={route.anchor ?? null} />;
     case 'tasks':
-      return <TasksView />;
+      return (
+        <TasksView
+          key={route.day ? `${route.day}|${route.event ?? ''}` : ''}
+          focus={route.day ? { day: route.day, event: route.event ?? null } : null}
+        />
+      );
+    case 'notifications':
+      return <NotificationsView />;
     case 'templates':
       return <TemplatesView />;
     case 'journal':

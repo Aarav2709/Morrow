@@ -1,17 +1,23 @@
 import { Check } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { limitRelation } from '../../../core/backRelations';
+import { validContact } from '../../../core/contact';
+import { knownPlaces, placeValue } from '../../../core/place';
+import { isAutomatic } from '../../../core/model';
+import { orderedOptions } from '../../../core/status';
 import type { DatabaseDef, PageId, PropDef, PropValue } from '../../../core/model';
 import { t } from '../../i18n';
 import { toast } from '../../ui';
-import { DateField } from '../MonthPicker';
+import { DateValueField } from './DateProperty';
 import { Switch } from '../primitives';
+import { useWorkspace } from '../../workspace';
 import { createRow } from './data';
 
 // the properties a form asks for: all but those worked out by themselves
 export function formFields(database: DatabaseDef, hidden: string[]): PropDef[] {
   // files are added to a row once it is made, a form only has its words
   return database.properties.filter(
-    (prop) => prop.type !== 'formula' && prop.type !== 'files' && !hidden.includes(prop.id),
+    (prop) => !isAutomatic(prop.type) && prop.type !== 'files' && !hidden.includes(prop.id),
   );
 }
 
@@ -32,12 +38,31 @@ export function formValues(fields: PropDef[], answers: Record<string, PropValue>
         .split(',')
         .map((name) => name.trim())
         .filter(Boolean);
-      if (names.length) values[prop.id] = names;
+      if (names.length) values[prop.id] = limitRelation(prop, names);
+      continue;
+    }
+    if ((prop.type === 'email' || prop.type === 'phone') && typeof value === 'string') {
+      if (value.trim()) values[prop.id] = value.trim();
+      continue;
+    }
+    if (prop.type === 'place' && typeof value === 'string') {
+      const place = placeValue(value, null);
+      if (place) values[prop.id] = place;
       continue;
     }
     values[prop.id] = value;
   }
   return values;
+}
+
+// the first answer a row can't take as it is, such as an email address with a typo, null when all are fine
+export function invalidAnswer(fields: PropDef[], answers: Record<string, PropValue>): PropDef | null {
+  return (
+    fields.find((prop) => {
+      const value = answers[prop.id];
+      return !validContact(prop.type, typeof value === 'string' ? value.trim() : (value ?? null));
+    }) ?? null
+  );
 }
 
 // a new row asked for one question at a time, the way a form is filled in: its name and each property the
@@ -60,6 +85,13 @@ export function FormView({
   const send = () => {
     if (!title.trim()) {
       toast(t('database.formNeedsName'), { tone: 'error' });
+      return;
+    }
+    const wrong = invalidAnswer(fields, answers);
+    if (wrong) {
+      toast(wrong.type === 'email' ? t('database.invalidEmail') : t('database.invalidPhone'), {
+        tone: 'error',
+      });
       return;
     }
     if (createRow(dbId, formValues(fields, answers), title.trim())) {
@@ -121,18 +153,20 @@ function FormInput({
       return <Switch label={prop.name} checked={value === true} disabled={!editable} onChange={onChange} />;
     case 'date':
       return (
-        <DateField
+        <DateValueField
+          prop={prop}
           label={prop.name}
-          value={typeof value === 'string' ? value : null}
+          value={value}
           disabled={!editable}
           placeholder={t('database.formPickDate')}
           onChange={onChange}
         />
       );
     case 'select':
+    case 'status':
       return (
         <div className="db-form-options" role="radiogroup" aria-label={prop.name}>
-          {prop.options.map((option) => (
+          {orderedOptions(prop).map((option) => (
             <button
               key={option.id}
               type="button"
@@ -171,6 +205,34 @@ function FormInput({
         </div>
       );
     }
+    case 'email':
+    case 'phone': {
+      const text = typeof value === 'string' ? value : '';
+      // marked once something is typed, the form is not sent until it is an address or a number
+      const invalid = !validContact(prop.type, text.trim());
+      return (
+        <input
+          className={`text-input${invalid ? ' is-invalid' : ''}`}
+          type="text"
+          inputMode={prop.type === 'email' ? 'email' : 'tel'}
+          spellCheck={false}
+          aria-label={prop.name}
+          aria-invalid={invalid || undefined}
+          title={
+            invalid
+              ? prop.type === 'email'
+                ? t('database.invalidEmail')
+                : t('database.invalidPhone')
+              : undefined
+          }
+          value={text}
+          disabled={!editable}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      );
+    }
+    case 'place':
+      return <PlaceField prop={prop} value={value} editable={editable} onChange={onChange} />;
     default:
       return (
         <input
@@ -183,4 +245,43 @@ function FormInput({
         />
       );
   }
+}
+
+// an address, offered the places already written in the vault as it is typed. nothing is looked up on the web
+// from a form, it is filled in by whoever has it open
+function PlaceField({
+  prop,
+  value,
+  editable,
+  onChange,
+}: {
+  prop: PropDef;
+  value: PropValue;
+  editable: boolean;
+  onChange: (value: PropValue) => void;
+}) {
+  const state = useWorkspace();
+  const list = useId();
+  const places = useMemo(() => knownPlaces(state).slice(0, 200), [state]);
+  return (
+    <>
+      <input
+        className="text-input"
+        type="text"
+        list={list}
+        aria-label={prop.name}
+        placeholder={t('database.placePlaceholder')}
+        value={typeof value === 'string' ? value : ''}
+        disabled={!editable}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <datalist id={list}>
+        {places.map((place) => (
+          <option key={place.value} value={place.value}>
+            {place.text}
+          </option>
+        ))}
+      </datalist>
+    </>
+  );
 }

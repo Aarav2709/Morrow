@@ -810,3 +810,752 @@ describe('a repeating task ticked in the page', () => {
     expect(items[1]).toEqual({ checked: true, date: '2026-11-20' });
   });
 });
+
+describe('a plugin item picked in the / menu', () => {
+  it('puts its markdown where the slash was typed, or calls its run', async () => {
+    const { slashBlock } = await import('../plugins/index');
+    const { addPluginBlock } = await import('../plugins/registry');
+    const { filterBlocks, runSlashItem } = await import('./SlashCommand');
+    let ran = 0;
+    const remove = [
+      addPluginBlock(
+        'test',
+        slashBlock('test', { id: 'sig', title: 'Signature', markdown: '**Best**, Ana' }),
+      ),
+      addPluginBlock('test', slashBlock('test', { id: 'ping', title: 'Ping', run: () => ran++ })),
+      addPluginBlock('test', slashBlock('test', { id: 'card', title: 'Card', markdown: '## Card\n\nBody' })),
+      addPluginBlock('test', slashBlock('test', { id: 'blank', title: 'Blank', markdown: '' })),
+    ];
+    try {
+      expect(filterBlocks('Signature').map((item) => item.id)).toContain('plugin:test:sig');
+      const target = make({ type: 'doc', content: [p('Hi /Signature')] });
+      runSlashItem(target, { from: 4, to: 14 }, 'plugin:test:sig', { createChild: () => null });
+      expect(target.state.doc.textContent).toBe('Hi Best, Ana');
+      expect(target.state.doc.firstChild?.child(1).marks[0]?.type.name).toBe('bold');
+      // one undo brings the typed slash back
+      target.commands.undo();
+      expect(target.state.doc.textContent).toBe('Hi /Signature');
+
+      // empty markdown only takes the slash away
+      target.commands.setContent({ type: 'doc', content: [p('Hi /Blank')] });
+      runSlashItem(target, { from: 4, to: 10 }, 'plugin:test:blank', { createChild: () => null });
+      expect(target.state.doc.textContent).toBe('Hi ');
+
+      target.commands.setContent({ type: 'doc', content: [p('/Ping')] });
+      runSlashItem(target, { from: 1, to: 6 }, 'plugin:test:ping', { createChild: () => null });
+      expect(ran).toBe(1);
+      expect(target.state.doc.textContent).toBe('');
+
+      // several blocks take the place of the line the slash was alone on
+      target.commands.setContent({ type: 'doc', content: [p('Above'), p('/Card')] });
+      runSlashItem(target, { from: 8, to: 13 }, 'plugin:test:card', { createChild: () => null });
+      expect(json(target).content?.map((block) => block.type)).toEqual(['paragraph', 'heading', 'paragraph']);
+      expect(target.state.doc.textContent).toBe('AboveCardBody');
+    } finally {
+      remove.forEach((cleanup) => cleanup());
+    }
+  });
+});
+
+describe('dropping a dragged block', () => {
+  const rect = (top: number, bottom: number) => new DOMRect(0, top, 600, bottom - top);
+
+  // a page laid out by hand, there is no layout here: each block from top to bottom, given by its position
+  function page(content: unknown[], places: Array<[number, number, number]>) {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const target = new Editor({
+      element: host,
+      extensions: createExtensions({
+        onBlockMenu: () => {},
+        resolvePage: () => null,
+        openTag: () => {},
+        createChild: () => null,
+        openDate: () => {},
+        pages: () => [],
+        findPages: () => [],
+        createPage: () => null,
+        renderEmbed: () => {},
+      } as never),
+      content: { type: 'doc', content } as never,
+    });
+    editor = target;
+    for (const [pos, top, bottom] of places) {
+      const dom = target.view.nodeDOM(pos) as HTMLElement;
+      dom.getBoundingClientRect = () => rect(top, bottom);
+    }
+    const bottom = Math.max(...places.map(([, , end]) => end));
+    target.view.dom.getBoundingClientRect = () => rect(0, bottom);
+    return { host, target };
+  }
+
+  // drags the first block by its handle and lets go at height y
+  async function dragFirst(host: HTMLElement, y: number) {
+    host.firstElementChild!.dispatchEvent(
+      new MouseEvent('mousemove', { clientX: 10, clientY: 5, bubbles: true }),
+    );
+    const handle = host.querySelector<HTMLElement>('.block-handle')!;
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { button: 0, clientX: 0, clientY: 5, bubbles: true }),
+    );
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: y, bubbles: true }));
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 40, clientY: y, bubbles: true }));
+    host.remove();
+  }
+
+  const texts = (target: Editor) => json(target).content!.map((node) => node.content![0]!.text);
+
+  // one, two and three are 20 pixels each, three starts at position 10 and its text at 11
+  const lines = (): [unknown[], Array<[number, number, number]>] => [
+    [p('One'), p('Two'), p('Three')],
+    [
+      [0, 0, 20],
+      [5, 20, 40],
+      [10, 40, 60],
+    ],
+  ];
+
+  it('goes in below the last block when let go under it, outside the text', async () => {
+    const { host, target } = page(...lines());
+    // the text has no position for a point outside it
+    target.view.posAtCoords = () => null;
+    await dragFirst(host, 200);
+    expect(texts(target)).toEqual(['Two', 'Three', 'One']);
+  });
+
+  it('goes below a block let go over its lower half and above it over its upper half', async () => {
+    const lower = page(...lines());
+    lower.target.view.posAtCoords = () => ({ pos: 11, inside: 10 });
+    await dragFirst(lower.host, 55);
+    expect(texts(lower.target)).toEqual(['Two', 'Three', 'One']);
+    lower.target.destroy();
+
+    const upper = page(...lines());
+    upper.target.view.posAtCoords = () => ({ pos: 11, inside: 10 });
+    await dragFirst(upper.host, 45);
+    expect(texts(upper.target)).toEqual(['Two', 'One', 'Three']);
+  });
+
+  it('goes in at the end of the page in the other half of a split, let go under its text', async () => {
+    const source = page(...lines());
+    const other = page(...lines());
+    // the other page sits in its own scrolling half, and the pointer is in the room under its text
+    const scroller = document.createElement('div');
+    scroller.className = 'page-scroll';
+    document.body.append(scroller);
+    scroller.append(other.host);
+    other.target.view.posAtCoords = () => null;
+    const elementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = () => scroller;
+    try {
+      await dragFirst(source.host, 200);
+    } finally {
+      document.elementFromPoint = elementFromPoint;
+      scroller.remove();
+    }
+    expect(texts(source.target)).toEqual(['Two', 'Three']);
+    expect(texts(other.target)).toEqual(['One', 'Two', 'Three', 'One']);
+    other.target.destroy();
+  });
+
+  it('goes in under the last block of a column shorter than the one beside it', async () => {
+    const column = (...lines: string[]) => ({ type: 'column', content: lines.map(p) });
+    const { host, target } = page(
+      [p('X'), { type: 'columns', content: [column('A', 'B'), column('C')] }],
+      [
+        [0, 0, 20],
+        [3, 20, 60],
+        [4, 20, 60],
+        [5, 20, 40],
+        [8, 40, 60],
+        [12, 20, 60],
+        [13, 20, 40],
+      ],
+    );
+    // the point under C is in the second column, after its text
+    target.view.posAtCoords = () => ({ pos: 16, inside: 12 });
+    await dragFirst(host, 50);
+    const columns = json(target).content!;
+    expect(columns).toHaveLength(1);
+    expect(columns[0]!.content!.map((part) => part.content!.map((line) => line.content![0]!.text))).toEqual([
+      ['A', 'B'],
+      ['C', 'X'],
+    ]);
+  });
+
+  const item = (text: string) => ({ type: 'listItem', content: [p(text)] });
+  const items = (target: Editor, at = 0) =>
+    json(target).content![at]!.content!.map((li) => li.content!.map((line) => line.content![0]!.text));
+  // a, b and c are items of a list 20 pixels each, at positions 1, 6 and 11, their lines one further on
+  const list = (before: unknown[] = []): Array<[number, number, number]> => {
+    const shift = before.length ? 3 : 0;
+    const top = shift ? 20 : 0;
+    return [
+      ...(shift ? ([[0, 0, 20]] as Array<[number, number, number]>) : []),
+      [shift, top, top + 60],
+      ...[1, 6, 11].flatMap((pos, index): Array<[number, number, number]> => [
+        [shift + pos, top + index * 20, top + index * 20 + 20],
+        [shift + pos + 1, top + index * 20, top + index * 20 + 20],
+      ]),
+    ];
+  };
+
+  it('puts an item of a list let go under the list that ends the page at the end of that list', async () => {
+    const { host, target } = page(
+      [{ type: 'bulletList', content: [item('a'), item('b'), item('c')] }],
+      list(),
+    );
+    target.view.posAtCoords = () => null;
+    await dragFirst(host, 200);
+    expect(json(target).content).toHaveLength(1);
+    expect(items(target)).toEqual([['b'], ['c'], ['a']]);
+  });
+
+  it('keeps a line let go over an item of a list with that item', async () => {
+    const lines = [p('X')];
+    const { host, target } = page(
+      [...lines, { type: 'bulletList', content: [item('a'), item('b'), item('c')] }],
+      list(lines),
+    );
+    // over the lower half of b, whose line starts at position 10
+    target.view.posAtCoords = () => ({ pos: 11, inside: 10 });
+    await dragFirst(host, 55);
+    expect(json(target).content).toHaveLength(1);
+    expect(items(target)).toEqual([['a'], ['b', 'X'], ['c']]);
+  });
+});
+
+describe('backspace and delete beside a divider', () => {
+  const hr = { type: 'horizontalRule' };
+  const quote = (...lines: unknown[]) => ({ type: 'blockquote', content: lines });
+  const bullets = (...texts: string[]) => ({
+    type: 'bulletList',
+    content: texts.map((text) => ({ type: 'listItem', content: [p(text)] })),
+  });
+  const tasks = (...texts: string[]) => ({
+    type: 'taskList',
+    content: texts.map((text) => ({ type: 'taskItem', attrs: { checked: false }, content: [p(text)] })),
+  });
+  const press = (target: Editor, key: string) => {
+    const event = new KeyboardEvent('keydown', { key });
+    target.view.someProp('handleKeyDown', (handler) => handler(target.view, event));
+  };
+  // the position of the start or end of the first line holding the text, an empty one for no text
+  const at = (target: Editor, text: string, end = false) => {
+    let found = -1;
+    target.state.doc.descendants((node, pos) => {
+      if (found < 0 && node.isTextblock && node.textContent === text)
+        found = end ? pos + 1 + node.content.size : pos + 1;
+    });
+    return found;
+  };
+  const caret = (target: Editor) => {
+    const { selection } = target.state;
+    expect(selection.empty).toBe(true);
+    expect(selection.constructor.name).toBe('TextSelection');
+    return { text: selection.$from.parent.textContent, offset: selection.$from.parentOffset };
+  };
+
+  it('takes the divider away with backspace on an empty line under it, keeping the caret there', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, p('')] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph)');
+    expect(caret(target)).toEqual({ text: '', offset: 0 });
+  });
+
+  it('takes the divider away with backspace at the start of a line under it', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, p('B')] });
+    target.commands.setTextSelection(at(target, 'B'));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("B"))');
+    expect(caret(target)).toEqual({ text: 'B', offset: 0 });
+  });
+
+  it('takes the divider away with backspace when nothing is above it', () => {
+    const target = make({ type: 'doc', content: [hr, p('')] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph)');
+    expect(caret(target)).toEqual({ text: '', offset: 0 });
+  });
+
+  it('takes the divider away with delete on an empty line above it', () => {
+    const target = make({ type: 'doc', content: [p(''), hr, p('B')] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(paragraph, paragraph("B"))');
+    expect(caret(target)).toEqual({ text: '', offset: 0 });
+  });
+
+  it('takes the divider away with delete at the end of a line above it', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, p('B')] });
+    target.commands.setTextSelection(at(target, 'A', true));
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("B"))');
+    expect(caret(target)).toEqual({ text: 'A', offset: 1 });
+  });
+
+  it('takes the divider away with delete at the end of a list or task above it', () => {
+    for (const block of [bullets('One', 'Two'), tasks('One', 'Two')]) {
+      const target = make({ type: 'doc', content: [block, hr, p('B')] });
+      target.commands.setTextSelection(at(target, 'Two', true));
+      press(target, 'Delete');
+      expect(target.state.doc.childCount).toBe(2);
+      expect(target.state.doc.child(0).eq(target.schema.nodeFromJSON(block))).toBe(true);
+      expect(target.state.doc.child(1).textContent).toBe('B');
+      expect(caret(target)).toEqual({ text: 'Two', offset: 3 });
+      target.destroy();
+    }
+  });
+
+  it('takes the divider away with delete at the end of a quote, rather than moving it inside', () => {
+    const target = make({ type: 'doc', content: [quote(p('One')), hr, p('B')] });
+    target.commands.setTextSelection(at(target, 'One', true));
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(blockquote(paragraph("One")), paragraph("B"))');
+    expect(caret(target)).toEqual({ text: 'One', offset: 3 });
+  });
+
+  it('takes a divider inside a quote away with either key', () => {
+    const backspace = make({ type: 'doc', content: [quote(p('One'), hr, p(''))] });
+    backspace.commands.setTextSelection(at(backspace, ''));
+    press(backspace, 'Backspace');
+    expect(backspace.state.doc.toString()).toBe('doc(blockquote(paragraph("One"), paragraph))');
+    backspace.destroy();
+    const del = make({ type: 'doc', content: [quote(p(''), hr, p('Two'))] });
+    del.commands.setTextSelection(at(del, ''));
+    press(del, 'Delete');
+    expect(del.state.doc.toString()).toBe('doc(blockquote(paragraph, paragraph("Two")))');
+  });
+
+  it('still clears the bullet first on backspace at the start of a list under a divider', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, bullets('One')] });
+    target.commands.setTextSelection(at(target, 'One'));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), horizontalRule, paragraph("One"))');
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("One"))');
+    expect(caret(target)).toEqual({ text: 'One', offset: 0 });
+  });
+
+  it('gives the dashes back on backspace right after typing a divider', () => {
+    const target = make({ type: 'doc', content: [p('')] });
+    target.commands.setTextSelection(1);
+    type(target, '---');
+    expect(target.state.doc.firstChild?.type.name).toBe('horizontalRule');
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("---"))');
+  });
+
+  it('leaves a picked divider to be deleted as before', () => {
+    const target = make({ type: 'doc', content: [p('A'), hr, p('B')] });
+    target.commands.setNodeSelection(at(target, 'A', true) + 1);
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"), paragraph("B"))');
+  });
+});
+
+describe('deleting columns', () => {
+  const column = (...lines: string[]) => ({ type: 'column', content: lines.map(p) });
+  const layout = (...columns: unknown[]) => ({ type: 'columns', content: columns });
+  const press = (target: Editor, key: string) => {
+    const event = new KeyboardEvent('keydown', { key });
+    target.view.someProp('handleKeyDown', (handler) => handler(target.view, event));
+  };
+  // the position of the start or end of the first line holding the text, an empty one for no text
+  const at = (target: Editor, text: string, end = false) => {
+    let found = -1;
+    target.state.doc.descendants((node, pos) => {
+      if (found < 0 && node.isTextblock && node.textContent === text)
+        found = end ? pos + 1 + node.content.size : pos + 1;
+    });
+    return found;
+  };
+  const caret = (target: Editor) => {
+    const { selection } = target.state;
+    expect(selection.empty).toBe(true);
+    return { text: selection.$from.parent.textContent, offset: selection.$from.parentOffset };
+  };
+  const rect = (top: number, bottom: number) =>
+    ({ top, bottom, left: 0, right: 600, width: 600, height: bottom - top, x: 0, y: top }) as DOMRect;
+
+  it('picks the whole layout when the margin drag passes over its row, and backspace removes it', async () => {
+    const { blocksIn, selectedBlocks } = await import('./BlockSelect');
+    const target = make({
+      type: 'doc',
+      content: [p('Above'), layout(column('A'), column('B')), p('Below')],
+    });
+    // happy-dom has no layout: the line above and below sit apart from the row of columns
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const text = this.textContent ?? '';
+      if (text === 'Above') return rect(0, 20);
+      if (text === 'Below') return rect(100, 120);
+      return rect(40, 80);
+    });
+    const range = blocksIn(target.view, { top: 50, bottom: 60, left: 0, right: 600 });
+    spy.mockRestore();
+    const columnsPos = at(target, 'Above', true) + 1;
+    expect(range).toEqual({ from: columnsPos, to: columnsPos + target.state.doc.child(1).nodeSize });
+    selectBlockRange(target.view, range);
+    expect(selectedBlocks(target.state)).toEqual(range);
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("Above"), paragraph("Below"))');
+  });
+
+  it('removes picked columns, the last one left becoming plain blocks again', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'), column('C'))] });
+    const columns = target.state.doc.child(0);
+    // the first two columns picked
+    const from = 1;
+    const to = from + columns.child(0).nodeSize + columns.child(1).nodeSize;
+    selectBlockRange(target.view, { from, to });
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("C"))');
+    // one step, so one undo brings the layout back
+    target.commands.undo();
+    expect(target.state.doc.toString()).toBe(
+      'doc(columns(column(paragraph("A")), column(paragraph("B")), column(paragraph("C"))))',
+    );
+  });
+
+  it('takes a column away with every block in it, keeping the others', () => {
+    const target = make({
+      type: 'doc',
+      content: [layout(column('A', 'A2'), column('B'), column('C'))],
+    });
+    const from = at(target, 'A') - 1;
+    selectBlockRange(target.view, { from, to: at(target, 'A2', true) + 1 });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("B")), column(paragraph("C"))))');
+  });
+
+  it('removes an empty column with backspace, the caret going to the end of the column before', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'), column(''))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("A")), column(paragraph("B"))))');
+    expect(caret(target)).toEqual({ text: 'B', offset: 1 });
+  });
+
+  it('unwraps the layout when backspace empties it down to one column', () => {
+    const target = make({ type: 'doc', content: [p('X'), layout(column('A', 'A2'), column(''))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("X"), paragraph("A"), paragraph("A2"))');
+    expect(caret(target)).toEqual({ text: 'A2', offset: 2 });
+  });
+
+  it('removes an empty first column with backspace, the caret going to the next one', () => {
+    const target = make({ type: 'doc', content: [layout(column(''), column('B'), column('C'))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("B")), column(paragraph("C"))))');
+    expect(caret(target)).toEqual({ text: 'B', offset: 0 });
+  });
+
+  it('removes a whole empty layout from the keyboard', () => {
+    const target = make({ type: 'doc', content: [p('X'), layout(column(''), column(''))] });
+    target.commands.setTextSelection(at(target, ''));
+    // the first column goes and the one left is a plain empty line, which goes like any other
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("X"), paragraph)');
+    expect(caret(target)).toEqual({ text: '', offset: 0 });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("X"))');
+  });
+
+  it('removes an empty column with delete, the caret going to the start of the next one', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column(''), column('C'))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Delete');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("A")), column(paragraph("C"))))');
+    expect(caret(target)).toEqual({ text: 'C', offset: 0 });
+  });
+
+  it('keeps a column that still has other blocks, and turns an empty heading into a line first', () => {
+    const target = make({
+      type: 'doc',
+      content: [
+        layout(column('A', ''), {
+          type: 'column',
+          content: [{ type: 'heading', attrs: { level: 2 } }],
+        }),
+      ],
+    });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    expect(target.state.doc.child(0).childCount).toBe(2);
+    expect(target.state.doc.child(0).child(0).childCount).toBe(1);
+    // the heading
+    const heading = target.state.doc.child(0).child(1).child(0);
+    let headingPos = -1;
+    target.state.doc.descendants((node, pos) => {
+      if (node === heading) headingPos = pos;
+    });
+    target.commands.setTextSelection(headingPos + 1);
+    press(target, 'Backspace');
+    expect(target.state.doc.child(0).child(1).child(0).type.name).toBe('paragraph');
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("A"))');
+  });
+
+  it('removes the layout when a selection of words takes in all of it', () => {
+    const target = make({
+      type: 'doc',
+      content: [p('Above'), layout(column('A'), column('B')), p('Below')],
+    });
+    target.commands.setTextSelection({ from: at(target, 'A'), to: at(target, 'B', true) });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(paragraph("Above"), paragraph("Below"))');
+  });
+
+  it('removes the columns a selection of words takes in whole, deleting the words in the others', () => {
+    const target = make({
+      type: 'doc',
+      content: [layout(column('Alpha'), column('Beta'), column('Gamma'))],
+    });
+    target.commands.setTextSelection({ from: at(target, 'Alpha') + 2, to: at(target, 'Gamma') + 2 });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe(
+      'doc(columns(column(paragraph("Al")), column(paragraph("mma"))))',
+    );
+    expect(caret(target)).toEqual({ text: 'Al', offset: 2 });
+  });
+
+  it('leaves the layout alone when a selection of words only touches its columns', () => {
+    const target = make({ type: 'doc', content: [layout(column('Alpha'), column('Beta'))] });
+    target.commands.setTextSelection({ from: at(target, 'Alpha') + 2, to: at(target, 'Beta') + 2 });
+    press(target, 'Backspace');
+    expect(target.state.doc.child(0).type.name).toBe('columns');
+    expect(target.state.doc.child(0).childCount).toBe(2);
+  });
+
+  it('deletes only the words when every word of one column is picked, keeping the column', () => {
+    const target = make({ type: 'doc', content: [layout(column('Hello'), column('B'))] });
+    // a double click on the only word of the column
+    target.commands.setTextSelection({ from: at(target, 'Hello'), to: at(target, 'Hello', true) });
+    press(target, 'Backspace');
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph), column(paragraph("B"))))');
+    const lines = make({ type: 'doc', content: [layout(column('A', 'A2'), column('B'))] });
+    lines.commands.setTextSelection({ from: at(lines, 'A'), to: at(lines, 'A2', true) });
+    press(lines, 'Delete');
+    expect(lines.state.doc.toString()).toBe('doc(columns(column(paragraph), column(paragraph("B"))))');
+  });
+
+  it('removes the column of a block deleted from the block menu when it was the only one', async () => {
+    const { removeBlocks } = await import('./ColumnGrip');
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'), column('C'))] });
+    const pos = at(target, 'B') - 1;
+    const node = target.state.doc.nodeAt(pos)!;
+    target.view.dispatch(removeBlocks(target.state.tr, pos, pos + node.nodeSize));
+    expect(target.state.doc.toString()).toBe('doc(columns(column(paragraph("A")), column(paragraph("C"))))');
+  });
+
+  it('no longer writes the column count on the row, which went stale when a column was removed', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'), column(''))] });
+    target.commands.setTextSelection(at(target, ''));
+    press(target, 'Backspace');
+    const row = target.view.dom.querySelector('.columns') as HTMLElement;
+    expect(row.querySelectorAll(':scope > .column')).toHaveLength(2);
+    expect(row.getAttribute('style') ?? '').not.toContain('--columns');
+  });
+});
+
+describe('resizing columns', () => {
+  const column = (text: string, width?: number) => ({
+    type: 'column',
+    ...(width === undefined ? {} : { attrs: { width } }),
+    content: [p(text)],
+  });
+  const layout = (...columns: unknown[]) => ({ type: 'columns', content: columns });
+  const widths = (target: Editor) => {
+    const found: unknown[] = [];
+    target.state.doc.descendants((node) => {
+      if (node.type.name === 'column') found.push(node.attrs.width);
+    });
+    return found;
+  };
+  const box = (left: number, right: number, top = 0, bottom = 100) =>
+    ({ left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top }) as DOMRect;
+  // happy-dom has no layout: two columns 300 pixels wide with a gap of 28 between them
+  const layoutBoxes = () =>
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-column')) {
+        const first = this.parentElement?.firstElementChild === this;
+        return first ? box(0, 300) : box(328, 628);
+      }
+      if (this.hasAttribute('data-columns')) return box(0, 628);
+      return box(0, 700, -50, 500);
+    });
+  const pointer = (type: string, clientX: number) =>
+    new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY: 50 });
+
+  it('shows a column its width and reads it back from html', () => {
+    const target = make({ type: 'doc', content: [layout(column('A', 1.25), column('B'))] });
+    const [first, second] = Array.from(target.view.dom.querySelectorAll<HTMLElement>('.column'));
+    expect(first!.getAttribute('data-width')).toBe('1.25');
+    expect(first!.style.getPropertyValue('--column-width')).toBe('1.25');
+    expect(second!.hasAttribute('data-width')).toBe(false);
+    target.commands.setContent(
+      '<div data-columns><div data-column data-width="0.7"><p>A</p></div><div data-column><p>B</p></div></div>',
+    );
+    expect(widths(target)).toEqual([0.7, null]);
+  });
+
+  it('shares the room of the two columns beside the line and keeps the others', async () => {
+    const { resizedShares } = await import('./ColumnResize');
+    expect(resizedShares([1, 1], 0, [300, 300], 60)).toEqual([1.2, 0.8]);
+    expect(resizedShares([1, 1, 1], 1, [200, 200, 200], -50)).toEqual([1, 0.75, 1.25]);
+    // never narrower than 80 pixels
+    const [left, right] = resizedShares([1, 1], 0, [300, 300], 1000);
+    expect(left! / right!).toBeCloseTo(520 / 80);
+  });
+
+  it('keeps an even share as none, so a row dragged back to even writes the file as it was', async () => {
+    const { setColumnShares } = await import('./ColumnResize');
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    target.view.dispatch(setColumnShares(target.state.tr, 0, [1.2, 0.8]));
+    expect(widths(target)).toEqual([1.2, 0.8]);
+    target.view.dispatch(setColumnShares(target.state.tr, 0, [1, 1]));
+    expect(widths(target)).toEqual([null, null]);
+    target.view.dispatch(setColumnShares(target.state.tr, 0, [1.5, 0.5]));
+    target.view.dispatch(setColumnShares(target.state.tr, 0, null));
+    expect(widths(target)).toEqual([null, null]);
+  });
+
+  it('resizes the columns by dragging the line between them, in one step that one undo takes back', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    const host = target.view.dom.parentElement!;
+    const divider = host.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    expect(divider.classList.contains('is-visible')).toBe(true);
+    divider.dispatchEvent(pointer('pointerdown', 314));
+    window.dispatchEvent(pointer('pointermove', 374));
+    // the columns follow the line with nothing changed in the page yet
+    const first = target.view.dom.querySelector<HTMLElement>('.column')!;
+    expect(first.style.getPropertyValue('--column-preview')).toBe('1.2');
+    expect(widths(target)).toEqual([null, null]);
+    window.dispatchEvent(pointer('pointerup', 374));
+    spy.mockRestore();
+    expect(widths(target)).toEqual([1.2, 0.8]);
+    expect(
+      target.view.dom.querySelector<HTMLElement>('.column')!.style.getPropertyValue('--column-preview'),
+    ).toBe('');
+    target.commands.undo();
+    expect(widths(target)).toEqual([null, null]);
+  });
+
+  it('leaves the columns as they were when escape is pressed during a drag', () => {
+    const target = make({ type: 'doc', content: [layout(column('A', 1.5), column('B', 0.5))] });
+    const host = target.view.dom.parentElement!;
+    const divider = host.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    divider.dispatchEvent(pointer('pointerdown', 314));
+    window.dispatchEvent(pointer('pointermove', 250));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    window.dispatchEvent(pointer('pointerup', 250));
+    spy.mockRestore();
+    expect(widths(target)).toEqual([1.5, 0.5]);
+    const first = target.view.dom.querySelector<HTMLElement>('.column')!;
+    expect(first.style.getPropertyValue('--column-preview')).toBe('');
+    expect(first.style.getPropertyValue('--column-width')).toBe('1.5');
+  });
+
+  it('makes the columns even again on a double click of the line', () => {
+    const target = make({ type: 'doc', content: [layout(column('A', 1.5), column('B', 0.5))] });
+    const host = target.view.dom.parentElement!;
+    const divider = host.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 314, clientY: 50 }));
+    spy.mockRestore();
+    expect(widths(target)).toEqual([null, null]);
+  });
+
+  it('shows no line over a column or between columns stacked in a narrow pane', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    const divider = target.view.dom.parentElement!.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.hasAttribute('data-column'))
+        return this.parentElement?.firstElementChild === this ? box(0, 600, 0, 40) : box(0, 600, 40, 80);
+      return box(0, 600, 0, 80);
+    });
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 300, clientY: 40 }));
+    spy.mockRestore();
+    expect(divider.classList.contains('is-visible')).toBe(false);
+  });
+
+  it('carries the width of a column along when it moves among the others', async () => {
+    const { moveColumn } = await import('./ColumnGrip');
+    const target = make({ type: 'doc', content: [layout(column('A', 1.5), column('B', 0.5))] });
+    moveColumn(target.state, target.view.dispatch, 2, 1);
+    expect(target.state.doc.child(0).child(0).textContent).toBe('B');
+    expect(widths(target)).toEqual([0.5, 1.5]);
+  });
+
+  it('shows no line while words are picked across the columns with the button held', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    const divider = target.view.dom.parentElement!.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50, buttons: 1 }));
+    expect(divider.classList.contains('is-visible')).toBe(false);
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    spy.mockRestore();
+    expect(divider.classList.contains('is-visible')).toBe(true);
+  });
+
+  it('leaves no line behind when a drag is let go away from the page', () => {
+    const target = make({ type: 'doc', content: [layout(column('A'), column('B'))] });
+    const host = target.view.dom.parentElement!;
+    const divider = host.querySelector<HTMLElement>('.column-divider')!;
+    const row = target.view.dom.querySelector<HTMLElement>('.columns')!;
+    const spy = layoutBoxes();
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 314, clientY: 50 }));
+    divider.dispatchEvent(pointer('pointerdown', 314));
+    window.dispatchEvent(pointer('pointermove', 374));
+    host.dispatchEvent(new MouseEvent('mouseleave'));
+    // still shown while it is dragged
+    expect(divider.classList.contains('is-visible')).toBe(true);
+    window.dispatchEvent(pointer('pointerup', 900));
+    spy.mockRestore();
+    expect(widths(target)).toEqual([1.2, 0.8]);
+    expect(divider.classList.contains('is-visible')).toBe(false);
+  });
+});
+
+describe('a button block', () => {
+  it('puts the blocks of its insert steps in the order of the steps', async () => {
+    const { blockInserter } = await import('./ButtonBlock');
+    const source = 'label: Go\nsteps: []';
+    const target = make({
+      type: 'doc',
+      content: [
+        p('a'),
+        { type: 'codeBlock', attrs: { language: 'button' }, content: [{ type: 'text', text: source }] },
+        p('z'),
+      ],
+    });
+    const insert = blockInserter(target, 3, source, () => null);
+    insert('one', false);
+    insert('two\n\nthree', false);
+    insert('top', true);
+    insert('four', false);
+    const blocks = (json(target).content ?? []).map((node) =>
+      node.type === 'codeBlock' ? 'button' : (node.content?.[0] as { text?: string } | undefined)?.text,
+    );
+    expect(blocks).toEqual(['a', 'top', 'button', 'one', 'two', 'three', 'four', 'z']);
+  });
+});

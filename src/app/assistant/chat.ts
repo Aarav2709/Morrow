@@ -11,7 +11,7 @@ import { assistantRules } from './rules';
 import { SELECTION_TOOL, selectionContext } from './selection';
 import { pageReadBy, runTool, TOOL_SPECS } from './tools';
 import { picturesOn } from './vision';
-import type { AssistantImage } from '../platform/desktop';
+import type { AssistantImage, AssistantTurnResult } from '../platform/desktop';
 import type { AppliedChange, Proposal, ToolCall } from './tools';
 import { t } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -22,7 +22,8 @@ const MAX_STEPS = 16;
 export type ChatItem =
   | { kind: 'user'; id: string; text: string }
   | { kind: 'assistant'; id: string; text: string }
-  | { kind: 'note'; id: string; text: string; tone: 'info' | 'error' }
+  // newChat offers to start over, when the conversation has grown too long for the model
+  | { kind: 'note'; id: string; text: string; tone: 'info' | 'error'; newChat?: boolean }
   | {
       kind: 'tool';
       id: string;
@@ -162,6 +163,22 @@ export function useChat(): ChatState {
     },
     () => state,
   );
+}
+
+// a conversation that outgrew the model is told in the chosen language, with a way to start over
+export function failureNote(result: Extract<AssistantTurnResult, { ok: false }>): ChatItem {
+  const tone = stopped ? 'info' : 'error';
+  if (result.code === 'context')
+    return { kind: 'note', id: nextId(), text: t('assistant.contextFull'), tone, newChat: true };
+  if (result.code === 'contextLikely')
+    return {
+      kind: 'note',
+      id: nextId(),
+      text: t('assistant.contextLikely', { status: String(result.status ?? '') }),
+      tone,
+      newChat: true,
+    };
+  return { kind: 'note', id: nextId(), text: result.error, tone };
 }
 
 export function newChat(): void {
@@ -342,7 +359,7 @@ export async function sendMessage(text: string): Promise<void> {
       });
       currentTurn = null;
       if (!result.ok) {
-        push({ kind: 'note', id: nextId(), text: result.error, tone: stopped ? 'info' : 'error' });
+        push(failureNote(result));
         return;
       }
       history = result.history;

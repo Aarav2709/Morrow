@@ -390,6 +390,102 @@ describe('databases and journals in files', () => {
     await reopened.close();
   });
 
+  it('saves unique ids as they show and the next number in the database, without rewriting other rows', async () => {
+    const vault = new MemoryVault();
+    const session = await open(vault);
+    const database = {
+      properties: [{ id: 'code', name: 'ID', type: 'uniqueId' as const, options: [], prefix: 'BUG' }],
+      views: [],
+    };
+    await run(session, {
+      type: 'page.create',
+      id: 'db',
+      parentId: null,
+      now: 1,
+      title: 'Bugs',
+      kind: 'database',
+      database,
+    });
+    await run(session, { type: 'page.create', id: 'a', parentId: 'db', now: 2, title: 'Crash' });
+    await run(session, { type: 'page.create', id: 'b', parentId: 'db', now: 3, title: 'Typo' });
+    expect(vault.text('Bugs/Crash.md')).toBe('---\nID: BUG-1\n---\n');
+    expect(vault.text('Bugs/Typo.md')).toBe('---\nID: BUG-2\n---\n');
+    expect(vault.text('Bugs.md')).toContain('nextNumber: 3');
+
+    // a new row writes itself and the database's count, the other rows' files are left alone
+    const written: string[] = [];
+    const apply = vault.apply.bind(vault);
+    vault.apply = async (ops) => {
+      for (const op of ops) if ('path' in op) written.push(op.path);
+      return apply(ops);
+    };
+    await run(session, { type: 'page.trash', id: 'b', now: 4 });
+    await run(session, { type: 'page.deleteForever', id: 'b' });
+    written.length = 0;
+    await run(session, { type: 'page.create', id: 'c', parentId: 'db', now: 5, title: 'Slow' });
+    expect(written.filter((path) => path.endsWith('.md')).sort()).toEqual(['Bugs.md', 'Bugs/Slow.md']);
+    expect(vault.text('Bugs/Slow.md')).toBe('---\nID: BUG-3\n---\n');
+    await session.close();
+
+    // the count comes back from the file, so a deleted row's number is not given again
+    const reopened = await open(vault);
+    expect(reopened.getState().pages.c!.properties.code).toBe(3);
+    await run(reopened, { type: 'page.trash', id: 'c', now: 6 });
+    await run(reopened, { type: 'page.deleteForever', id: 'c' });
+    await run(reopened, { type: 'page.create', id: 'd', parentId: 'db', now: 7, title: 'Leak' });
+    expect(vault.text('Bugs/Leak.md')).toBe('---\nID: BUG-4\n---\n');
+
+    // a new prefix is written into every row
+    const current = reopened.getState().pages.db!.database!;
+    await run(reopened, {
+      type: 'database.set',
+      id: 'db',
+      database: { ...current, properties: [{ ...current.properties[0]!, prefix: 'ISSUE' }] },
+      now: 8,
+    });
+    expect(vault.text('Bugs/Crash.md')).toBe('---\nID: ISSUE-1\n---\n');
+    await reopened.close();
+  });
+
+  it('keeps created and edited times out of row files, leaving a key of the same name alone', async () => {
+    const vault = new MemoryVault();
+    const session = await open(vault);
+    await run(session, {
+      type: 'page.create',
+      id: 'db',
+      parentId: null,
+      now: 1,
+      title: 'Bugs',
+      kind: 'database',
+      database: {
+        properties: [
+          { id: 'made', name: 'Created', type: 'createdTime', options: [] },
+          { id: 'changed', name: 'Edited', type: 'editedTime', options: [] },
+          { id: 'notes', name: 'Notes', type: 'text', options: [] },
+        ],
+        views: [],
+      },
+    });
+    await run(session, { type: 'page.create', id: 'a', parentId: 'db', now: 2, title: 'Crash' });
+    await run(session, { type: 'page.setProperties', id: 'a', values: { notes: 'hi' }, now: 3 });
+    expect(vault.text('Bugs/Crash.md')).toBe('---\nNotes: hi\n---\n');
+    expect(vault.text('Bugs.md')).toContain('type: createdTime');
+    expect(vault.text('Bugs.md')).toContain('type: editedTime');
+    await session.close();
+
+    // another app wrote a key called Created, it stays as it was when the row is edited in morrow
+    vault.external({ 'Bugs/Crash.md': '---\nCreated: 2020-01-01\nNotes: hi\n---\n' });
+    const reopened = await open(vault);
+    const database = reopened.getState().pages.db!.database!;
+    expect(database.properties.map((prop) => prop.type)).toEqual(['createdTime', 'editedTime', 'text']);
+    // the created time is still the one morrow kept, not the key or the file's
+    expect(reopened.getState().pages.a!.createdAt).toBe(2);
+    await run(reopened, { type: 'page.setProperties', id: 'a', values: { notes: 'bye' }, now: 9 });
+    expect(vault.text('Bugs/Crash.md')).toBe('---\nCreated: 2020-01-01\nNotes: bye\n---\n');
+    expect(reopened.getState().pages.a!.updatedAt).toBe(9);
+    await reopened.close();
+  });
+
   it('names daily notes by date and titles them in words', async () => {
     const vault = new MemoryVault({
       'Journal.md': '---\nkind: journal\n---\n',
@@ -539,6 +635,52 @@ describe('where new pictures and files go', () => {
     } as Command);
     expect(vault.text('Cooking/Quince.md')).toContain('![](attachments/x.png)');
     await session.close();
+  });
+
+  it('keeps the files of a files property in a row working when their folder is renamed with its page', async () => {
+    const vault = new MemoryVault({
+      'Recipes.md': 'All recipes\n',
+      'Recipes/attachments/x.png': 'PNG',
+      'Recipes/attachments/menu.pdf': 'PDF',
+    });
+    const session = await open(vault);
+    const database = {
+      properties: [{ id: 'files', name: 'Files', type: 'files' as const, options: [] }],
+      views: [],
+    };
+    await run(session, {
+      type: 'page.create',
+      id: 'db',
+      parentId: null,
+      now: 1,
+      title: 'Dishes',
+      kind: 'database',
+    });
+    await run(session, { type: 'database.set', id: 'db', database, now: 2 });
+    await run(session, { type: 'page.create', id: 'row', parentId: 'db', now: 3, title: 'Tart' });
+    // put in with the pdf first, and kept in that order
+    await run(session, {
+      type: 'page.setProperties',
+      id: 'row',
+      values: { files: ['Recipes/attachments/menu.pdf', 'Recipes/attachments/x.png'] },
+      now: 4,
+    });
+    expect(vault.text('Dishes/Tart.md')).toBe(
+      '---\nFiles:\n  - "[[Recipes/attachments/menu.pdf]]"\n  - "[[Recipes/attachments/x.png]]"\n---\n',
+    );
+    await run(session, { type: 'page.rename', id: idOf(session, 'Recipes'), title: 'Cooking', now: 5 });
+    expect(vault.text('Cooking/attachments/x.png')).toBe('PNG');
+    // the row points at where its files went, still in its order
+    expect(vault.text('Dishes/Tart.md')).toBe(
+      '---\nFiles:\n  - "[[Cooking/attachments/menu.pdf]]"\n  - "[[Cooking/attachments/x.png]]"\n---\n',
+    );
+    const reopened = await open(vault);
+    expect(reopened.getState().pages.row!.properties.files).toEqual([
+      'Cooking/attachments/menu.pdf',
+      'Cooking/attachments/x.png',
+    ]);
+    await session.close();
+    await reopened.close();
   });
 
   it('never makes a page of a folder of pictures beside notes, even an empty one', async () => {

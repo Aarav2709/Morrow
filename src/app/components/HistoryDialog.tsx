@@ -12,6 +12,7 @@ import type { PageId, PageMeta, PropValue, Snapshot, WorkspaceState } from '../.
 import { createExtensions } from '../editor/extensions';
 import { restoreVersion } from '../operations';
 import { fileUrl } from '../platform/attachments';
+import { usePreferences } from '../platform/preferences';
 import { closeDialog, toast } from '../ui';
 import { getSession, useWorkspace } from '../workspace';
 import { Dialog, relativeTime } from './primitives';
@@ -49,7 +50,8 @@ function propertyText(
   const lines: string[] = [];
   for (const prop of findDatabaseOf(state, page)?.database?.properties ?? []) {
     const value = properties[prop.id];
-    if (value !== undefined && value !== null) lines.push(`${prop.name}: ${formatValue(prop, value)}`);
+    if (value !== undefined && value !== null)
+      lines.push(`${prop.name}: ${formatValue(prop, value, dateLocale())}`);
   }
   for (const [key, value] of Object.entries(extra))
     lines.push(`${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`);
@@ -58,6 +60,7 @@ function propertyText(
 
 export function HistoryDialog({ pageId }: { pageId: PageId }) {
   const state = useWorkspace();
+  const prefs = usePreferences();
   const page = state.pages[pageId];
   const [versions, setVersions] = useState<Snapshot[] | null>(null);
   const [selected, setSelected] = useState(0);
@@ -168,7 +171,8 @@ export function HistoryDialog({ pageId }: { pageId: PageId }) {
               );
             })}
           </ul>
-          <div className="history-preview">
+          {/* the writing font is a class on an ancestor of the text, as on a page, so a version reads in it too */}
+          <div className={`history-preview font-${prefs.font}`}>
             <div className="segmented history-mode" role="radiogroup" aria-label={t('common.show')}>
               {(['changes', 'version'] as const).map((value) => (
                 <button

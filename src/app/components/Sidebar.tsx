@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Archive,
+  Bell,
   CalendarDays,
   CheckSquare,
   ChevronDown,
@@ -27,6 +28,7 @@ import {
   Table2,
   Trash2,
   Paperclip,
+  Vault,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -53,10 +55,11 @@ import {
   useSidebarSections,
 } from '../sidebarSections';
 import { useReviewLog } from '../review';
+import { useUnreadCount } from '../notifications';
 import { formatShortcut, runAction } from '../actions';
 import { t, useTranslation } from '../i18n';
 import { canOpenFolders, desktop } from '../platform/desktop';
-import { useVaultName } from '../platform/vault';
+import { useVaultLook, vaultIcon } from '../platform/vault';
 import { chooseVaultFolder, createVault, switchVault } from '../vaults';
 import { getSession } from '../workspace';
 import { createPage, expandPage, importMarkdown, movePage, toggleFavorite, trashPage } from '../operations';
@@ -129,6 +132,7 @@ function NavItem({
   onClick,
   hint,
   count,
+  badge,
 }: {
   icon: LucideIcon;
   label: string;
@@ -136,6 +140,8 @@ function NavItem({
   onClick: () => void;
   hint?: string;
   count?: number;
+  // a count that asks to be looked at, such as unread notifications, in the accent rather than muted
+  badge?: { count: number; label: string };
 }) {
   return (
     <button
@@ -147,13 +153,18 @@ function NavItem({
       <Icon size={16} strokeWidth={1.75} />
       <span className="nav-label">{label}</span>
       {count !== undefined && count > 0 && <span className="nav-count">{count}</span>}
+      {badge && badge.count > 0 && (
+        <span className="nav-badge" aria-label={badge.label}>
+          {badge.count > 99 ? '99+' : badge.count}
+        </span>
+      )}
       {hint && <kbd className="nav-hint">{hint}</kbd>}
     </button>
   );
 }
 
 export function Sidebar() {
-  const { t } = useTranslation();
+  const { t, tp } = useTranslation();
   // the sidebar catches up just after typing, so its counts and tree never hold up a keystroke
   const state = useDeferredValue(useWorkspace());
   const route = useActiveRoute();
@@ -191,13 +202,14 @@ export function Sidebar() {
   const reviewLog = useReviewLog();
   const cards = useMemo(() => collectCards(state), [state]);
   const dueCount = useMemo(() => dueCards(cards, reviewLog, new Date()).length, [cards, reviewLog]);
+  const unread = useUnreadCount();
   const [newMenu, setNewMenu] = useState<HTMLElement | null>(null);
   const [vaultMenu, setVaultMenu] = useState<{
     anchor: HTMLElement;
-    recent: Array<{ path: string; name: string; exists: boolean }>;
+    recent: Array<{ path: string; name: string; icon?: string | null; exists: boolean }>;
   } | null>(null);
   const location = getSession().location;
-  const shownVaultName = useVaultName(location);
+  const { name: shownVaultName, icon: shownVaultIcon } = useVaultLook(location);
   // the journal is lit for its own view and for any daily note open
   const inJournal =
     route.name === 'journal' ||
@@ -502,6 +514,15 @@ export function Sidebar() {
         onClick={go(() => navigate({ name: 'trash' }))}
       />
     ),
+    notifications: shown('notifications') && (
+      <NavItem
+        icon={Bell}
+        label={t('sidebar.notifications')}
+        active={route.name === 'notifications'}
+        badge={{ count: unread, label: tp('notifications.unread', unread, { count: unread }) }}
+        onClick={go(() => navigate({ name: 'notifications' }))}
+      />
+    ),
     settings: (
       <NavItem icon={Settings} label={t('settings.title')} onClick={() => openDialog({ kind: 'settings' })} />
     ),
@@ -525,7 +546,13 @@ export function Sidebar() {
               void desktop?.vault?.state().then((vaults) => setVaultMenu({ anchor, recent: vaults.recent }));
             }}
           >
-            <Logo size={20} />
+            {shownVaultIcon ? (
+              <span className="brand-icon" aria-hidden>
+                <Emoji emoji={shownVaultIcon} />
+              </span>
+            ) : (
+              <Logo size={20} />
+            )}
             <span className="brand-name">{shownVaultName}</span>
             <ChevronDown size={13} className="brand-chevron" />
           </button>
@@ -610,6 +637,9 @@ export function Sidebar() {
               .filter((item) => item.exists)
               .map((item) => ({
                 label: item.name,
+                // each vault has an icon, its own or a plain one, so its name lines up with the rows below
+                icon: Vault,
+                emoji: vaultIcon(item.icon),
                 checked: item.path === location,
                 onSelect: () => {
                   if (item.path !== location) void switchVault(item.path);

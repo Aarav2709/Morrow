@@ -6,6 +6,11 @@ export interface CalendarEvent {
   date: string;
   // hh:mm when the event has a time of day
   time: string | null;
+  // the day it runs to and the time it ends, when it lasts more than a day or has an end time
+  end?: string | null;
+  endTime?: string | null;
+  // the time zone its times are in, such as Europe/Lisbon, the reader's own when missing
+  timeZone?: string | null;
   title: string;
   description: string;
   uid: string;
@@ -49,13 +54,20 @@ export function eventsToIcs(name: string, events: CalendarEvent[], now = new Dat
   ];
   for (const event of events) {
     lines.push('BEGIN:VEVENT', `UID:${event.uid}`, `DTSTAMP:${stamp}`);
+    const last = event.end && event.end >= event.date ? event.end : null;
     if (event.time) {
-      // a time of day is local time, the way it was written in the page
-      lines.push(`DTSTART:${compact(event.date)}T${event.time.replace(':', '')}00`);
+      // a time of day is local time, the way it was written in the page, or the time in the zone it is in
+      const zone = event.timeZone ? `;TZID=${event.timeZone}` : '';
+      const at = (day: string, time: string) => `${compact(day)}T${time.replace(':', '')}00`;
+      lines.push(`DTSTART${zone}:${at(event.date, event.time)}`);
+      if (last && event.endTime) lines.push(`DTEND${zone}:${at(last, event.endTime)}`);
+      else if (last) lines.push(`DTEND${zone}:${at(nextDay(last), '00:00')}`);
+      else if (event.endTime && event.endTime > event.time)
+        lines.push(`DTEND${zone}:${at(event.date, event.endTime)}`);
     } else {
       lines.push(
         `DTSTART;VALUE=DATE:${compact(event.date)}`,
-        `DTEND;VALUE=DATE:${compact(nextDay(event.date))}`,
+        `DTEND;VALUE=DATE:${compact(nextDay(last ?? event.date))}`,
       );
     }
     lines.push(`SUMMARY:${escapeText(event.title)}`);

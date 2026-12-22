@@ -146,11 +146,11 @@ export function sampleCommands(newId: () => PageId, now: number): Command[] {
       {
         id: status,
         name: 'Status',
-        type: 'select',
+        type: 'status',
         options: [
-          { id: next, name: 'Next', color: 'gray' },
-          { id: reading, name: 'Reading', color: 'blue' },
-          { id: finished, name: 'Finished', color: 'green' },
+          { id: next, name: 'Next', color: 'gray', group: 'todo' },
+          { id: reading, name: 'Reading', color: 'blue', group: 'doing' },
+          { id: finished, name: 'Finished', color: 'green', group: 'done' },
         ],
       },
       { id: rating, name: 'Rating', type: 'number', options: [] },

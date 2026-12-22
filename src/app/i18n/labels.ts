@@ -1,6 +1,14 @@
 // names the core layer keeps in english, translated where they are shown
 import { VIEW_LABELS } from '../../core/database';
-import type { ColorName, FilterOp, PropType, ViewDef, ViewType } from '../../core/model';
+import type {
+  ColorName,
+  FilterOp,
+  NumberFormat,
+  PropType,
+  StatusGroup,
+  ViewDef,
+  ViewType,
+} from '../../core/model';
 import { t } from './index';
 import type { TranslationKey } from './types';
 
@@ -15,6 +23,15 @@ const PROP: Record<PropType, TranslationKey> = {
   files: 'database.typeFiles',
   relation: 'database.typeRelation',
   formula: 'database.typeFormula',
+  status: 'database.typeStatus',
+  uniqueId: 'database.typeUniqueId',
+  email: 'database.typeEmail',
+  phone: 'database.typePhone',
+  place: 'database.typePlace',
+  createdTime: 'database.typeCreatedTime',
+  editedTime: 'database.typeEditedTime',
+  rollup: 'database.typeRollup',
+  button: 'database.typeButton',
 };
 
 const VIEW: Record<ViewType, TranslationKey> = {
@@ -26,6 +43,7 @@ const VIEW: Record<ViewType, TranslationKey> = {
   dashboard: 'database.viewDashboard',
   timeline: 'database.viewTimeline',
   form: 'database.viewForm',
+  chart: 'database.viewChart',
 };
 
 const FILTER: Record<FilterOp, TranslationKey> = {
@@ -56,9 +74,32 @@ const COLOR: Record<ColorName, TranslationKey> = {
   lime: 'colors.lime',
 };
 
+const NUMBER_FORMAT: Record<NumberFormat, TranslationKey> = {
+  number: 'database.formatNumber',
+  commas: 'database.formatCommas',
+  percent: 'database.formatPercent',
+  dollar: 'database.formatDollar',
+  real: 'database.formatReal',
+  euro: 'database.formatEuro',
+  pound: 'database.formatPound',
+  yen: 'database.formatYen',
+};
+
+const STATUS_GROUP: Record<StatusGroup, TranslationKey> = {
+  todo: 'database.statusTodo',
+  doing: 'database.statusDoing',
+  done: 'database.statusDone',
+};
+
 export const propLabel = (type: PropType): string => t(PROP[type]);
+export const statusGroupLabel = (group: StatusGroup): string => t(STATUS_GROUP[group]);
+export const numberFormatLabel = (format: NumberFormat): string => t(NUMBER_FORMAT[format]);
 export const viewLabel = (type: ViewType): string => t(VIEW[type]);
-export const filterLabel = (op: FilterOp): string => t(FILTER[op]);
+// a date or a row's created or edited time comes after or before a day rather than being greater or less
+export const filterLabel = (op: FilterOp, type?: PropType | 'title'): string =>
+  (op === 'gt' || op === 'lt') && (type === 'date' || type === 'createdTime' || type === 'editedTime')
+    ? t(op === 'gt' ? 'database.filterAfter' : 'database.filterBefore')
+    : t(FILTER[op]);
 export const colorLabel = (color: ColorName): string => t(COLOR[color]);
 
 // a view still called by its english default shows that name translated, a name someone typed stays as typed

@@ -1,6 +1,7 @@
 import {
   Archive,
   ArchiveRestore,
+  Bell,
   CalendarDays,
   CalendarPlus,
   CheckSquare,
@@ -14,6 +15,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { eventsToIcs } from '../../core/ics';
 import type { CalendarEvent } from '../../core/ics';
+import { feedKey } from '../../core/icsReminders';
 import { displayTitle } from '../../core/model';
 import type { PageId, WorkspaceState } from '../../core/model';
 import { collectTasks, tasksByDay } from '../../core/tasks';
@@ -31,14 +33,17 @@ import {
   importCalendarFile,
   refreshCalendars,
   removeCalendar,
+  setFeedReminders,
+  useCalendarReminders,
   useCalendars,
 } from '../calendars';
 import { pickFiles, saveFile } from '../platform/files';
 import { toast } from '../ui';
 import { Popover } from './Popover';
+import { ReminderOffsets } from './ReminderOffsets';
 import { TasksCalendar } from './TasksCalendar';
 import { describeDate, describeTime } from '../editor/Structure';
-import type { CalendarMode } from './TasksCalendar';
+import type { CalendarFocus, CalendarMode } from './TasksCalendar';
 
 function pathOf(state: WorkspaceState, id: PageId): string {
   return ancestorsOf(state.pages, id)
@@ -138,10 +143,14 @@ function readLayout(): TaskLayout {
   }
 }
 
-export function TasksView() {
+// focus opens the calendar on a day, from a notification of an event on it
+export function TasksView({ focus = null }: { focus?: CalendarFocus | null }) {
   const state = useWorkspace();
   const [filter, setFilter] = useState<TaskFilter>('open');
-  const [layout, setLayoutState] = useState<TaskLayout>(readLayout);
+  const [layout, setLayoutState] = useState<TaskLayout>(() => {
+    const saved = readLayout();
+    return focus && saved === 'list' ? 'month' : saved;
+  });
   const [calendarsMenu, setCalendarsMenu] = useState<HTMLElement | null>(null);
   const all = useMemo(() => collectTasks(state), [state]);
   const shown = all.filter((task) =>
@@ -228,7 +237,7 @@ export function TasksView() {
             </Popover>
           )}
           {layout !== 'list' ? (
-            <TasksCalendar mode={layout} tasks={all} state={state} />
+            <TasksCalendar mode={layout} tasks={all} state={state} focus={focus} />
           ) : shown.length === 0 ? (
             <div className="empty-state compact">
               <CheckSquare size={24} strokeWidth={1.5} />
@@ -253,6 +262,7 @@ export function TasksView() {
 // the tasks with a date taken out as an .ics file for those apps
 function CalendarsPanel({ tasks, state }: { tasks: TaskRef[]; state: WorkspaceState }) {
   const calendars = useCalendars();
+  const rules = useCalendarReminders();
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const follow = async () => {
@@ -296,23 +306,40 @@ function CalendarsPanel({ tasks, state }: { tasks: TaskRef[]; state: WorkspaceSt
         <ul className="calendars-list">
           {calendars.map((calendar) => (
             <li key={calendar.id}>
-              <span className="calendars-name">
-                {calendar.name}
-                <span className="link-row-path">
-                  {calendar.url
-                    ? t('tasks.calendarFollowed', { count: calendar.events.length })
-                    : t('tasks.calendarImported', { count: calendar.events.length })}
+              <span className="calendars-row">
+                <span className="calendars-name">
+                  {calendar.name}
+                  <span className="link-row-path">
+                    {calendar.url
+                      ? t('tasks.calendarFollowed', { count: calendar.events.length })
+                      : t('tasks.calendarImported', { count: calendar.events.length })}
+                  </span>
                 </span>
+                <button
+                  type="button"
+                  className="icon-button small"
+                  aria-label={t('tasks.removeCalendar', { name: calendar.name })}
+                  title={t('tasks.removeCalendar', { name: calendar.name })}
+                  onClick={() => void removeCalendar(calendar.id)}
+                >
+                  <X size={14} />
+                </button>
               </span>
-              <button
-                type="button"
-                className="icon-button small"
-                aria-label={t('tasks.removeCalendar', { name: calendar.name })}
-                title={t('tasks.removeCalendar', { name: calendar.name })}
-                onClick={() => void removeCalendar(calendar.id)}
+              {/* reminders for every event of the calendar, kept beside it so the events stay as sent */}
+              <span
+                className="calendars-reminders"
+                role="group"
+                aria-label={t('tasks.calendarRemindersFor', { name: calendar.name })}
               >
-                <X size={14} />
-              </button>
+                <Bell size={13} aria-hidden="true" />
+                <span className="muted">{t('tasks.calendarReminders')}</span>
+                <ReminderOffsets
+                  value={rules.feeds[feedKey(calendar)]?.default ?? []}
+                  onChange={(minutes) => void setFeedReminders(calendar, minutes)}
+                  // a calendar of holidays or birthdays has only whole days, offered as days before at 9:00
+                  allDay={calendar.events.length > 0 && calendar.events.every((event) => !event.time)}
+                />
+              </span>
             </li>
           ))}
         </ul>

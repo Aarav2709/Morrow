@@ -1,9 +1,21 @@
 // how one page maps to its markdown file: frontmatter for metadata, the body for content
+import { automationToYaml } from '../automations';
+import { buttonToYaml } from '../buttons';
 import { dailyTitle, parseDateKey } from '../daily';
+import { readDateText } from '../dates';
 import { isRecord } from '../doc';
 import { normalizeDatabase } from '../migrations';
-import { AUTO_COLORS, displayTitle, MAX_ICON_LENGTH, MAX_TITLE_LENGTH, validCover } from '../model';
-import type { DatabaseDef, PageKind, PageMeta, PropDef, PropValue, SelectOption } from '../model';
+import {
+  AUTO_COLORS,
+  COMPUTED_TYPES,
+  displayTitle,
+  MAX_ICON_LENGTH,
+  MAX_TITLE_LENGTH,
+  validCover,
+} from '../model';
+import type { ChartDef, DatabaseDef, PageKind, PageMeta, PropDef, PropValue, SelectOption } from '../model';
+import { guessStatusGroup } from '../status';
+import { formatUniqueId, parseUniqueId } from '../uniqueId';
 import {
   findKey,
   joinFrontmatter,
@@ -155,18 +167,23 @@ export function renderPageText(
 
 export function writeProperty(prop: PropDef, value: PropValue | undefined): unknown {
   if (value === null || value === undefined || value === '') return undefined;
+  // computed every time, never written
+  if (COMPUTED_TYPES.has(prop.type)) return undefined;
   switch (prop.type) {
     case 'number':
       return typeof value === 'number' ? value : undefined;
+    // as it shows, TASK-12, so the file reads well in other apps. a number alone stays a number
+    case 'uniqueId': {
+      const number = parseUniqueId(value);
+      return number === null ? undefined : prop.prefix ? formatUniqueId(prop, number) : number;
+    }
     case 'checkbox':
       return value === true ? true : undefined;
-    case 'select': {
+    case 'select':
+    case 'status': {
       const option = prop.options.find((candidate) => candidate.id === value);
       return option?.name;
     }
-    case 'formula':
-      // computed every time, never written
-      return undefined;
     case 'relation': {
       // links in the frontmatter, the way obsidian writes them, so the related pages show up in its graph too
       const targets = (Array.isArray(value) ? value : [String(value)]).filter(Boolean);
@@ -204,21 +221,27 @@ export function readProperty(
       id: newOptionId(),
       name: name.slice(0, 200),
       color: AUTO_COLORS[(prop.options.length + added.length) % AUTO_COLORS.length]!,
+      // a status written by hand in a row's file joins the stage its name sounds like
+      ...(prop.type === 'status' ? { group: guessStatusGroup(name) } : {}),
     };
     added.push(option);
     return option.id;
   };
+  if (COMPUTED_TYPES.has(prop.type)) return { value: null, added };
   switch (prop.type) {
     case 'number': {
       const value = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.trim()) : NaN;
       return { value: Number.isFinite(value) && raw !== '' ? value : null, added };
     }
+    case 'uniqueId':
+      return { value: parseUniqueId(raw), added };
     case 'checkbox':
       return {
         value: raw === true || (typeof raw === 'string' && /^(true|yes|x)$/i.test(raw.trim())),
         added,
       };
-    case 'select': {
+    case 'select':
+    case 'status': {
       const name = scalarText(Array.isArray(raw) ? raw[0] : raw);
       return { value: name ? optionFor(name) : null, added };
     }
@@ -230,8 +253,6 @@ export function readProperty(
         .map(optionFor);
       return { value: ids.length ? [...new Set(ids)] : null, added };
     }
-    case 'formula':
-      return { value: null, added };
     case 'files':
     case 'relation': {
       const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/,(?![^[]*\]\])/) : [];
@@ -246,11 +267,9 @@ export function readProperty(
         .filter(Boolean);
       return { value: targets.length ? [...new Set(targets)].slice(0, 500) : null, added };
     }
-    case 'date': {
-      const text = raw instanceof Date ? raw.toISOString() : scalarText(raw);
-      const match = text ? /^\d{4}-\d{2}-\d{2}/.exec(text) : null;
-      return { value: match ? match[0] : null, added };
-    }
+    case 'date':
+      // as written, with its time and the day it runs to, so saving the row never cuts them off
+      return { value: readDateText(raw), added };
     default: {
       const text = scalarText(raw);
       return { value: text || null, added };
@@ -267,7 +286,7 @@ export function takeProperties(
   newOptionId: () => string,
 ): void {
   for (const prop of database.properties) {
-    if (prop.type === 'formula') continue;
+    if (COMPUTED_TYPES.has(prop.type)) continue;
     const key = findKey(extra, prop.name);
     if (key === undefined) continue;
     const raw = extra[key];
@@ -291,15 +310,40 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       id: prop.id,
       name: prop.name,
       type: prop.type,
-      ...(prop.options.length ? { options: prop.options.map((option) => ({ ...option })) } : {}),
+      // only a status's options have a stage
+      ...(prop.options.length
+        ? {
+            options: prop.options.map(({ group, ...option }) =>
+              prop.type === 'status' && group ? { ...option, group } : option,
+            ),
+          }
+        : {}),
       ...(prop.type === 'formula' && prop.formula ? { formula: prop.formula } : {}),
-      ...(prop.display === 'bar' ? { display: 'bar' } : {}),
-      ...(prop.display === 'bar' && prop.max && prop.max !== 100 ? { max: prop.max } : {}),
+      ...(prop.display ? { display: prop.display } : {}),
+      // a total or colour chosen is kept even while the number shows plainly, and even when it matches the
+      // default, so changing how it shows or its format later reads the same after a reload as before
+      ...(prop.max ? { max: prop.max } : {}),
+      ...(prop.color ? { color: prop.color } : {}),
+      ...(prop.format && prop.format !== 'number' ? { format: prop.format } : {}),
+      ...(prop.decimals !== undefined ? { decimals: prop.decimals } : {}),
       ...(prop.type === 'text' && prop.wrap ? { wrap: true } : {}),
       ...(prop.type === 'relation' && prop.relation ? { relation: prop.relation } : {}),
       ...(prop.type === 'relation' && prop.relation && prop.backProp ? { backProp: prop.backProp } : {}),
+      ...(prop.type === 'relation' && prop.limit === 1 ? { limit: 1 } : {}),
+      ...(prop.type === 'relation' && prop.showProps?.length ? { showProps: [...prop.showProps] } : {}),
+      ...(prop.type === 'rollup' && prop.rollup ? { rollup: { ...prop.rollup } } : {}),
+      ...(prop.type === 'button' && prop.button ? { button: buttonToYaml(prop.button) } : {}),
       ...(prop.type === 'formula' && prop.notify ? { notify: true } : {}),
       ...(prop.type === 'formula' && prop.notify && prop.notifyWhen ? { notifyWhen: prop.notifyWhen } : {}),
+      ...(prop.type === 'uniqueId' && prop.prefix ? { prefix: prop.prefix } : {}),
+      ...(prop.type === 'uniqueId' && prop.nextNumber ? { nextNumber: prop.nextNumber } : {}),
+      ...(prop.type === 'date' && prop.dateStyle ? { dateStyle: prop.dateStyle } : {}),
+      ...(prop.type === 'date' && prop.dateStyle === 'custom' && prop.datePattern
+        ? { datePattern: prop.datePattern }
+        : {}),
+      ...(prop.type === 'date' && prop.timeStyle ? { timeStyle: prop.timeStyle } : {}),
+      ...(prop.type === 'date' && prop.timeZone ? { timeZone: prop.timeZone } : {}),
+      ...(prop.type === 'date' && prop.remind?.length ? { remind: [...prop.remind] } : {}),
     })),
     views: database.views.map((view) => ({
       id: view.id,
@@ -324,18 +368,66 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(view.frozen ? { frozen: view.frozen } : {}),
       ...(view.frozenRows ? { frozenRows: view.frozenRows } : {}),
       ...(view.widgets ? { widgets: view.widgets.map((widget) => ({ ...widget })) } : {}),
+      ...(view.wrap !== undefined ? { wrap: view.wrap } : {}),
+      ...(view.groupCalc
+        ? {
+            groupCalc: {
+              total: view.groupCalc.total,
+              ...(view.groupCalc.prop ? { prop: view.groupCalc.prop } : {}),
+            },
+          }
+        : {}),
+      ...(view.colorRules?.length
+        ? {
+            colorRules: view.colorRules.map((rule) => ({
+              id: rule.id,
+              color: rule.color,
+              ...(rule.cell ? { cell: rule.cell } : {}),
+              ...(rule.match === 'any' ? { match: 'any' } : {}),
+              conditions: rule.conditions.map((condition) => ({ ...condition })),
+            })),
+          }
+        : {}),
+      ...(view.chart ? { chart: chartToYaml(view.chart) } : {}),
     })),
     ...(database.automations?.length
       ? {
-          automations: database.automations.map((automation) => ({
-            id: automation.id,
-            when: { ...automation.when },
-            then: { ...automation.then },
-          })),
+          automations: database.automations.map(automationToYaml),
         }
       : {}),
     ...(database.uniqueNames ? { uniqueNames: true } : {}),
     ...(database.titleName ? { titleName: database.titleName } : {}),
+    ...(database.defaultTemplate ? { defaultTemplate: database.defaultTemplate } : {}),
+    ...(database.subItems
+      ? { subItems: { parent: database.subItems.parent, children: database.subItems.children } }
+      : {}),
+    ...(database.dependencies
+      ? {
+          dependencies: {
+            blockedBy: database.dependencies.blockedBy,
+            blocking: database.dependencies.blocking,
+            ...(database.dependencies.shift && database.dependencies.shift !== 'overlap'
+              ? { shift: database.dependencies.shift }
+              : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+// a chart's settings, only the ones that differ from what a chart does when they are missing
+function chartToYaml(chart: ChartDef): Record<string, unknown> {
+  return {
+    kind: chart.kind,
+    ...(chart.x ? { x: chart.x } : {}),
+    y: chart.y,
+    ...(chart.y !== 'count' && chart.yProp ? { yProp: chart.yProp } : {}),
+    ...(chart.series ? { series: chart.series } : {}),
+    ...(chart.dateUnit ? { dateUnit: chart.dateUnit } : {}),
+    ...(chart.sort ? { sort: chart.sort } : {}),
+    ...(chart.palette && chart.palette !== 'auto' ? { palette: chart.palette } : {}),
+    ...(chart.stacked ? { stacked: true } : {}),
+    ...(chart.omitEmpty ? { omitEmpty: true } : {}),
   };
 }
 

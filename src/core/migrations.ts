@@ -1,35 +1,60 @@
 import { normalizeAutomations } from './automations';
+import { cleanReminds, DATE_STYLES, TIME_STYLES, validZoneName } from './dates';
+import { normalizeButton } from './buttons';
+import type { ButtonDef } from './buttons';
 import { isRecord, validateDoc } from './doc';
 import { normalizeExtra } from './vault/frontmatter';
 import {
+  CHART_KINDS,
+  CHART_PALETTES,
   COLORS,
+  DATE_UNITS,
+  FILTER_OPS,
+  MAX_DECIMALS,
   MAX_ICON_LENGTH,
+  NUMBER_FORMATS,
   MAX_TITLE_LENGTH,
   PAGE_KINDS,
   PROP_TYPES,
+  ROLLUP_CALCS,
   SCHEMA_VERSION,
+  STATUS_GROUPS,
   TOTALS,
   validCover,
   VIEW_TYPES,
   WIDGET_KINDS,
 } from './model';
 import type {
+  ChartDef,
+  ChartKind,
+  ChartPalette,
   ColorName,
+  ColorRule,
   DatabaseDef,
+  DateUnit,
   DocNode,
   FilterOp,
+  FilterRule,
+  GroupCalc,
+  NumberFormat,
   PageId,
   PageKind,
   PageMeta,
   PropDef,
   PropType,
   PropValue,
+  StatusGroup,
+  Total,
+  RollupCalc,
+  RollupDef,
   ViewDef,
   ViewType,
   Widget,
   WidgetKind,
 } from './model';
 import { fail, ok } from './result';
+import { guessStatusGroup } from './status';
+import { cleanPrefix, MAX_UNIQUE_ID } from './uniqueId';
 import type { Result } from './result';
 
 export interface RawWorkspace {
@@ -113,18 +138,6 @@ export function normalizePage(raw: unknown): PageMeta | null {
 }
 
 const MAX_NAME_LENGTH = 200;
-const FILTER_OPS = new Set<FilterOp>([
-  'contains',
-  'notContains',
-  'is',
-  'isNot',
-  'empty',
-  'notEmpty',
-  'gt',
-  'lt',
-  'checked',
-  'unchecked',
-]);
 
 const nameOf = (value: unknown, fallback: string) =>
   typeof value === 'string' ? value.slice(0, MAX_NAME_LENGTH) : fallback;
@@ -150,6 +163,8 @@ function normalizeProperties(raw: unknown): Record<string, PropValue> {
 
 function normalizeProp(raw: Record<string, unknown>): PropDef | null {
   if (!validId(raw.id) || !PROP_TYPES.includes(raw.type as PropType)) return null;
+  // only numbers and formulas are shown as bars and rings or read as money and percents
+  const numeric = raw.type === 'number' || raw.type === 'formula';
   return {
     id: raw.id,
     name: nameOf(raw.name, ''),
@@ -160,38 +175,110 @@ function normalizeProp(raw: Record<string, unknown>): PropDef | null {
         id: option.id as string,
         name: nameOf(option.name, ''),
         color: COLORS.includes(option.color as ColorName) ? (option.color as ColorName) : 'gray',
+        // every option of a status is in a stage, one written without one is put where its name says
+        ...(raw.type === 'status'
+          ? {
+              group: STATUS_GROUPS.includes(option.group as StatusGroup)
+                ? (option.group as StatusGroup)
+                : guessStatusGroup(nameOf(option.name, '')),
+            }
+          : {}),
       })),
     ...(raw.type === 'formula' && typeof raw.formula === 'string'
       ? { formula: raw.formula.slice(0, 2000) }
       : {}),
-    ...(raw.display === 'bar' ? { display: 'bar' as const } : {}),
+    ...(numeric && (raw.display === 'bar' || raw.display === 'ring') ? { display: raw.display } : {}),
+    ...(numeric && COLORS.includes(raw.color as ColorName) ? { color: raw.color as ColorName } : {}),
+    ...(numeric && raw.format !== 'number' && NUMBER_FORMATS.includes(raw.format as NumberFormat)
+      ? { format: raw.format as NumberFormat }
+      : {}),
+    ...(numeric &&
+    typeof raw.decimals === 'number' &&
+    Number.isInteger(raw.decimals) &&
+    raw.decimals >= 0 &&
+    raw.decimals <= MAX_DECIMALS
+      ? { decimals: raw.decimals }
+      : {}),
     ...(raw.wrap === true && raw.type === 'text' ? { wrap: true } : {}),
     ...(raw.type === 'relation' && validId(raw.relation) ? { relation: raw.relation as string } : {}),
     ...(raw.type === 'relation' && validId(raw.relation) && validId(raw.backProp)
       ? { backProp: raw.backProp as string }
       : {}),
+    ...(raw.type === 'relation' && raw.limit === 1 ? { limit: 1 as const } : {}),
+    ...(raw.type === 'relation' && Array.isArray(raw.showProps) && raw.showProps.some(validId)
+      ? { showProps: [...new Set(raw.showProps.filter(validId))].slice(0, 20) }
+      : {}),
+    ...(raw.type === 'rollup' ? normalizeRollup(raw.rollup) : {}),
+    ...(raw.type === 'button' ? normalizeButtonProp(raw.button) : {}),
     ...(raw.type === 'formula' && raw.notify === true ? { notify: true } : {}),
     ...(raw.type === 'formula' && typeof raw.notifyWhen === 'string' && raw.notifyWhen.trim()
       ? { notifyWhen: raw.notifyWhen.slice(0, 100) }
       : {}),
-    ...(typeof raw.max === 'number' && Number.isFinite(raw.max) && raw.max > 0 ? { max: raw.max } : {}),
+    ...(numeric && typeof raw.max === 'number' && Number.isFinite(raw.max) && raw.max > 0
+      ? { max: raw.max }
+      : {}),
+    ...(raw.type === 'uniqueId' && cleanPrefix(raw.prefix) ? { prefix: cleanPrefix(raw.prefix) } : {}),
+    ...(raw.type === 'uniqueId' &&
+    typeof raw.nextNumber === 'number' &&
+    Number.isInteger(raw.nextNumber) &&
+    raw.nextNumber > 1 &&
+    raw.nextNumber <= MAX_UNIQUE_ID + 1
+      ? { nextNumber: raw.nextNumber }
+      : {}),
+    ...(raw.type === 'date' ? normalizeDateOptions(raw) : {}),
+  };
+}
+
+// how a date property shows and reminds, each kept only when it is one morrow can use
+function normalizeDateOptions(raw: Record<string, unknown>): Partial<PropDef> {
+  const reminds = cleanReminds(raw.remind);
+  const pattern = typeof raw.datePattern === 'string' ? raw.datePattern.trim().slice(0, 100) : '';
+  return {
+    ...(DATE_STYLES.includes(raw.dateStyle as never) && (raw.dateStyle !== 'custom' || pattern)
+      ? { dateStyle: raw.dateStyle as PropDef['dateStyle'] }
+      : {}),
+    ...(raw.dateStyle === 'custom' && pattern ? { datePattern: pattern } : {}),
+    ...(TIME_STYLES.includes(raw.timeStyle as never)
+      ? { timeStyle: raw.timeStyle as PropDef['timeStyle'] }
+      : {}),
+    ...(validZoneName(raw.timeZone) ? { timeZone: raw.timeZone } : {}),
+    ...(reminds.length ? { remind: reminds } : {}),
+  };
+}
+
+// a property a view refers to by id, or title, created or updated
+const propRef = (value: unknown) => (typeof value === 'string' && value.length <= 64 ? value : null);
+
+// how many colour rules a view keeps, and how many conditions each one tests
+export const MAX_COLOR_RULES = 50;
+export const MAX_COLOR_CONDITIONS = 20;
+
+// a button keeps what it says and its steps, the ones that make no sense dropped
+function normalizeButtonProp(raw: unknown): { button?: ButtonDef } {
+  const button = normalizeButton(raw);
+  return button ? { button } : {};
+}
+
+// a rollup needs the relation it rolls up, the property of the linked pages falls back to their names and the
+// calculation to showing the values as they are
+function normalizeRollup(raw: unknown): { rollup?: RollupDef } {
+  if (!isRecord(raw) || !validId(raw.relation)) return {};
+  return {
+    rollup: {
+      relation: raw.relation,
+      property: validId(raw.property) ? raw.property : 'title',
+      calc: ROLLUP_CALCS.includes(raw.calc as RollupCalc) ? (raw.calc as RollupCalc) : 'showOriginal',
+    },
   };
 }
 
 function normalizeView(raw: Record<string, unknown>): ViewDef | null {
   if (!validId(raw.id) || !VIEW_TYPES.includes(raw.type as ViewType)) return null;
-  const propRef = (value: unknown) => (typeof value === 'string' && value.length <= 64 ? value : null);
   return {
     id: raw.id,
     name: nameOf(raw.name, ''),
     type: raw.type as ViewType,
-    filters: records(raw.filters).flatMap((filter) => {
-      const prop = propRef(filter.prop);
-      const value = normalizeValue(filter.value);
-      if (!validId(filter.id) || !prop || !FILTER_OPS.has(filter.op as FilterOp) || value === undefined)
-        return [];
-      return [{ id: filter.id, prop, op: filter.op as FilterOp, value }];
-    }),
+    filters: normalizeFilters(raw.filters),
     sorts: records(raw.sorts).flatMap((sort) => {
       const prop = propRef(sort.prop);
       return prop ? [{ prop, dir: sort.dir === 'desc' ? ('desc' as const) : ('asc' as const) }] : [];
@@ -225,7 +312,72 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
             .slice(0, 200),
         }
       : {}),
+    ...(typeof raw.wrap === 'boolean' ? { wrap: raw.wrap } : {}),
+    ...(isRecord(raw.groupCalc) ? normalizeGroupCalc(raw.groupCalc) : {}),
+    ...(Array.isArray(raw.colorRules) ? normalizeColorRules(raw.colorRules) : {}),
+    ...(isRecord(raw.chart) ? { chart: normalizeChart(raw.chart) } : {}),
   };
+}
+
+// a chart view's chart, with what morrow doesn't know left at its default. a total other than a count needs
+// the property it works out over
+function normalizeChart(raw: Record<string, unknown>): ChartDef {
+  const yProp = propRef(raw.yProp);
+  const y = TOTALS.includes(raw.y as Total) && raw.y !== 'count' && yProp ? (raw.y as Total) : 'count';
+  const series = propRef(raw.series);
+  return {
+    kind: CHART_KINDS.includes(raw.kind as ChartKind) ? (raw.kind as ChartKind) : 'bar',
+    x: propRef(raw.x),
+    y,
+    ...(y !== 'count' && yProp ? { yProp } : {}),
+    ...(series ? { series } : {}),
+    ...(DATE_UNITS.includes(raw.dateUnit as DateUnit) ? { dateUnit: raw.dateUnit as DateUnit } : {}),
+    ...(raw.sort === 'high' || raw.sort === 'low' ? { sort: raw.sort } : {}),
+    ...(CHART_PALETTES.includes(raw.palette as ChartPalette) ? { palette: raw.palette as ChartPalette } : {}),
+    ...(raw.stacked === true ? { stacked: true } : {}),
+    ...(raw.omitEmpty === true ? { omitEmpty: true } : {}),
+  };
+}
+
+// the conditions of a view's filters or of its colour rules, only the ones morrow can test
+function normalizeFilters(raw: unknown): FilterRule[] {
+  return records(raw).flatMap((filter) => {
+    const prop = propRef(filter.prop);
+    const value = normalizeValue(filter.value);
+    if (!validId(filter.id) || !prop || !FILTER_OPS.has(filter.op as FilterOp) || value === undefined)
+      return [];
+    return [{ id: filter.id, prop, op: filter.op as FilterOp, value }];
+  });
+}
+
+// the colours a view gives rows or cells by conditions, a rule with a colour morrow doesn't have is dropped
+function normalizeColorRules(raw: unknown[]): { colorRules?: ColorRule[] } {
+  const colorRules = records(raw)
+    .slice(0, MAX_COLOR_RULES)
+    .flatMap((rule): ColorRule[] => {
+      if (!validId(rule.id) || !COLORS.includes(rule.color as ColorName)) return [];
+      const cell = propRef(rule.cell);
+      return [
+        {
+          id: rule.id,
+          color: rule.color as ColorName,
+          ...(cell ? { cell } : {}),
+          match: rule.match === 'any' ? 'any' : 'all',
+          conditions: normalizeFilters(rule.conditions).slice(0, MAX_COLOR_CONDITIONS),
+        },
+      ];
+    });
+  return colorRules.length ? { colorRules } : {};
+}
+
+// what the head of each group works out, only a kind morrow knows. a count is what a group shows anyway, and
+// every other kind but none needs the property it works out over
+function normalizeGroupCalc(raw: Record<string, unknown>): { groupCalc?: GroupCalc } {
+  const total = raw.total;
+  const prop = typeof raw.prop === 'string' && raw.prop.length > 0 && raw.prop.length <= 64 ? raw.prop : null;
+  if (total === 'none') return { groupCalc: { total: 'none' } };
+  if (total === 'count' || !TOTALS.includes(total as Total) || !prop) return {};
+  return { groupCalc: { total: total as Total, prop } };
 }
 
 function normalizeWidgets(raw: unknown[]): Widget[] {
@@ -293,7 +445,44 @@ export function normalizeDatabase(raw: unknown): DatabaseDef | null {
     ...(typeof raw.titleName === 'string' && raw.titleName.trim()
       ? { titleName: raw.titleName.trim().slice(0, 200) }
       : {}),
+    ...(validId(raw.defaultTemplate) ? { defaultTemplate: raw.defaultTemplate } : {}),
+    ...linkedPairs(raw),
   };
+}
+
+// sub-items and dependencies each name two relation properties of the database, kept only while both are
+// still there as different relations, so deleting either one turns the feature off
+function linkedPairs(raw: Record<string, unknown>): Pick<DatabaseDef, 'subItems' | 'dependencies'> {
+  const relations = new Set(
+    records(raw.properties)
+      .filter((prop) => prop.type === 'relation' && validId(prop.id))
+      .map((prop) => prop.id as string),
+  );
+  const pair = (value: unknown, a: string, b: string): [string, string] | null => {
+    if (!isRecord(value)) return null;
+    const first = value[a];
+    const second = value[b];
+    return validId(first) &&
+      validId(second) &&
+      first !== second &&
+      relations.has(first) &&
+      relations.has(second)
+      ? [first, second]
+      : null;
+  };
+  const out: Pick<DatabaseDef, 'subItems' | 'dependencies'> = {};
+  const subItems = pair(raw.subItems, 'parent', 'children');
+  if (subItems) out.subItems = { parent: subItems[0], children: subItems[1] };
+  const dependencies = pair(raw.dependencies, 'blockedBy', 'blocking');
+  if (dependencies) {
+    const shift = isRecord(raw.dependencies) ? raw.dependencies.shift : undefined;
+    out.dependencies = {
+      blockedBy: dependencies[0],
+      blocking: dependencies[1],
+      ...(shift === 'keep' || shift === 'none' ? { shift } : {}),
+    };
+  }
+  return out;
 }
 
 // validates every record independently so one bad record never blocks the rest

@@ -69,6 +69,10 @@ interface Props {
   // the emoji in use, which can be taken away
   current: string | null;
   onPick: (icon: string | null) => void;
+  // false leaves out the pictures kept in the open vault, for an icon shown while another vault is open
+  ownEmoji?: boolean;
+  // opened over another dialog, such as settings, which stays open when this one closes
+  onClose?: () => void;
 }
 
 export function rememberEmoji(icon: string): void {
@@ -82,14 +86,19 @@ export function rememberEmoji(icon: string): void {
   }
 }
 
-export function EmojiPicker({ title, current, onPick }: Props) {
+export function EmojiPicker({ title, current, onPick, ownEmoji = true, onClose = closeDialog }: Props) {
   const [emoji, setEmoji] = useState<EmojiEntry[] | null>(null);
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<number | null>(null);
-  const [recent] = useState(readRecent);
+  // a picture of the vault's own used lately is left out with the rest of them
+  const [recent] = useState(() => readRecent().filter((icon) => ownEmoji || !icon.startsWith(CUSTOM_PREFIX)));
   // flat icons sit beside the emoji, outlined or filled
   const [tab, setTab] = useState<'emoji' | 'icons' | 'mine'>(() =>
-    current?.startsWith('icon:') ? 'icons' : current?.startsWith(CUSTOM_PREFIX) ? 'mine' : 'emoji',
+    current?.startsWith('icon:')
+      ? 'icons'
+      : ownEmoji && current?.startsWith(CUSTOM_PREFIX)
+        ? 'mine'
+        : 'emoji',
   );
   const picked = current ? parseFlatIcon(current) : null;
   const [filled, setFilled] = useState(() => picked?.filled ?? false);
@@ -117,11 +126,11 @@ export function EmojiPicker({ title, current, onPick }: Props) {
   const pick = (icon: string | null) => {
     if (icon) rememberEmoji(icon);
     onPick(icon);
-    closeDialog();
+    onClose();
   };
 
   return (
-    <Dialog title={title} onClose={closeDialog} className="emoji-dialog">
+    <Dialog title={title} onClose={onClose} className="emoji-dialog">
       <div className="segmented emoji-tabs" role="tablist">
         <button
           type="button"
@@ -141,15 +150,17 @@ export function EmojiPicker({ title, current, onPick }: Props) {
         >
           {t('emoji.icons')}
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'mine'}
-          className={tab === 'mine' ? 'is-active' : ''}
-          onClick={() => setTab('mine')}
-        >
-          {t('emoji.mine')}
-        </button>
+        {ownEmoji && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'mine'}
+            className={tab === 'mine' ? 'is-active' : ''}
+            onClick={() => setTab('mine')}
+          >
+            {t('emoji.mine')}
+          </button>
+        )}
       </div>
       {tab === 'mine' ? (
         <MineGrid current={current} onPick={pick} />

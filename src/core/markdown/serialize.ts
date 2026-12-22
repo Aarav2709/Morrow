@@ -176,9 +176,12 @@ function block(node: DocNode, options: SerializeOptions): string | null {
       return '<!-- toc -->';
     case 'columns': {
       // plain html wrappers, other markdown apps show the columns one after another
-      const columns = (node.content ?? []).map(
-        (column) => `<div data-column>\n\n${blocks(column.content ?? [], options)}\n\n</div>`,
-      );
+      const columns = (node.content ?? []).map((column) => {
+        // a column dragged to a width of its own, the others left as they were keep the file the same
+        const width = columnWidth(column.attrs?.width);
+        const open = width === null ? '<div data-column>' : `<div data-column data-width="${width}">`;
+        return `${open}\n\n${blocks(column.content ?? [], options)}\n\n</div>`;
+      });
       return `<div data-columns>\n${columns.join('\n')}\n</div>`;
     }
     case 'tabs': {
@@ -272,6 +275,15 @@ export function imageWidth(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 40 && value <= 4000
     ? Math.round(value)
     : null;
+}
+
+// a column's share of its row, 1 being an even share, so a column with none keeps an even share beside
+// columns that were dragged wider or narrower
+export function columnWidth(value: unknown): number | null {
+  const width = typeof value === 'string' && value.trim() ? Number(value) : value;
+  if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) return null;
+  const rounded = Math.round(Math.min(20, Math.max(0.05, width)) * 1000) / 1000;
+  return rounded === 1 ? null : rounded;
 }
 
 export function toggleLevel(value: unknown): 1 | 2 | 3 | 4 | 5 | 6 | null {

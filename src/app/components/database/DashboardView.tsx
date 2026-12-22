@@ -1,8 +1,16 @@
 import { Check, Columns2, Pencil, Plus, Square, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { groupRows, rowsByMonth, widgetNumber } from '../../../core/database';
-import { WIDGET_KINDS } from '../../../core/model';
-import type { DatabaseDef, PageId, PageMeta, ViewDef, Widget, WidgetKind } from '../../../core/model';
+import { formatTotal, groupRows, numericProp, rowsByMonth, widgetNumber } from '../../../core/database';
+import { hasOptions, isRowTime, WIDGET_KINDS } from '../../../core/model';
+import type {
+  DatabaseDef,
+  PageId,
+  PageMeta,
+  PropDef,
+  ViewDef,
+  Widget,
+  WidgetKind,
+} from '../../../core/model';
 import { dateLocale, t } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
 import { newId } from '../../platform/files';
@@ -14,17 +22,18 @@ const CHART_KINDS: readonly WidgetKind[] = ['bar', 'hbar', 'donut'];
 // the properties a tile of each kind can use: numbers to add up, a choice to count by, a date to follow
 function propsFor(kind: WidgetKind, database: DatabaseDef) {
   if (kind === 'count') return [];
-  if (NUMBER_KINDS.includes(kind))
-    return database.properties.filter((prop) => prop.type === 'number' || prop.type === 'formula');
-  if (kind === 'line') return database.properties.filter((prop) => prop.type === 'date');
-  return database.properties.filter((prop) => ['select', 'multiSelect', 'checkbox'].includes(prop.type));
+  if (NUMBER_KINDS.includes(kind)) return database.properties.filter(numericProp);
+  if (kind === 'line')
+    return database.properties.filter((prop) => prop.type === 'date' || isRowTime(prop.type));
+  return database.properties.filter((prop) => hasOptions(prop.type) || prop.type === 'checkbox');
 }
 
 const kindLabel = (kind: WidgetKind) => t(`database.widgets.${kind}` as TranslationKey);
 
-function formatNumber(value: number | null): string {
+// a count is of rows, anything else reads in the currency or percent of the property it adds up
+function formatNumber(value: number | null, prop: PropDef | undefined): string {
   if (value === null) return '—';
-  return value.toLocaleString(dateLocale(), { maximumFractionDigits: 2 });
+  return formatTotal(value, prop, dateLocale());
 }
 
 // a database's rows summed up: numbers worked out from them and charts of them by a property, in a grid.
@@ -155,8 +164,16 @@ function tileTitle(widget: Widget, database: DatabaseDef): string {
 
 function WidgetBody({ widget, database, rows }: { widget: Widget; database: DatabaseDef; rows: PageMeta[] }) {
   if (NUMBER_KINDS.includes(widget.kind))
-    return <p className="dashboard-number">{formatNumber(widgetNumber(widget, rows, database))}</p>;
-  if (widget.kind === 'line') return <LineChart points={rowsByMonth(rows, widget.prop)} />;
+    return (
+      <p className="dashboard-number">
+        {formatNumber(
+          widgetNumber(widget, rows, database),
+          widget.kind === 'count' ? undefined : database.properties.find((item) => item.id === widget.prop),
+        )}
+      </p>
+    );
+  if (widget.kind === 'line')
+    return <LineChart points={rowsByMonth(rows, widget.prop, new Date(), database)} />;
   if (!CHART_KINDS.includes(widget.kind)) return null;
   const prop = database.properties.find((item) => item.id === widget.prop);
   if (!prop) return <p className="muted small">{t('database.widgetPick')}</p>;

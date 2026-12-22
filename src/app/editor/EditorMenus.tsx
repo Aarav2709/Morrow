@@ -63,7 +63,8 @@ import {
 import { ListLettered } from './icons';
 import { TEXT_ALIGNS } from './extensions';
 import type { TextAlign } from './extensions';
-import { columnAt, moveColumn } from './ColumnGrip';
+import { columnAt, moveColumn, removeBlocks } from './ColumnGrip';
+import { columnShares, setColumnShares } from './ColumnResize';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pageIdFromHref } from '../../core/links';
@@ -1488,6 +1489,16 @@ export function BlockMenu({
               },
             ]
           : []),
+        // columns dragged wider or narrower can share their row evenly again
+        ...(columnShares(column.columns).some((share) => share !== 1)
+          ? [
+              {
+                label: t('editor.evenColumns'),
+                icon: Columns3,
+                onSelect: () => editor.view.dispatch(setColumnShares(editor.state.tr, column.at, null)),
+              },
+            ]
+          : []),
       ];
     })(),
     {
@@ -1544,17 +1555,19 @@ export function BlockMenu({
       icon: Trash2,
       danger: true,
       onSelect: () => {
-        if (range) {
-          editor.chain().focus().deleteRange(range).run();
-          return;
-        }
-        const node = editor.state.doc.nodeAt(request.pos);
-        if (node)
-          editor
-            .chain()
-            .focus()
-            .deleteRange({ from: request.pos, to: request.pos + node.nodeSize })
-            .run();
+        const node = range ? null : editor.state.doc.nodeAt(request.pos);
+        const from = range ? range.from : request.pos;
+        const to = range ? range.to : node ? request.pos + node.nodeSize : null;
+        if (to === null) return;
+        // the last block of a column takes the column with it
+        editor
+          .chain()
+          .focus()
+          .command(({ tr }) => {
+            removeBlocks(tr, from, to);
+            return true;
+          })
+          .run();
       },
     },
   ];

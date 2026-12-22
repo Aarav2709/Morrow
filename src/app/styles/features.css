@@ -695,6 +695,19 @@ textarea.text-input.small {
   margin-left: auto;
   color: var(--accent);
 }
+/* the stage a status's options below it are in, in its option menu and its settings */
+.option-stage {
+  padding: 6px 6px 2px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-faint);
+}
+.db-option-list .option-stage {
+  min-height: 0;
+}
+.db-option-list .option-stage.is-over {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
 
 /* databases */
 
@@ -759,6 +772,15 @@ textarea.text-input.small {
   flex: 1;
   min-width: 0;
 }
+/* a new relation's choices sit under its name and type */
+.db-new-prop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.db-new-prop .field-inline {
+  margin-top: 0;
+}
 .db-prop-list {
   list-style: none;
   margin: 0;
@@ -800,6 +822,21 @@ textarea.text-input.small {
 .db-prop-name {
   flex: 1;
   min-width: 0;
+}
+.db-option-list li.is-hidden .db-prop-name {
+  color: var(--text-muted);
+}
+/* show all and hide all above the properties of a view */
+.db-prop-all {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.db-prop-all .link-button:disabled {
+  color: var(--text-faint);
+  text-decoration: none;
+  cursor: default;
 }
 .db-hint {
   padding: 24px 0;
@@ -898,6 +935,19 @@ textarea.text-input.small {
 .db-table td.db-col-checkbox .prop-checkbox {
   margin: 0 auto;
 }
+/* a formula's tick box sits in the middle too, its column only knows it is a formula */
+.db-table td > .formula-check {
+  display: block;
+  margin: 0 auto;
+}
+/* nobody can tick a formula's box, so it does not look like it can be clicked */
+.formula-check {
+  cursor: default;
+}
+.formula-field .formula-check {
+  margin: 0 2px;
+  vertical-align: middle;
+}
 .db-table th.db-col-select,
 .db-table td.db-col-select {
   width: 34px;
@@ -921,6 +971,55 @@ textarea.text-input.small {
 }
 .db-table tr.is-selected {
   background: var(--accent-soft);
+}
+/* a row or a cell coloured by the view's colour rules. the colour is laid over the cell's own background, so a
+   frozen cell still hides what scrolls under it and a selected row still shows through */
+.db-table tr.has-tint > td,
+.db-table tr > td.has-tint,
+.has-frozen-rows .db-table tr.is-pinned.has-tint > td,
+.has-frozen-rows .db-table tr.is-pinned > td.has-tint {
+  background-image: linear-gradient(var(--db-tint), var(--db-tint));
+}
+.db-card.has-tint {
+  background-image: linear-gradient(var(--db-tint), var(--db-tint));
+  border-color: color-mix(in srgb, var(--db-tint-text) 30%, var(--border));
+}
+.db-list .link-row.has-tint {
+  background: var(--db-tint);
+}
+.db-list .link-row.has-tint:hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--db-tint);
+}
+/* a single value on a card or a list row coloured by its column's rule, a value that is empty shows nothing */
+.db-cell-tint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--db-tint);
+  color: var(--db-tint-text);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.db-cell-tint:empty {
+  display: none;
+}
+/* a name stays text that wraps, or is cut off where its line ends */
+.db-card-title > .db-cell-tint {
+  display: inline;
+}
+.link-row-title > .db-cell-tint {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-event.has-tint {
+  background: var(--db-tint);
+  color: var(--db-tint-text);
 }
 .db-bulk-bar {
   display: flex;
@@ -984,12 +1083,55 @@ textarea.text-input.small {
 .db-title-input:focus {
   outline: none;
 }
+/* a name in a view that wraps shows all of it, over as many lines as it needs */
+.db-title-input.db-title-wrap {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
 .db-open {
   opacity: 0;
 }
 tr:hover .db-open,
 .db-open:focus-visible {
   opacity: 1;
+}
+/* sub-items: the arrow that folds the rows under a row, with how many there are, and the same room on rows
+   without any so the names at a depth line up */
+.db-nest-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.db-nest-toggle:hover {
+  background: var(--hover);
+  color: var(--text-muted);
+}
+.db-nest-toggle.is-empty {
+  cursor: default;
+}
+.db-nest-chevron {
+  transition: transform 120ms var(--ease);
+}
+.db-nest-chevron.is-open {
+  transform: rotate(90deg);
+}
+.db-title.is-nested {
+  gap: 4px;
 }
 .prop-input {
   width: 100%;
@@ -1042,6 +1184,109 @@ td:hover .prop-empty,
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
+.prop-contact {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.prop-contact:hover,
+.prop-contact:focus-visible {
+  color: var(--text);
+  text-decoration-color: var(--text-muted);
+}
+/* a place: its address after a small pin, cut off at the cell's edge */
+.prop-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prop-place svg {
+  flex: none;
+  color: var(--text-faint);
+}
+/* the ellipsis needs a box of its own, a flex row only cuts its text off */
+.prop-place-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prop-place-cell {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+/* the same inset as an editable cell, for a place that can only be opened */
+span.prop-place-cell {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.place-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(340px, calc(100vw - 32px));
+}
+.place-list {
+  margin: 0;
+}
+.place-list-heading {
+  padding: 6px 8px 2px;
+}
+.place-list .relation-option.is-active {
+  background: var(--hover);
+}
+.place-list .relation-option svg {
+  flex: none;
+  color: var(--text-faint);
+}
+.place-lookup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.place-lookup p,
+.place-actions p {
+  margin: 0;
+}
+.place-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+/* the map is only there once asked for, it loads from openstreetmap */
+.place-map {
+  width: 100%;
+  height: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.place-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* an email or a phone number that would reach no one is kept as written, and marked */
+.prop-input.is-invalid,
+.prop-text.is-invalid {
+  text-decoration: underline wavy var(--danger);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.text-input.is-invalid,
+.text-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
 .prop-progress {
   display: inline-flex;
   align-items: center;
@@ -1061,8 +1306,61 @@ td:hover .prop-empty,
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--progress, var(--accent));
   transition: width 200ms var(--ease);
+}
+.prop-ring {
+  width: auto;
+  min-width: 0;
+}
+.prop-ring svg {
+  flex: none;
+}
+.prop-ring-track,
+.prop-ring-fill {
+  fill: none;
+  stroke-width: 3;
+}
+.prop-ring-track {
+  stroke: var(--hover);
+}
+.prop-ring-fill {
+  stroke: var(--progress, var(--accent));
+  stroke-linecap: round;
+  transition: stroke-dasharray 200ms var(--ease);
+}
+/* a formatted number reads as text until it is clicked to edit */
+.prop-number-view {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  cursor: text;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* a unique id is given by the database, so it reads as quiet text nobody can edit */
+.prop-unique-id {
+  display: inline-block;
+  padding: 0 8px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+}
+.prop-time {
+  white-space: nowrap;
+}
+/* a created or edited time in a cell or on a row's page, kept by morrow, so quiet text nobody can edit */
+.prop-time.is-cell {
+  display: inline-block;
+  padding: 0 8px;
+  cursor: default;
+}
+.prop-number-view:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 .prop-progress-label {
   color: var(--text-muted);
@@ -1195,6 +1493,31 @@ td:hover .prop-empty,
 .db-list .db-card-props {
   margin-left: auto;
 }
+/* a card that does not wrap keeps each value to one line, a list that does not keeps its values to one line
+   beside the name, and one that wraps shows the name and values whole */
+.db-card.is-clipped .db-card-props .prop-text,
+.db-list:not(.is-wrapped) .db-card-props .prop-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.db-list:not(.is-wrapped) .db-card-props {
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+}
+.db-list.is-wrapped .link-row-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.db-list.is-wrapped .db-card-props {
+  justify-content: flex-end;
+  max-width: 60%;
+}
 .db-calendar-head {
   display: flex;
   align-items: center;
@@ -1260,6 +1583,10 @@ td:hover .prop-empty,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.db-event-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
 .db-day-add {
   position: absolute;
   top: 4px;
@@ -1288,6 +1615,11 @@ td:hover .prop-empty,
   border-bottom: 1px solid var(--border);
   font-family: var(--font-ui);
   font-size: var(--text-ui);
+}
+/* on a template for a database, above the values it gives new rows */
+.row-props-note {
+  margin: 0 0 4px;
+  padding: 0 8px;
 }
 .row-prop {
   display: grid;
@@ -2157,6 +2489,33 @@ td:hover .prop-empty,
 .date-field.is-empty {
   color: var(--text-faint);
 }
+/* a database date with the day it runs to and its times, under the calendar it is picked from */
+.date-value-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.date-value-parts {
+  display: flex;
+}
+.date-value-parts button {
+  flex: 1;
+  white-space: nowrap;
+}
+.date-value-times {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+.date-value-times input {
+  flex: 1;
+  min-width: 0;
+}
+.date-value-popover .field-inline {
+  justify-content: space-between;
+  margin-top: 0;
+}
 .home-today {
   margin-bottom: 6px;
 }
@@ -2909,6 +3268,9 @@ td:hover .prop-empty,
 .repeat-bar .select-button {
   min-width: 150px;
 }
+.repeat-bar input[type='time'] {
+  width: auto;
+}
 .repeat-picker {
   width: 300px;
 }
@@ -3108,6 +3470,14 @@ td:hover .prop-empty,
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.known-vault .settings-row-label .emoji-img,
+.known-vault .settings-row-label .flat-icon,
+.vault-icon-button .emoji-img,
+.vault-icon-button .flat-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
 }
 .known-vault .badge {
   font-size: var(--text-xs);
@@ -3357,6 +3727,12 @@ td:hover .prop-empty,
   background: var(--c-blue);
   color: var(--c-blue-text);
 }
+.calendar-chip-bell {
+  flex: none;
+  margin-right: 3px;
+  vertical-align: -1px;
+  opacity: 0.8;
+}
 .calendar-chip-time {
   margin-right: 4px;
   font-variant-numeric: tabular-nums;
@@ -3391,6 +3767,57 @@ td:hover .prop-empty,
 .tasks-agenda-event {
   display: flex;
   gap: 8px;
+}
+.tasks-agenda-event-button {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.tasks-agenda-event-button:hover .tasks-agenda-text > span:first-child {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.tasks-agenda-event-button .calendar-chip-bell {
+  margin: 0 0 0 4px;
+  color: var(--text-muted);
+}
+/* an event from a calendar brought in, read only, with the reminders morrow keeps for it */
+.popover.event-reminders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 300px;
+  padding: 12px;
+}
+.event-reminders-title {
+  overflow-wrap: anywhere;
+}
+.event-reminders-description {
+  max-height: 120px;
+  margin: 0;
+  overflow: auto;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.event-reminders-label {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.event-reminders p {
+  margin: 0;
+}
+.event-reminders-reset {
+  align-self: flex-start;
 }
 .tasks-agenda-time {
   flex: none;
@@ -3428,10 +3855,24 @@ td:hover .prop-empty,
 }
 .calendars-list li {
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+.calendars-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 0;
+}
+/* the reminders every event of a calendar has, under its name */
+.calendars-reminders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 .calendars-name {
   display: flex;
@@ -3735,16 +4176,30 @@ td:hover .prop-empty,
   border-right: 1px solid var(--border);
 }
 .db-timeline-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 0 0 4px;
+}
+.db-timeline-title:hover {
+  background: var(--hover);
+}
+.db-timeline-name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px 0 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: left;
-  font-size: var(--text-sm);
-}
-.db-timeline-title:hover {
-  background: var(--hover);
+  cursor: pointer;
 }
 .db-timeline-axis,
 .db-timeline-lane {
@@ -3801,6 +4256,10 @@ td:hover .prop-empty,
   user-select: none;
   touch-action: none;
 }
+.db-timeline-item.has-tint {
+  background: var(--db-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--db-tint-text) 40%, transparent);
+}
 .db-timeline-item.is-dragging {
   cursor: grabbing;
   opacity: 0.85;
@@ -3818,6 +4277,72 @@ td:hover .prop-empty,
   width: 6px;
   align-self: stretch;
   cursor: ew-resize;
+}
+/* dependencies: arrows from the end of a row to the start of each row waiting for it, over the lanes and under
+   the names, red while a row starts before one it waits for ends */
+.db-timeline-deps {
+  position: absolute;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+.db-timeline-dep path {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+}
+.db-timeline-dep.is-conflict path {
+  stroke: var(--c-red-text);
+}
+.db-timeline-dep path.db-timeline-dep-hit {
+  stroke: transparent;
+  stroke-width: 10;
+  pointer-events: stroke;
+}
+.db-timeline-dep-hit.is-editable {
+  cursor: pointer;
+}
+.db-timeline-dep:hover path:not(.db-timeline-dep-hit) {
+  stroke: var(--text-muted);
+  stroke-width: 2;
+}
+.db-timeline-dep.is-conflict:hover path:not(.db-timeline-dep-hit) {
+  stroke: var(--c-red-text);
+}
+.db-timeline-arrowhead {
+  fill: var(--text-faint);
+}
+.db-timeline-arrowhead.is-conflict {
+  fill: var(--c-red-text);
+}
+.db-timeline-dep-draft {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.db-timeline-item.is-shifting {
+  opacity: 0.7;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* the dot past a bar's end that is dragged to the row that waits for it, over the arrows that leave from there
+   so a row that already blocks one can block another */
+.db-timeline-link {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: -14px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  cursor: crosshair;
+  opacity: 0;
+}
+.db-timeline-item:hover .db-timeline-link,
+.db-timeline-row.is-linking .db-timeline-link {
+  opacity: 1;
 }
 .db-timeline-unplaced summary {
   cursor: pointer;
@@ -3872,7 +4397,7 @@ td:hover .prop-empty,
   align-self: flex-start;
 }
 
-/* a database's automations, each a sentence, and the sentence that makes a new one */
+/* a database's automations, each a sentence */
 .db-automations {
   display: flex;
   flex-direction: column;
@@ -3894,17 +4419,201 @@ td:hover .prop-empty,
   gap: 8px;
   font-size: var(--text-sm);
 }
-.db-automation-new {
+.db-automation-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.db-automation-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
+}
+/* one automation being made or changed: its trigger, its actions in order, and their values */
+.db-automation-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: var(--text-sm);
 }
-.db-automation-new select,
-.db-automation-new input {
+.db-automation-row select,
+.db-automation-row input,
+.db-automation-add {
   width: auto;
-  max-width: 160px;
+  max-width: 200px;
+}
+.db-automation-row .db-automation-formula {
+  flex: 1;
+  min-width: 160px;
+  max-width: none;
+  font-family: var(--font-mono);
+}
+.db-automation-actions {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.db-automation-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+.db-automation-action > .db-automation-row:first-child {
+  align-self: stretch;
+}
+.db-automation-filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+
+/* notion style buttons, a block on a page or a button property's cell, in one of the option colours */
+.button-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.button-chip:hover:not(:disabled) {
+  background: var(--hover);
+}
+.button-chip:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.button-chip[class*='color-'] {
+  border-color: transparent;
+  background: var(--solid);
+  color: var(--on-solid, #fff);
+}
+.button-chip[class*='color-']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--solid) 86%, #000);
+}
+.button-chip.color-gray {
+  --solid: var(--solid-gray);
+}
+.button-chip.color-brown {
+  --solid: var(--solid-brown);
+}
+.button-chip.color-orange {
+  --solid: var(--solid-orange);
+}
+.button-chip.color-yellow {
+  --solid: var(--solid-yellow);
+  --on-solid: #2b2100;
+}
+.button-chip.color-green {
+  --solid: var(--solid-green);
+}
+.button-chip.color-blue {
+  --solid: var(--solid-blue);
+}
+.button-chip.color-purple {
+  --solid: var(--solid-purple);
+}
+.button-chip.color-cyan {
+  --solid: var(--solid-cyan);
+}
+.button-chip.color-indigo {
+  --solid: var(--solid-indigo);
+}
+.button-chip.color-lime {
+  --solid: var(--solid-lime);
+  --on-solid: #1f2a05;
+}
+.button-chip.color-pink {
+  --solid: var(--solid-pink);
+}
+.button-chip.color-red {
+  --solid: var(--solid-red);
+}
+.button-chip-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.button-chip-icon {
+  flex: none;
+}
+.code-block.is-button-block .mermaid-diagram {
+  justify-content: flex-start;
+  padding: 2px 0;
+}
+.button-block {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.button-block.is-error {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.button-block-edit {
+  opacity: 0;
+  transition: opacity 120ms var(--ease);
+}
+.button-block:hover .button-block-edit,
+.button-block-edit:focus-visible,
+.button-block.is-error .button-block-edit {
+  opacity: 1;
+}
+.ProseMirror[contenteditable='false'] .button-block-edit,
+.ProseMirror[contenteditable='false'] .code-block.is-button-block .code-toggle {
+  display: none;
+}
+.button-editor {
+  min-width: min(480px, 100%);
+}
+.button-editor .button-editor-icon {
+  width: 3.2em;
+  text-align: center;
+}
+.button-editor .button-editor-label {
+  flex: 1;
+  max-width: none;
+}
+.button-editor .button-editor-wide,
+.button-editor .button-editor-text {
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+}
+.button-editor .button-editor-text {
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+.button-editor-page {
+  width: auto;
+  max-width: 260px;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.button-editor-popover {
+  padding: 12px;
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
 }
 
 /* a task from the tasks calendar in full */
@@ -4015,6 +4724,47 @@ td:hover .prop-empty,
 .task-remind-chip .icon-button {
   width: 18px;
   height: 18px;
+}
+/* the reminders picked, as chips in a field that opens the list to tick them in */
+.reminder-field {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 3px 6px 3px 4px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.reminder-field-empty {
+  padding-left: 4px;
+  color: var(--text-muted);
+}
+.reminder-field-arrow {
+  color: var(--text-faint);
+}
+.popover.reminder-options {
+  min-width: 220px;
+  padding: 4px;
+  gap: 0;
+}
+.reminder-option {
+  cursor: pointer;
+}
+.reminder-option input[type='checkbox'] {
+  flex: none;
+}
+.reminder-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  color: var(--text-muted);
 }
 .task-details-notes {
   width: 100%;
@@ -4660,6 +5410,7 @@ button.calendar-chip {
   opacity: 1;
 }
 .file-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -4676,21 +5427,35 @@ button.calendar-chip {
   gap: 4px;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text);
   cursor: pointer;
 }
-.file-chip-name:hover {
+.file-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-chip-name:hover .file-chip-label {
   text-decoration: underline;
 }
 .file-chip-name svg {
   flex: none;
   color: var(--muted);
 }
-.file-chip-remove {
+/* a picture shows itself in its chip, small enough that a cell of many stays one line high */
+.file-chip-thumb {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  object-fit: cover;
+  background: var(--surface);
+}
+.file-chip-button {
   display: grid;
   place-items: center;
+  flex: none;
   width: 16px;
   height: 16px;
   padding: 0;
@@ -4700,7 +5465,191 @@ button.calendar-chip {
   color: var(--muted);
   cursor: pointer;
 }
-.file-chip-remove:hover {
+.file-chip-button:hover {
   background: var(--hover-strong, var(--hover));
   color: var(--text);
+}
+
+/* the colour rules of a view, each in a box of its own colour */
+.db-color-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.db-color-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--db-tint);
+}
+.db-color-rule-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.db-color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-right: auto;
+}
+.db-color-swatch {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+.db-color-swatch:hover {
+  background: var(--hover);
+}
+.db-color-swatch.is-picked {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* notifications, laid out like the archive: what it is about, when it was due, and what to do with it */
+.notification-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: transparent;
+}
+.notification-row.is-unread .notification-dot {
+  background: var(--accent);
+}
+.notification-row.is-unread .link-row-title {
+  font-weight: 600;
+}
+.notification-row.is-unread .link-row-meta {
+  color: var(--text-muted, var(--text-faint));
+}
+.notification-row.is-snoozed .link-row {
+  opacity: 0.6;
+}
+.notification-row .link-row-path {
+  font-weight: 400;
+}
+.notification-row .tree-icon {
+  color: var(--text-faint);
+}
+/* the menu button only shows on the chip being pointed at or worked with, so a cell of files stays quiet */
+.file-chip .file-chip-more {
+  display: none;
+}
+.file-chip:hover .file-chip-more,
+.file-chip:focus-within .file-chip-more {
+  display: grid;
+}
+.file-chip[draggable='true'] {
+  cursor: grab;
+}
+.file-chip.is-dragging {
+  opacity: 0.45;
+}
+/* where a dragged chip will go, a line before or after the chip under the pointer */
+.file-chip.is-drop-before {
+  box-shadow: -2px 0 0 var(--accent);
+}
+.file-chip.is-drop-after {
+  box-shadow: 2px 0 0 var(--accent);
+}
+.file-chips-layer {
+  display: contents;
+}
+/* a pdf, a sound or a video of a files property shown in a dialog, the pdf in the height of the window */
+.dialog.file-preview {
+  max-width: min(960px, 100%);
+}
+.file-preview .media-block {
+  margin: 0;
+}
+.file-preview .media-pdf .pdf-frame {
+  height: 62vh;
+}
+/* the dialog is already the pdf's own window, so the pdf has no full view of its own here */
+.file-preview .pdf-full-button {
+  display: none;
+}
+.file-preview-player {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  border-radius: var(--radius);
+}
+video.file-preview-player {
+  background: #000;
+}
+
+/* mapping the columns of a csv before it is imported */
+.csv-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.csv-dialog p {
+  margin: 0;
+}
+.csv-map {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.csv-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 12px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+.csv-map-row:first-child {
+  border-top: none;
+}
+.csv-map-head {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.csv-map-column,
+.csv-map-target {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.csv-map-column > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csv-map-target .select-button {
+  max-width: none;
+  width: 100%;
+  min-width: 0;
+}
+.csv-map-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.csv-map-new .text-input.small {
+  height: 30px;
+}
+.csv-match {
+  align-items: flex-start;
+  margin-top: 0;
+}
+.csv-match .switch {
+  flex: none;
+}
+.csv-summary {
+  margin-right: auto;
+  align-self: center;
+}
+@media (max-width: 560px) {
+  .csv-map-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

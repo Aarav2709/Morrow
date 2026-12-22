@@ -35,7 +35,17 @@ export type Dialog =
   | { kind: 'encrypt'; pageId: PageId }
   | { kind: 'pair' }
   | { kind: 'capture' }
-  | { kind: 'sessionManager' };
+  | { kind: 'sessionManager' }
+  // map the columns of a csv before its rows join a database, or become a database of their own. dropped is
+  // how many lines were past the most that are read
+  | {
+      kind: 'csv';
+      fileName: string;
+      header: string[];
+      rows: string[][];
+      dropped: number;
+      into: { dbId: PageId } | { parentId: PageId | null };
+    };
 
 // a question asked before something that can't be undone. it opens over whatever dialog is showing, such
 // as settings, which is still there once it is answered
@@ -45,6 +55,8 @@ export interface Confirm {
   confirmLabel: string;
   danger?: boolean;
   onConfirm: () => void;
+  // when it is turned down or closed, so whatever waits on the answer hears no too
+  onCancel?: () => void;
 }
 
 export interface Toast {
@@ -117,7 +129,10 @@ export function closeDialog(): void {
 }
 
 export function confirmAction(options: Confirm): void {
+  // a question put over another one turns that one down, so whatever waits on its answer is not left waiting
+  const previous = state.confirm;
   setUi({ confirm: options, palette: false });
+  if (previous && previous !== options) previous.onCancel?.();
 }
 
 export function closeConfirm(): void {

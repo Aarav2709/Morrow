@@ -1,4 +1,4 @@
-import { Bell, ExternalLink, FilePlus2, X } from 'lucide-react';
+import { ExternalLink, FilePlus2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { dateKey, parseDateKey } from '../../core/daily';
@@ -9,18 +9,21 @@ import { updateTask } from '../../core/tasks';
 import type { TaskRef } from '../../core/tasks';
 import { dateLocale, t } from '../i18n';
 import { createPage } from '../operations';
-import { remindersFor, removeReminders, setRemindersAt } from '../reminders';
+import {
+  forgetReminders,
+  removeReminders,
+  setRemindersAt,
+  taskReminderKey,
+  taskReminders,
+} from '../reminders';
 import { openPage } from '../router';
 import { getState, run } from '../workspace';
 import { zonedMoment } from '../zones';
 import { DateField } from './MonthPicker';
 import { Switch } from './primitives';
+import { ReminderOffsets } from './ReminderOffsets';
 
 type RepeatChoice = 'none' | 'day' | 'weekday' | 'week' | 'month' | 'year' | 'custom';
-type CustomUnit = 'minutes' | 'hours' | 'days';
-// reminders are kept as how many minutes before the task starts they go off
-const REMIND_PRESETS = [0, 5, 15, 30, 60, 1440, 10080];
-const UNIT_MINUTES: Record<CustomUnit, number> = { minutes: 1, hours: 60, days: 1440 };
 
 function startOf(date: string, time: string): number {
   const day = parseDateKey(date)!;
@@ -28,14 +31,6 @@ function startOf(date: string, time: string): number {
   return zonedMoment(day.getFullYear(), day.getMonth(), day.getDate(), hour ?? 9, minute ?? 0);
 }
 
-function remindLabel(minutes: number, allDay: boolean): string {
-  if (minutes === 0) return allDay ? t('tasks.remindMorning') : t('tasks.remindAtStart');
-  if (minutes === 60) return t('tasks.remindHourBefore');
-  if (minutes === 1440) return t('tasks.remindDayBefore');
-  if (minutes % 1440 === 0) return t('tasks.remindDaysBefore', { days: minutes / 1440 });
-  if (minutes % 60 === 0) return t('tasks.remindHoursBefore', { hours: minutes / 60 });
-  return t('tasks.remindBefore', { minutes });
-}
 type EndChoice = 'never' | 'on' | 'after';
 
 const PRESETS: Record<Exclude<RepeatChoice, 'none' | 'custom'>, RepeatRule> = {
@@ -164,26 +159,27 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
   const [yearNth, setYearNth] = useState(parsed?.unit === 'year' && !!parsed.nth);
   const [skipWeekends, setSkipWeekends] = useState(parsed?.skipWeekends === true);
   const [notes, setNotes] = useState(task.notes);
-  // the reminders it has, read back as how long before it starts each goes off
+  // the reminders it has, read back as how long before it starts each goes off. ones set before reminders
+  // knew their task become this task's when it is saved
+  const [kept] = useState(() =>
+    task.date
+      ? taskReminders(task.pageId, task.date, task.text, startOf(task.date, task.time ?? '09:00'))
+      : { list: [], untold: false },
+  );
   const [reminds, setReminds] = useState<number[]>(() => {
     if (!task.date) return [];
     const start = startOf(task.date, task.time ?? '09:00');
-    return [
-      ...new Set(
-        remindersFor(task.pageId, task.date).map((item) =>
-          Math.max(0, Math.round((start - item.at) / 60_000)),
-        ),
-      ),
-    ].sort((a, b) => a - b);
+    return [...new Set(kept.list.map((item) => Math.max(0, Math.round((start - item.at) / 60_000))))].sort(
+      (a, b) => a - b,
+    );
   });
-  const [custom, setCustom] = useState<{ amount: number; unit: CustomUnit } | null>(null);
-  const addRemind = (minutes: number) =>
-    setReminds((list) => (list.includes(minutes) ? list : [...list, minutes].sort((a, b) => a - b)));
   const page = getState().pages[task.pageId];
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // escape in a picker opened from here closes the picker and leaves the task open
+      if ((event.target as HTMLElement | null)?.closest?.('.floating-layer')) return;
       event.preventDefault();
       event.stopPropagation();
       onClose();
@@ -235,8 +231,11 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
     );
     if (!next) return;
     run({ type: 'page.setDoc', id: task.pageId, doc: next, now: Date.now() });
-    // the reminder follows the task's day and time
-    if (task.date) removeReminders(task.pageId, task.date);
+    // the reminders follow the task's day, time and words
+    if (task.date) {
+      removeReminders(task.pageId, task.date, taskReminderKey(task.text));
+      if (kept.untold) forgetReminders(kept.list.map((item) => item.id));
+    }
     if (date && reminds.length) {
       const start = startOf(date, allDay ? '09:00' : time);
       setRemindersAt(
@@ -244,6 +243,7 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
         date,
         reminds.map((minutes) => start - minutes * 60_000),
         ruleNow ? formatRepeat(ruleNow) : null,
+        taskReminderKey(text),
       );
     }
     onClose();
@@ -324,76 +324,7 @@ export function TaskDetails({ task, onClose }: { task: TaskRef; onClose: () => v
           </span>
           <span>{t('tasks.remindMe')}</span>
           <span className="task-details-when task-reminders">
-            {reminds.map((minutes) => (
-              <span key={minutes} className="task-remind-chip">
-                <Bell size={12} /> {remindLabel(minutes, allDay)}
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t('tasks.remindRemove', { when: remindLabel(minutes, allDay) })}
-                  onClick={() => setReminds((list) => list.filter((each) => each !== minutes))}
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
-            {custom ? (
-              <span className="task-details-when">
-                <input
-                  type="number"
-                  min={1}
-                  max={999}
-                  autoFocus
-                  className="text-input small task-details-number"
-                  aria-label={t('tasks.remindAmount')}
-                  value={custom.amount}
-                  onChange={(event) => setCustom({ ...custom, amount: Number(event.target.value) || 1 })}
-                />
-                <select
-                  className="text-input small"
-                  aria-label={t('tasks.remindUnit')}
-                  value={custom.unit}
-                  onChange={(event) => setCustom({ ...custom, unit: event.target.value as CustomUnit })}
-                >
-                  {!allDay && <option value="minutes">{t('tasks.remindUnits.minutes')}</option>}
-                  {!allDay && <option value="hours">{t('tasks.remindUnits.hours')}</option>}
-                  <option value="days">{t('tasks.remindUnits.days')}</option>
-                </select>
-                {t('tasks.remindEarly')}
-                <button
-                  type="button"
-                  className="button small"
-                  onClick={() => {
-                    addRemind(Math.max(1, Math.round(custom.amount)) * UNIT_MINUTES[custom.unit]);
-                    setCustom(null);
-                  }}
-                >
-                  {t('tasks.remindAdd')}
-                </button>
-              </span>
-            ) : (
-              <select
-                className="text-input small"
-                aria-label={t('tasks.remindAdd')}
-                value=""
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === 'custom')
-                    setCustom({ amount: allDay ? 7 : 30, unit: allDay ? 'days' : 'minutes' });
-                  else if (value) addRemind(Number(value));
-                }}
-              >
-                <option value="">{reminds.length ? t('tasks.remindAnother') : t('tasks.remindNone')}</option>
-                {REMIND_PRESETS.filter((minutes) => !reminds.includes(minutes))
-                  .filter((minutes) => !allDay || minutes === 0 || minutes % 1440 === 0)
-                  .map((minutes) => (
-                    <option key={minutes} value={minutes}>
-                      {remindLabel(minutes, allDay)}
-                    </option>
-                  ))}
-                <option value="custom">{t('tasks.remindCustom')}</option>
-              </select>
-            )}
+            <ReminderOffsets value={reminds} onChange={setReminds} allDay={allDay} />
           </span>
           <span>{t('tasks.repeat')}</span>
           <select

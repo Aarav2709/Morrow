@@ -1,12 +1,13 @@
 /* columns */
 
 .prose .columns {
-  display: grid;
-  grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr));
+  display: flex;
   gap: 28px;
   margin: 8px 0;
 }
 .prose .column {
+  /* a column's share of the row, the preview while its edge is dragged and then the share it was given */
+  flex: var(--column-preview, var(--column-width, 1)) 1 0;
   min-width: 0;
   position: relative;
 }
@@ -25,7 +26,10 @@
 
 @media (max-width: 720px) {
   .prose .columns {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+  .prose .column {
+    flex: none;
   }
 }
 
@@ -872,6 +876,24 @@ html.is-printing body {
   color: var(--text-faint);
   cursor: default;
 }
+/* properties of a linked row shown after its name, set in the relation's settings */
+.relation-chip-prop {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-left: 5px;
+  border-left: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
+}
+.relation-chip-prop .chip {
+  line-height: 1.3;
+}
+.relation-show-list {
+  max-height: 180px;
+  margin-top: 0;
+}
 .relation-list {
   list-style: none;
   margin: 6px 0 0;
@@ -974,6 +996,11 @@ html.is-printing body {
 .prose .inline-database .db-table th:last-child,
 .prose .inline-database .db-table td:last-child {
   border-right: 0;
+}
+/* the colours the view's rules give rows and cells still show, see .db-table tr.has-tint */
+.prose .inline-database .db-table tr.has-tint > td,
+.prose .inline-database .db-table tr > td.has-tint {
+  background-image: linear-gradient(var(--db-tint), var(--db-tint));
 }
 .prose .inline-database .db-table th {
   padding: 0 8px;
@@ -1079,6 +1106,45 @@ html.is-printing body {
   gap: 6px;
   padding: 4px 0;
   font-weight: 500;
+}
+.db-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: inherit;
+  text-align: left;
+}
+
+/* what the head of a group works out over its rows, a count unless the view picks another. with none picked
+   it says Calculate only on hover, as a table's foot does */
+.db-group-calc {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+button.db-group-calc:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.db-group-calc-pick {
+  color: var(--text-muted);
+  opacity: 0;
+}
+.db-group-head:hover .db-group-calc-pick,
+.db-column-head:hover .db-group-calc-pick,
+.db-group-calc:focus-visible .db-group-calc-pick {
+  opacity: 1;
+}
+.db-column-head .db-group-calc {
+  margin-left: auto;
 }
 .db-group-chevron {
   color: var(--text-faint);
@@ -1252,6 +1318,106 @@ html.is-printing body {
 .dashboard-edit select {
   flex: 1;
   min-width: 0;
+}
+
+/* a chart view: bars, a line or a donut drawn at the width of the view, marks in the text shade of their colour */
+.db-chart {
+  margin: 8px 0;
+  min-width: 0;
+}
+.db-chart-caption {
+  margin: 0 0 6px;
+}
+.db-chart-svg {
+  display: block;
+  overflow: visible;
+}
+.db-chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.db-chart-grid.is-zero {
+  stroke: var(--border-strong);
+}
+.db-chart-tick {
+  fill: var(--text-muted);
+  font: 11px var(--font-ui);
+}
+.db-chart-svg rect:hover,
+.db-chart-svg circle:hover {
+  filter: brightness(1.15);
+}
+.db-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+.db-chart-legend.is-column {
+  flex-direction: column;
+  margin: 0;
+}
+.db-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.db-chart-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-chart-value {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.db-chart-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+.db-chart-donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+.db-chart-donut svg {
+  flex: none;
+  width: 220px;
+  height: 220px;
+}
+.db-chart-donut-total {
+  fill: var(--text);
+  font: 650 11px var(--font-ui);
+}
+.db-chart-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.db-chart-settings .segmented {
+  align-self: flex-start;
+}
+/* the palettes that are not one colour show a few of the colours they give */
+.menu-swatch.db-chart-palette-auto {
+  background: conic-gradient(var(--c-gray-text) 0 33%, var(--c-blue-text) 0 66%, var(--c-green-text) 0);
+}
+.menu-swatch.db-chart-palette-colorful {
+  background: conic-gradient(
+    var(--c-blue-text) 0 25%,
+    var(--c-orange-text) 0 50%,
+    var(--c-green-text) 0 75%,
+    var(--c-purple-text) 0
+  );
+}
+.menu-swatch.db-chart-palette-colorless {
+  background: var(--c-gray-text);
 }
 
 /* a website shown in the page, loaded only when asked */

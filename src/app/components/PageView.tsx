@@ -32,7 +32,7 @@ import { backlinksTo, unlinkedMentions } from '../../core/links';
 import { displayTitle, emptyDoc } from '../../core/model';
 import type { DocNode, PageId, PageMeta } from '../../core/model';
 import { childrenOf, isEffectivelyTrashed } from '../../core/tree';
-import { findTemplatesPage, listTemplates } from '../../core/templates';
+import { findTemplatesPage, listTemplates, templateDatabase } from '../../core/templates';
 import { RepeatBar } from './RepeatBar';
 import { findDatabaseOf } from '../../core/database';
 import { basename, conflictOriginal, stripExtension } from '../../core/vault/paths';
@@ -181,6 +181,8 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
   const trashed = isEffectivelyTrashed(state.pages, id);
   const unreadable = getSession().unreadable.has(id);
   const isTemplate = page.parentId !== null && page.parentId === findTemplatesPage(state)?.id;
+  const templateFor = isTemplate ? templateDatabase(state, page) : null;
+  const templateDatabasePage = templateFor ? state.pages[templateFor] : null;
   const doc = state.docs[id] ?? EMPTY_DOC;
 
   const menu = (): MenuEntry[] => {
@@ -351,6 +353,11 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
             <PageProperties
               page={page}
               database={database?.database ? { id: database.id, database: database.database } : null}
+              template={
+                templateDatabasePage?.database
+                  ? { name: displayTitle(templateDatabasePage), database: templateDatabasePage.database }
+                  : null
+              }
               editable={!trashed && !reading}
               adding={addingFor === id}
               onAdded={() => setAddingFor(null)}

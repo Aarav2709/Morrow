@@ -19,7 +19,8 @@ import { FileAttachment, FileDrop, Image } from './Media';
 import type { BlockMenuRequest } from './BlockHandle';
 import { CopyFromInside, MarkdownPaste, PasteOnEmptyLine } from './MarkdownPaste';
 import { MultiSelect } from './MultiSelect';
-import { ColumnGrip } from './ColumnGrip';
+import { ColumnGrip, ColumnKeys } from './ColumnGrip';
+import { ColumnResize } from './ColumnResize';
 import { CustomEmojiText } from './CustomEmojiText';
 import { PageLink } from './PageLink';
 import type { PageLinkOptions } from './PageLink';
@@ -27,7 +28,7 @@ import { SlashCommand } from './SlashCommand';
 import { Spelling } from './Spelling';
 import { TextDirection } from './TextDirection';
 import { Bookmark, LinkMention, WebEmbed } from './WebBlocks';
-import { IndentedLines, KeepTab, lineContent, LineEdges } from './turnInto';
+import { DividerKeys, IndentedLines, KeepTab, lineContent, LineEdges } from './turnInto';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -354,6 +355,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     TaskList,
     TaskItem.configure({ nested: true }),
     IndentedLines,
+    DividerKeys,
     LineEdges,
     KeepTab,
     // columns are dragged wider or narrower at their edges, the widths are kept in the file
@@ -400,6 +402,8 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     Columns,
     Column,
     ColumnGrip,
+    ColumnKeys,
+    ColumnResize,
     Tabs,
     Tab,
     TableOfContents,

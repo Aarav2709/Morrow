@@ -346,6 +346,14 @@ function ApiAssistantPanel({
             return (
               <div key={item.id} className={`assistant-note is-${item.tone}`}>
                 {item.text}
+                {item.newChat && (
+                  <>
+                    {' '}
+                    <button type="button" className="link-button" onClick={newChat}>
+                      {t('assistant.newChat')}
+                    </button>
+                  </>
+                )}
               </div>
             );
           return <ToolLine key={item.id} item={item} />;
