@@ -969,6 +969,7 @@ export const es: TranslationSchema = {
     imageFrom: 'Imagen de {host}',
     imageNotFound: 'No se encontró la imagen: {src}',
     linkCreate: '“{target}” aún no existe, haz clic para crearla',
+    linkedBlock: 'un bloque',
     linkTrashed: 'Esta página se eliminó o se movió a la papelera',
     textColour: 'Color del texto',
     colourHighlight: 'Resaltado {colour}',

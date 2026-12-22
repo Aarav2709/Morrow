@@ -7,6 +7,7 @@ import type { WikiLink } from '../../core/markdown/parse';
 import type { PageId } from '../../core/model';
 import { emojiElement } from '../components/Emoji';
 import type { MenuItem } from './SuggestionMenu';
+import { isBlockAnchor } from '../../core/anchors';
 import { renderSuggestion } from './SuggestionMenu';
 import { t } from '../i18n';
 
@@ -15,6 +16,8 @@ export interface PageLinkOptions {
   getTitle: (id: PageId) => string | null;
   // the linked page's emoji, shown in front of its name like notion does
   getIcon?: (id: PageId) => string | null;
+  // the first words of one block of a page, which a link to it shows
+  getBlockText?: (id: PageId, anchor: string) => string | null;
   subscribe: (listener: () => void) => () => void;
   // the anchor is what follows # in the link: a heading, or ^id for a single block
   open: (id: PageId, anchor: string | null) => void;
@@ -41,6 +44,9 @@ export interface PageLinkOptions {
 }
 
 const CREATE_PREFIX = 'create:';
+
+const partName = (options: PageLinkOptions, id: PageId | null, anchor: string) =>
+  (id && options.getBlockText?.(id, anchor)) || t('editor.linkedBlock');
 
 // a suggestion carries the heading or block and the shown text written after the page name
 type LinkItem = MenuItem & { label?: string; anchor?: string | null; alias?: string | null };
@@ -167,7 +173,9 @@ export const PageLink = Node.create<PageLinkOptions>({
         const alias = typeof current.attrs.alias === 'string' ? current.attrs.alias : null;
         const anchor = typeof current.attrs.anchor === 'string' ? current.attrs.anchor : null;
         const name = title ?? String(current.attrs.label || target() || 'Missing page');
-        dom.textContent = alias ?? (anchor ? `${name} › ${anchor}` : name);
+        // a block has only an id to go by in the file, which says nothing to who reads the link
+        const part = anchor && isBlockAnchor(anchor) ? partName(this.options, id, anchor) : anchor;
+        dom.textContent = alias ?? (part ? `${name} › ${part}` : name);
         const icon = id ? (this.options.getIcon?.(id) ?? null) : null;
         if (icon) {
           const image = emojiElement(icon);
@@ -369,7 +377,9 @@ export const PageLink = Node.create<PageLinkOptions>({
           const extra = { anchor: link.anchor, alias: link.alias };
           const pages: LinkItem[] = options.findPages(title).map((page) => ({
             id: page.id,
-            title: link.anchor ? `${page.title} › ${link.anchor}` : page.title,
+            title: link.anchor
+              ? `${page.title} › ${isBlockAnchor(link.anchor) ? partName(options, page.id, link.anchor) : link.anchor}`
+              : page.title,
             label: page.title,
             ...extra,
             ...(page.path ? { description: page.path } : {}),

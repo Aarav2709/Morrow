@@ -51,7 +51,7 @@ import { createPage, openToday } from '../operations';
 import { navigate, openPage } from '../router';
 import { setUi } from '../ui';
 import { targetPane, usePane } from '../tabs';
-import { getSession, getState, run } from '../workspace';
+import { blockText, getSession, getState, run } from '../workspace';
 import type { BlockMenuRequest } from './BlockHandle';
 import { registerCommit, setFocusedEditor } from './commits';
 import { revealAt } from './Blocks';
@@ -662,6 +662,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
         ...createExtensions({
           getTitle: titleOf,
           getIcon: (id) => getState().pages[id]?.icon ?? null,
+          getBlockText: blockText,
           subscribe: (listener) => getSession().subscribe(listener),
           open: (id, target) => openPage(id, null, target),
           findPages: (query) =>

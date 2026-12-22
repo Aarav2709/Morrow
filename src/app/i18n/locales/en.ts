@@ -959,6 +959,7 @@ export const en = {
     imageFrom: 'Image from {host}',
     imageNotFound: 'Image not found: {src}',
     linkCreate: '“{target}” does not exist yet, click to create it',
+    linkedBlock: 'a block',
     linkTrashed: 'This page was deleted or moved to the trash',
     textColour: 'Text colour',
     colourHighlight: '{colour} highlight',

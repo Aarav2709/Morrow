@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Command } from '../core/commands';
+import { blockLabel } from '../core/anchors';
 import { automationEffects } from '../core/automations';
 import { backRelationUpdates, relationRenameUpdates, renamedRelationUpdates } from '../core/backRelations';
 import type { RenamedLinks } from '../core/backRelations';
@@ -33,6 +34,13 @@ export function setSession(next: WorkspaceSession): void {
 export function getSession(): WorkspaceSession {
   if (!session) throw new Error('Workspace is not open yet.');
   return session;
+}
+
+// what a link to one block of a page shows. a locked page keeps its words to itself
+export function blockText(id: PageId, anchor: string): string | null {
+  const { pages, docs } = getState();
+  const doc = docs[id];
+  return doc && !pages[id]?.encrypted ? blockLabel(doc, anchor) : null;
 }
 
 export function getState(): WorkspaceState {

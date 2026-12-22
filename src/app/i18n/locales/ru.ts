@@ -968,6 +968,7 @@ export const ru: TranslationSchema = {
     imageFrom: 'Изображение с {host}',
     imageNotFound: 'Изображение не найдено: {src}',
     linkCreate: '«{target}» ещё не существует, нажмите, чтобы создать',
+    linkedBlock: 'блок',
     linkTrashed: 'Эта страница удалена или перемещена в корзину',
     textColour: 'Цвет текста',
     colourHighlight: 'Выделение: {colour}',

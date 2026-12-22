@@ -9,7 +9,7 @@ import { findPagesByTitle, pageIdByTitle, resolveLinkTarget } from '../../core/s
 import { t } from '../i18n';
 import { createPage, openToday } from '../operations';
 import { navigate, openPage } from '../router';
-import { getSession, getState, run } from '../workspace';
+import { blockText, getSession, getState, run } from '../workspace';
 import { createExtensions } from './extensions';
 
 const SAVE_AFTER_MS = 400;
@@ -37,6 +37,7 @@ export function SyncedBlock({
     extensions: createExtensions({
       getTitle: (id) => (getState().pages[id] ? displayTitle(getState().pages[id]) : null),
       getIcon: (id) => getState().pages[id]?.icon ?? null,
+      getBlockText: blockText,
       subscribe: (listener) => getSession().subscribe(listener),
       open: (id, target) => openPage(id, null, target),
       findPages: (query) =>

@@ -372,6 +372,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     PageLink.configure({
       getTitle: options.getTitle,
       ...(options.getIcon ? { getIcon: options.getIcon } : {}),
+      ...(options.getBlockText ? { getBlockText: options.getBlockText } : {}),
       subscribe: options.subscribe,
       open: options.open,
       findPages: options.findPages,
