@@ -2218,6 +2218,18 @@ export const en = {
     codeAria: 'Code shown on the other computer',
   },
   database: {
+    fromAnother: 'From another database',
+    rowsFrom: 'Shows the rows of {name}.',
+    openSource: 'Open it',
+    sourceGone: 'The database this view shows is not here any more.',
+    mergeIn: 'Merge another in',
+    mergeInHelp:
+      'It moves inside this one with its rows and properties, and each of its views becomes a tab here.',
+    mergeTitle: 'Merge {name} into this database?',
+    mergeBody:
+      '{name} moves inside {into} with all its rows and properties, and each of its views becomes a tab. Links to it keep working.',
+    merge: 'Merge',
+    merged: '{name} is part of this database now.',
     numberGroups: 'Group numbers',
     numberRanges: 'In ranges',
     numberUnique: 'Each number by itself',

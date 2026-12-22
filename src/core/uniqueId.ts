@@ -1,5 +1,6 @@
 // numbers a database gives its rows by itself, such as TASK-12. the next one to give out is kept with the
 // property in the database's file, so a number is never given twice, not even after its row is deleted
+import { isSourceOf } from './model';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropValue } from './model';
 import { childrenOf } from './tree';
 import { findKey } from './vault/frontmatter';
@@ -40,7 +41,9 @@ export function uniqueIdProps(database: DatabaseDef | null | undefined): PropDef
 
 function databaseOf(pages: Pages, page: PageMeta | undefined): PageMeta | null {
   const parent = page?.parentId ? pages[page.parentId] : undefined;
-  return parent?.kind === 'database' && parent.database ? parent : null;
+  return parent?.kind === 'database' && parent.database && !isSourceOf(parent.database, page!.id)
+    ? parent
+    : null;
 }
 
 // the numbers each row of the database holds now, the trashed ones too as they may come back. a row about

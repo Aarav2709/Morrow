@@ -6,6 +6,7 @@ import { normalizeDatabase } from './migrations';
 import {
   emptyDoc,
   isRowTime,
+  isSourceOf,
   MAX_ICON_LENGTH,
   MAX_TITLE_LENGTH,
   newPageMeta,
@@ -524,7 +525,9 @@ function requirePage(state: WorkspaceState, id: PageId): Result<PageMeta> {
 
 function parentDatabase(state: WorkspaceState, page: PageMeta): DatabaseDef | null {
   const parent = page.parentId ? state.pages[page.parentId] : undefined;
-  return parent?.kind === 'database' ? (parent.database ?? null) : null;
+  return parent?.kind === 'database' && !isSourceOf(parent.database, page.id)
+    ? (parent.database ?? null)
+    : null;
 }
 
 // gives the rows among ids the unique ids they need, see core/uniqueId, adding the rows and databases that

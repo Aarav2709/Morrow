@@ -4,7 +4,7 @@ import { isEncryptedText } from '../crypto';
 import { validateDoc, isRecord } from '../doc';
 import { markdownToDoc } from '../markdown/parse';
 import type { ParseOptions } from '../markdown/parse';
-import { MAX_ICON_LENGTH, newPageMeta } from '../model';
+import { isSourceOf, MAX_ICON_LENGTH, newPageMeta } from '../model';
 import type { DocNode, PageId, PageMeta, WorkspaceState } from '../model';
 import { foldText } from '../search';
 import { compareSiblings } from '../tree';
@@ -298,7 +298,7 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
   // database rows read their property values from frontmatter keys named after each property
   for (const page of pages.values()) {
     const parent = page.parentId ? pages.get(page.parentId) : undefined;
-    if (parent?.kind === 'database' && parent.database)
+    if (parent?.kind === 'database' && parent.database && !isSourceOf(parent.database, page.id))
       takeProperties(parent.database, page.extra, page.properties, newId);
   }
 

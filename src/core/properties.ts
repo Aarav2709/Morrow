@@ -3,6 +3,7 @@ import { contactType } from './contact';
 import { readDateText } from './dates';
 import { looksLikePlaces } from './place';
 import { newView } from './database';
+import { isSourceOf } from './model';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropType, PropValue } from './model';
 import { childrenOf } from './tree';
 import { findKey } from './vault/frontmatter';
@@ -122,8 +123,8 @@ export function fieldsForMove(
   if (!page || page.parentId === parentId) return null;
   const from = page.parentId ? pages[page.parentId] : undefined;
   const to = parentId ? pages[parentId] : undefined;
-  const fromDb = from?.kind === 'database' ? from.database : null;
-  const toDb = to?.kind === 'database' ? to.database : null;
+  const fromDb = from?.kind === 'database' && !isSourceOf(from.database, id) ? from.database : null;
+  const toDb = to?.kind === 'database' && !isSourceOf(to.database, id) ? to.database : null;
   if (!fromDb && !toDb) return null;
   const released = { id, properties: {}, extra: fromDb ? releaseRow(page, fromDb) : { ...page.extra } };
   if (!toDb) return { fields: released, database: null };

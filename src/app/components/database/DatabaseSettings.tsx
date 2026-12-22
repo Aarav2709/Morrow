@@ -1,11 +1,14 @@
-import { OPEN_ROWS_IN } from '../../../core/model';
+import { displayTitle, OPEN_ROWS_IN } from '../../../core/model';
 import type { DatabaseDef, OpenRowsIn, PageId } from '../../../core/model';
 import { t } from '../../i18n';
 import { Switch } from '../primitives';
+import { useWorkspace } from '../../workspace';
 import { updateDatabase } from './data';
+import { mergeable, mergeDatabase } from './sources';
 
 // what holds for the whole database, whichever of its views is open
 export function DatabaseSettings({ dbId, database }: { dbId: PageId; database: DatabaseDef }) {
+  const others = mergeable(useWorkspace(), dbId);
   return (
     <>
       <label className="field-inline db-setting-place">
@@ -39,6 +42,26 @@ export function DatabaseSettings({ dbId, database }: { dbId: PageId; database: D
         />
       </label>
       <p className="muted small db-setting-help">{t('database.uniqueNamesHelp')}</p>
+      {others.length > 0 && (
+        <>
+          <label className="field-inline db-setting-place">
+            <span>{t('database.mergeIn')}</span>
+            <select
+              className="text-input small"
+              value=""
+              onChange={(event) => mergeDatabase(dbId, event.target.value)}
+            >
+              <option value="">{t('database.choose')}</option>
+              {others.map((page) => (
+                <option key={page.id} value={page.id}>
+                  {displayTitle(page)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted small db-setting-help">{t('database.mergeInHelp')}</p>
+        </>
+      )}
     </>
   );
 }

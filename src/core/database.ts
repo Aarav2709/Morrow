@@ -12,7 +12,7 @@ import {
   readDateText,
 } from './dates';
 import { looksLikePlaces, placeText } from './place';
-import { AUTO_COLORS, displayTitle, hasOptions, isRowTime, ROLLUP_CALCS, TOTALS } from './model';
+import { AUTO_COLORS, displayTitle, hasOptions, isRowTime, isSourceOf, ROLLUP_CALCS, TOTALS } from './model';
 export { TOTALS } from './model';
 import type {
   ChartDef,
@@ -371,12 +371,18 @@ export function defaultDatabase(newId: () => string): DatabaseDef {
 }
 
 export function rowsOf(state: WorkspaceState, databaseId: PageId): PageMeta[] {
-  return childrenOf(state.pages, databaseId);
+  const children = childrenOf(state.pages, databaseId);
+  const database = state.pages[databaseId]?.database;
+  return database?.views?.some((view) => view.source)
+    ? children.filter((page) => !isSourceOf(database, page.id))
+    : children;
 }
 
 export function findDatabaseOf(state: WorkspaceState, page: PageMeta): PageMeta | null {
   const parent = page.parentId ? state.pages[page.parentId] : undefined;
-  return parent?.kind === 'database' && parent.database ? parent : null;
+  return parent?.kind === 'database' && parent.database && !isSourceOf(parent.database, page.id)
+    ? parent
+    : null;
 }
 
 export function valueOf(page: PageMeta, propId: string, database?: DatabaseDef): PropValue {
@@ -1232,6 +1238,39 @@ export function linkedView(database: DatabaseDef, pageTitle: string, newId: () =
   let name = base;
   for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
   return { ...newView('table', database, newId), name, linked: true };
+}
+
+// a tab for another database's rows, drawn by one of that database's own views
+export function sourceTab(source: PageId, view: ViewDef, name: string, newId: () => string): ViewDef {
+  return {
+    id: newId(),
+    name,
+    type: view.type,
+    filters: [],
+    sorts: [],
+    groupBy: null,
+    dateProp: null,
+    hidden: [],
+    source,
+    sourceView: view.id,
+  };
+}
+
+// the tabs a database gets for each of the views of one merged into it, named after it so they stay apart
+export function mergedTabs(
+  database: DatabaseDef,
+  source: { id: PageId; title: string; database: DatabaseDef },
+  newId: () => string,
+): ViewDef[] {
+  const views = source.database.views.filter((view) => !view.linked);
+  const have = new Set(database.views.map((view) => `${view.source}/${view.sourceView}`));
+  return views.flatMap((view) => {
+    if (view.source) return [{ ...view, id: newId() }];
+    if (have.has(`${source.id}/${view.id}`)) return [];
+    const own = view.name && view.name !== VIEW_LABELS[view.type] ? view.name : null;
+    const name = views.length === 1 ? source.title : `${source.title}: ${own ?? VIEW_LABELS[view.type]}`;
+    return [sourceTab(source.id, view, name, newId)];
+  });
 }
 
 // the property a view's groups are split by again, when it has one that is not the one it groups by

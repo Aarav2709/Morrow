@@ -288,6 +288,8 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
     groupBy: propRef(raw.groupBy),
     ...(propRef(raw.subGroupBy) ? { subGroupBy: propRef(raw.subGroupBy) } : {}),
     ...(raw.linked === true ? { linked: true } : {}),
+    ...(validId(raw.source) ? { source: raw.source } : {}),
+    ...(validId(raw.source) && validId(raw.sourceView) ? { sourceView: raw.sourceView } : {}),
     ...(isRecord(raw.totals) ? normalizeTotals(raw.totals) : {}),
     dateProp: propRef(raw.dateProp),
     ...(propRef(raw.endProp) ? { endProp: propRef(raw.endProp) } : {}),

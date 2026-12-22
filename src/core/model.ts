@@ -82,6 +82,10 @@ export const COMPUTED_TYPES: ReadonlySet<PropType> = new Set<PropType>([
 export function isAutomatic(type: PropType): boolean {
   return COMPUTED_TYPES.has(type) || type === 'uniqueId';
 }
+// a database merged into another is kept inside it for its views to show, it is not one of the other's rows
+export function isSourceOf(database: DatabaseDef | null | undefined, id: PageId): boolean {
+  return database?.views?.some((view) => view.source === id) === true;
+}
 // the times every row has without being given them, when it was made and when it last changed
 export function isRowTime(type: PropType | undefined): boolean {
   return type === 'createdTime' || type === 'editedTime';
@@ -382,6 +386,9 @@ export interface ViewDef {
   subGroupBy?: string | null;
   // made for a linked view in another page, shown there alone and not among the database's own tabs
   linked?: boolean;
+  // shows the rows of another database, by its page's id, through one of that database's own views
+  source?: PageId;
+  sourceView?: string;
   dateProp: string | null;
   // where a timeline's bars end, a second date, missing for bars one day long
   endProp?: string | null;

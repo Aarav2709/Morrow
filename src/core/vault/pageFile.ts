@@ -364,6 +364,8 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       ...(view.groupBy && view.groupStep !== undefined ? { groupStep: view.groupStep } : {}),
       ...(view.groupBy && view.subGroupBy ? { subGroupBy: view.subGroupBy } : {}),
       ...(view.linked ? { linked: true } : {}),
+      ...(view.source ? { source: view.source } : {}),
+      ...(view.source && view.sourceView ? { sourceView: view.sourceView } : {}),
       ...(view.totals && Object.keys(view.totals).length ? { totals: { ...view.totals } } : {}),
       ...(view.dateProp ? { dateProp: view.dateProp } : {}),
       ...(view.endProp ? { endProp: view.endProp } : {}),

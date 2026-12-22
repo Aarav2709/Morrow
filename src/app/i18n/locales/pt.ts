@@ -2237,6 +2237,18 @@ export const pt: TranslationSchema = {
     codeAria: 'Código mostrado no outro computador',
   },
   database: {
+    fromAnother: 'De outro banco de dados',
+    rowsFrom: 'Mostra as linhas de {name}.',
+    openSource: 'Abrir',
+    sourceGone: 'O banco de dados que esta visualização mostra não está mais aqui.',
+    mergeIn: 'Juntar outro a este',
+    mergeInHelp:
+      'Ele passa para dentro deste com suas linhas e propriedades, e cada uma de suas visualizações vira uma aba aqui.',
+    mergeTitle: 'Juntar {name} a este banco de dados?',
+    mergeBody:
+      '{name} passa para dentro de {into} com todas as linhas e propriedades, e cada uma de suas visualizações vira uma aba. Os links para ele continuam funcionando.',
+    merge: 'Juntar',
+    merged: '{name} agora faz parte deste banco de dados.',
     numberGroups: 'Agrupar os números',
     numberRanges: 'Em intervalos',
     numberUnique: 'Cada número separado',
