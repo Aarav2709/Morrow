@@ -1,9 +1,8 @@
 import { Check, EyeOff, GripVertical, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import { chartWithout } from '../../../core/charts';
+import { withoutProperty } from '../../../core/properties';
 import type { Command } from '../../../core/commands';
 import {
-  colorRulesWithout,
   convertValue,
   formatNumber,
   formulaResult,
@@ -528,19 +527,7 @@ export function PropertySettings({
             // the other half of a two-way pair stays as a plain relation rather than pointing at nothing
             if (prop.type === 'relation' && prop.relation && prop.backProp && prop.backProp !== prop.id)
               unlinkBack(prop.relation, prop.backProp);
-            updateDatabase(dbId, (current) => ({
-              properties: current.properties.filter((item) => item.id !== prop.id),
-              views: current.views.map((item) => ({
-                ...item,
-                filters: item.filters.filter((rule) => rule.prop !== prop.id),
-                sorts: item.sorts.filter((sort) => sort.prop !== prop.id),
-                hidden: item.hidden.filter((id) => id !== prop.id),
-                groupBy: item.groupBy === prop.id ? null : item.groupBy,
-                dateProp: item.dateProp === prop.id ? null : item.dateProp,
-                colorRules: colorRulesWithout(item.colorRules, prop.id),
-                ...(item.chart ? { chart: chartWithout(item.chart, prop.id) } : {}),
-              })),
-            }));
+            updateDatabase(dbId, (current) => withoutProperty(current, prop.id));
             onClose();
           }}
         >

@@ -5,7 +5,7 @@ import { findDatabaseOf, linkedView, mergedTabs, rowsOf, sourceTab } from './dat
 import { normalizeDatabase } from './migrations';
 import { emptyWorkspace, newPageMeta } from './model';
 import type { DatabaseDef, ViewDef, WorkspaceState } from './model';
-import { fieldsForMove } from './properties';
+import { fieldsForMove, withoutProperty } from './properties';
 import { managedFrontmatter } from './vault/pageFile';
 
 const view = (id: string, name: string, type: ViewDef['type'] = 'table'): ViewDef => ({
@@ -60,6 +60,23 @@ function apply(state: WorkspaceState, command: Command): WorkspaceState {
   if (!result.ok) throw new Error(result.error);
   return result.value.state;
 }
+
+describe('deleting a property', () => {
+  it('takes it out of every view and leaves what else the database has as it was', () => {
+    const database: DatabaseDef = {
+      properties: films.properties,
+      views: [{ ...view('f1', 'Table'), sorts: [{ prop: 'd', dir: 'asc' }], hidden: ['d'], groupBy: 'd' }],
+      uniqueNames: true,
+      openIn: 'side',
+      titleName: 'Film',
+    };
+    expect(withoutProperty(database, 'd')).toEqual({
+      ...database,
+      properties: [],
+      views: [view('f1', 'Table')],
+    });
+  });
+});
 
 describe('views of another database', () => {
   it('make a merged database a source of the other instead of one of its rows', () => {

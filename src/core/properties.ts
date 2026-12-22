@@ -1,8 +1,9 @@
 // pages keep their frontmatter when they join or leave a database: values become columns and back again
+import { chartWithout } from './charts';
 import { contactType } from './contact';
 import { readDateText } from './dates';
 import { looksLikePlaces } from './place';
-import { newView } from './database';
+import { colorRulesWithout, newView } from './database';
 import { isSourceOf } from './model';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropType, PropValue } from './model';
 import { childrenOf } from './tree';
@@ -160,4 +161,22 @@ export function databaseFromSubpages(
 
 function adoptedOptions(before: DatabaseDef, after: DatabaseDef): boolean {
   return after.properties.some((prop, i) => prop.options.length !== before.properties[i]?.options.length);
+}
+
+// the database with a property deleted, everywhere its views name it. what else the database has stays
+export function withoutProperty(database: DatabaseDef, propId: string): DatabaseDef {
+  return {
+    ...database,
+    properties: database.properties.filter((prop) => prop.id !== propId),
+    views: database.views.map((view) => ({
+      ...view,
+      filters: view.filters.filter((rule) => rule.prop !== propId),
+      sorts: view.sorts.filter((sort) => sort.prop !== propId),
+      hidden: view.hidden.filter((id) => id !== propId),
+      groupBy: view.groupBy === propId ? null : view.groupBy,
+      dateProp: view.dateProp === propId ? null : view.dateProp,
+      colorRules: colorRulesWithout(view.colorRules, propId),
+      ...(view.chart ? { chart: chartWithout(view.chart, propId) } : {}),
+    })),
+  };
 }
