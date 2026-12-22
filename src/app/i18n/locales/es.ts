@@ -965,6 +965,7 @@ export const es: TranslationSchema = {
     changeIcon: 'Cambiar icono',
     removeIcon: 'Quitar icono',
     showIcon: 'Mostrar icono',
+    borderOnly: 'Sin fondo, solo borde',
     calloutIcon: 'Icono de la nota destacada',
     openNoteFor: 'Abrir la nota del {date}',
     blockLinkCopied: 'Se copió un enlace a este bloque.',

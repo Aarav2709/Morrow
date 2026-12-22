@@ -52,6 +52,7 @@ import {
   Quote,
   RefreshCw,
   Smile,
+  Square,
   Strikethrough,
   Trash2,
   Type,
@@ -79,7 +80,7 @@ import type { MenuEntry } from '../components/Menu';
 import { copyImageFile, downloadFile } from '../platform/attachments';
 import { copyText, desktop, openExternal } from '../platform/desktop';
 import { attachSelection } from '../assistant/selection';
-import { setPreferences, usePreferences } from '../platform/preferences';
+import { getPreferences, setPreferences, usePreferences } from '../platform/preferences';
 import { activeRoute, openPage } from '../router';
 import { moveBlock, selectedTextBlocks } from './BlockHandle';
 import { editMathNear } from './Extras';
@@ -1245,7 +1246,11 @@ function turnRange(
   const { doc, schema } = editor.state;
   if (target.kind === 'callout' && schema.nodes.callout) {
     // blocks next to each other go into one callout together
-    putInPlace(editor, [range], schema.nodes.callout.create(null, standalone(blocksOf(doc, range))));
+    putInPlace(
+      editor,
+      [range],
+      schema.nodes.callout.create({ icon: getPreferences().calloutIcon }, standalone(blocksOf(doc, range))),
+    );
     return null;
   }
   // the blocks side by side in the range, wherever they sit: on the page, in a toggle, in a column or
@@ -1770,8 +1775,12 @@ export function BlockMenu({
       },
     });
     const callout = editor.state.doc.nodeAt(request.pos);
-    const setIcon = (icon: string | null) =>
+    // the next callout starts with the icon this one gets
+    const setIcon = (icon: string | null) => {
+      setPreferences({ calloutIcon: icon });
       editor.chain().focus().setNodeSelection(request.pos).updateAttributes('callout', { icon }).run();
+    };
+    const bordered = callout?.attrs.border === true && !callout.attrs.backgroundColor;
     const hidden = callout?.attrs.icon === 'none';
     entries.unshift(
       { heading: t('editor.callout') },
@@ -1779,6 +1788,18 @@ export function BlockMenu({
       tone('tip', t('editor.tip')),
       tone('warning', t('editor.warning')),
       tone('danger', t('editor.danger')),
+      {
+        label: t('editor.borderOnly'),
+        icon: Square,
+        checked: bordered,
+        onSelect: () =>
+          editor
+            .chain()
+            .focus()
+            .setNodeSelection(request.pos)
+            .updateAttributes('callout', { border: !bordered, backgroundColor: null })
+            .run(),
+      },
       { separator: true },
       {
         label: t('editor.changeIcon'),

@@ -336,7 +336,9 @@ function callout(element: Element): string {
   for (const child of [...element.childNodes]) if (child !== iconHolder) body.append(child.cloneNode(true));
   const inner = blocks(body).join('\n\n');
   const tone = (found && TONE_OF[found.color]) || 'note';
-  const meta = calloutIcon(icon) ? `|icon:${calloutIcon(icon)}` : '';
+  // without a background it has a border only
+  const bare = !found && element.getAttribute('data-notion-callout-background') === 'default';
+  const meta = `${bare ? '|border' : ''}${calloutIcon(icon) ? `|icon:${calloutIcon(icon)}` : ''}`;
   const quote = `[!${tone}${meta}]\n${inner}`
     .split('\n')
     .map((line) => (line ? `> ${line}` : '>'))

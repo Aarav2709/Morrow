@@ -379,6 +379,10 @@
   background: var(--callout-bg);
   box-shadow: none;
 }
+.prose .callout.is-border {
+  --callout-border: var(--border-strong);
+  background: none;
+}
 /* an item of a list on its own is coloured where its text is, its bullet and its words stay put */
 .prose li.block-bg {
   padding-left: 0;

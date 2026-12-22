@@ -964,6 +964,7 @@ export const ru: TranslationSchema = {
     changeIcon: 'Сменить значок',
     removeIcon: 'Убрать значок',
     showIcon: 'Показать значок',
+    borderOnly: 'Без фона, только рамка',
     calloutIcon: 'Значок выноски',
     openNoteFor: 'Открыть заметку за {date}',
     blockLinkCopied: 'Ссылка на этот блок скопирована.',

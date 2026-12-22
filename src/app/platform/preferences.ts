@@ -150,6 +150,8 @@ export interface Preferences {
   onboarded: boolean;
   // the day calendars start their weeks on, 0 for sunday, 1 for monday, 6 for saturday
   weekStart: WeekStart;
+  // the icon picked last for a callout, which new ones start with. none for no icon, null for their type's own
+  calloutIcon: string | null;
   dateFormat: DateFormat;
   // the time zone reminders go off in, null for the one this computer is in
   timeZone: string | null;
@@ -278,6 +280,7 @@ const defaults: Preferences = {
   startPage: 'today',
   onboarded: false,
   weekStart: 1,
+  calloutIcon: null,
   dateFormat: 'relative',
   timeZone: null,
   autoDaily: true,
@@ -478,6 +481,7 @@ function read(): Preferences {
       onboarded: parsed.onboarded !== false,
       autoDaily: parsed.autoDaily !== false,
       weekStart: ([0, 1, 6] as const).find((day) => day === parsed.weekStart) ?? 1,
+      calloutIcon: typeof parsed.calloutIcon === 'string' ? parsed.calloutIcon : null,
       dateFormat: DATE_FORMATS.find((format) => format === parsed.dateFormat) ?? 'relative',
       timeZone:
         typeof parsed.timeZone === 'string' && validTimeZone(parsed.timeZone) ? parsed.timeZone : null,

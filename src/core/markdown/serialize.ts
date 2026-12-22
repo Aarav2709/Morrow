@@ -192,6 +192,7 @@ function block(node: DocNode, options: SerializeOptions, turned = false): string
       const icon = calloutIcon(node.attrs?.icon);
       const meta = [
         ...(typeof node.attrs?.meta === 'string' && node.attrs.meta ? [node.attrs.meta] : []),
+        ...(node.attrs?.border === true ? ['border'] : []),
         ...(icon ? [`icon:${icon}`] : []),
       ];
       const metadata = meta.length ? `|${meta.join('|')}` : '';
@@ -317,11 +318,11 @@ function isList(node: DocNode): boolean {
   return node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'taskList';
 }
 
-// a callout's own icon: an emoji, 'none' for no icon, or null for the one its type comes with
+// a callout's own icon: an emoji, a flat icon such as icon:lightbulb:fill:orange, 'none' for no icon, or null for the one its type comes with
 export function calloutIcon(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const icon = value.trim();
-  return icon && icon.length <= 16 && !/[|\]\n]/.test(icon) ? icon : null;
+  return icon && icon.length <= 80 && !/[|\]\n]/.test(icon) ? icon : null;
 }
 
 export function imageWidth(value: unknown): number | null {

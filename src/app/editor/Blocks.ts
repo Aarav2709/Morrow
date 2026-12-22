@@ -3,6 +3,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { CALLOUT_TONES } from '../../core/model';
+import { getPreferences } from '../platform/preferences';
 import { calloutNodeView } from './Extras';
 
 declare module '@tiptap/core' {
@@ -52,6 +53,12 @@ export const Callout = Node.create({
         parseHTML: (element) => element.getAttribute('data-meta'),
         renderHTML: (attributes) => (attributes.meta ? { 'data-meta': attributes.meta } : {}),
       },
+      // only a border around it, without the background of its tone
+      border: {
+        default: false,
+        parseHTML: (element) => element.hasAttribute('data-border'),
+        renderHTML: (attributes) => (attributes.border ? { 'data-border': '' } : {}),
+      },
       // + starts open and - starts folded, null cannot fold
       fold: {
         default: null,
@@ -78,7 +85,8 @@ export const Callout = Node.create({
       setCallout:
         () =>
         ({ commands }) =>
-          commands.wrapIn(this.name),
+          // with the icon picked last, or none when it was taken away
+          commands.wrapIn(this.name, { icon: getPreferences().calloutIcon }),
     };
   },
 });

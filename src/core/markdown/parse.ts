@@ -52,7 +52,7 @@ const MAX_INPUT = 5_000_000;
 // a checkbox is [ ] or [x], and notion's exports also write an empty box as [] or with a non-breaking space
 const TASK_PREFIX = /^\[([ \u00a0xX]?)\](?:\s+|$)/;
 // obsidian callouts and github alerts: > [!type]+ optional title
-const CALLOUT = /^\[!([A-Za-z][\w-]{0,30})(?:\|([^\]\n]{0,80}))?\]([+-]?)[ \t]*/;
+const CALLOUT = /^\[!([A-Za-z][\w-]{0,30})(?:\|([^\]\n]{0,200}))?\]([+-]?)[ \t]*/;
 const WIKI = /^(!?)\[\[([^[\]\n]{0,400}?)\]\]/;
 
 // [[target#anchor|alias]] and ![[embed]], before markdown links so the brackets are not read as one
@@ -1090,7 +1090,8 @@ function toCallout(quote: DocNode): DocNode {
   const meta = (match[2] ?? '').split('|').filter((part) => part.trim());
   const icon = meta.find((part) => part.startsWith('icon:'));
   if (icon && calloutIcon(icon.slice(5))) attrs.icon = calloutIcon(icon.slice(5));
-  const others = meta.filter((part) => part !== icon);
+  if (meta.includes('border')) attrs.border = true;
+  const others = meta.filter((part) => part !== icon && part !== 'border');
   if (others.length) attrs.meta = others.join('|');
   const content = body.length ? [{ ...first, content: body }, ...rest] : rest;
   return {

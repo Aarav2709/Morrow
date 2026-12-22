@@ -832,6 +832,7 @@ export function calloutNodeView(): NodeViewRenderer {
         if (background) dom.dataset.background = background;
         else delete dom.dataset.background;
       }
+      dom.classList.toggle('is-border', current.attrs.border === true && !background);
       const own = calloutIcon(current.attrs.icon);
       icon.hidden = own === 'none';
       dom.classList.toggle('no-icon', icon.hidden);
@@ -862,7 +863,10 @@ export function calloutNodeView(): NodeViewRenderer {
         kind: 'emoji',
         title: t('editor.calloutIcon'),
         current: shown,
-        onPick: (emoji) => setAttrs(editor.view, getPos, { icon: emoji ?? 'none' }),
+        onPick: (emoji) => {
+          setPreferences({ calloutIcon: emoji ?? 'none' });
+          setAttrs(editor.view, getPos, { icon: emoji ?? 'none' });
+        },
       });
     });
     title.addEventListener('change', () =>

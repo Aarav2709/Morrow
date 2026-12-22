@@ -207,6 +207,13 @@ describe('markdown import', () => {
     const fire = docToMarkdown(callout({ icon: '🔥' })).trimEnd();
     expect(fire).toBe('> [!tip|icon:🔥]\n> Hi');
     expect(markdownToDoc(fire).content![0]!.attrs).toMatchObject({ kind: 'tip', icon: '🔥' });
+    // a flat icon with a style and a colour, and a border without a background
+    const flat = docToMarkdown(callout({ icon: 'icon:lightbulb:fill:orange', border: true })).trimEnd();
+    expect(flat.split('\n')[0]).toBe('> [!tip|border|icon:icon:lightbulb:fill:orange]');
+    expect(markdownToDoc(flat).content![0]!.attrs).toMatchObject({
+      icon: 'icon:lightbulb:fill:orange',
+      border: true,
+    });
     const none = markdownToDoc(docToMarkdown(callout({ icon: 'none' }))).content![0]!;
     expect(none.attrs?.icon).toBe('none');
     const wide = markdownToDoc('> [!note|wide]- Folded\n> Body').content![0]!;

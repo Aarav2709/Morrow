@@ -955,6 +955,7 @@ export const en = {
     changeIcon: 'Change icon',
     removeIcon: 'Remove icon',
     showIcon: 'Show icon',
+    borderOnly: 'No background, border only',
     calloutIcon: 'Callout icon',
     openNoteFor: 'Open the note for {date}',
     blockLinkCopied: 'Copied a link to this block.',

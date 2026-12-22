@@ -496,7 +496,9 @@ export function docToHtml(doc: DocNode, context: RenderContext): string {
           ? `<div class="callout-icon"><span class="icon"${emoji}>${drawn}</span></div>`
           : '';
         const named = drawn ? ` data-notion-callout-icon="${escape(own)}"` : '';
-        return `<aside class="callout tone-${tone} block-color-${color}_background" data-notion-callout="" data-notion-callout-background="${color}_background"${named}>${icon}<div class="callout-body">${title}${children()}</div></aside>`;
+        const bare = node.attrs?.border === true && !notionColor(node.attrs?.backgroundColor);
+        const look = bare ? 'is-border block-color-default' : `block-color-${color}_background`;
+        return `<aside class="callout tone-${tone} ${look}" data-notion-callout="" data-notion-callout-background="${bare ? 'default' : `${color}_background`}"${named}>${icon}<div class="callout-body">${title}${children()}</div></aside>`;
       }
       case 'columns':
         return `<div class="column-list columns">${children()}</div>`;
@@ -714,7 +716,7 @@ code,pre{font-family:${MONO};font-size:.85em}code{padding:.15em .35em;border-rad
 pre.code{padding:30px 16px 24px;background:${CODE};border-radius:4px;overflow:auto;tab-size:2}pre.code-wrap{white-space:pre-wrap;word-break:break-all}pre code{padding:0;background:none;color:inherit}
 ul,ol{margin:.6em 0;padding-inline-start:1.7em}
 blockquote{margin:.4em 0;padding:0 .9em;border-left:3px solid currentColor;font-size:1em}blockquote.quote-large{font-size:1.2em}
-.callout{display:flex;padding:16px 16px 16px 12px;margin:.6em 0;border-radius:4px}.callout-icon{flex:none;margin-right:10px;width:1.5em;text-align:center}.callout-body{flex:1;min-width:0}.callout-body>:first-child{margin-top:0}.callout-body>:last-child{margin-bottom:0}.callout-title{font-weight:600;margin:0}
+.callout{display:flex;padding:16px 16px 16px 12px;margin:.6em 0;border-radius:4px}.callout.is-border{border:1px solid rgba(128,128,128,.35)}.callout-icon{flex:none;margin-right:10px;width:1.5em;text-align:center}.callout-body{flex:1;min-width:0}.callout-body>:first-child{margin-top:0}.callout-body>:last-child{margin-bottom:0}.callout-title{font-weight:600;margin:0}
 details.toggle>summary{cursor:pointer}details.toggle>summary>h1,details.toggle>summary>h2,details.toggle>summary>h3,details.toggle>summary>h4{display:inline}.indented{padding-left:1.5em}
 ul.to-do-list{list-style:none;padding-left:0}ul.to-do-list .checkbox{margin:0 .4em 0 0;vertical-align:-.1em}.to-do-children-checked{text-decoration:line-through;opacity:.375}
 .table_of_contents{margin:.5em 0}.table_of_contents-item{padding:2px 0}.table_of_contents-link{color:inherit;opacity:.7;text-decoration:none;border-bottom:1px solid rgba(55,53,47,.18)}.table_of_contents-indent-1{margin-left:1.5em}.table_of_contents-indent-2{margin-left:3em}.table_of_contents-indent-3{margin-left:4.5em}
