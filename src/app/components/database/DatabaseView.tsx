@@ -41,6 +41,7 @@ import {
   numericProp,
   arrangeGroups,
   groupKey,
+  canGroupBy,
   groupRows,
   groupValue,
   subGroupProp,
@@ -117,7 +118,7 @@ import {
 import { isPicture } from './FilesProperty';
 import { PropertySettings } from './PropertySettings';
 import { dateLocale, t, tp } from '../../i18n';
-import { propLabel, sortLabel, viewLabel, viewName } from '../../i18n/labels';
+import { namedGroups, propLabel, sortLabel, viewLabel, viewName } from '../../i18n/labels';
 
 const VIEW_ICONS: Record<ViewType, LucideIcon> = {
   table: Table2,
@@ -1041,7 +1042,7 @@ function Toolbar({
                 .filter((prop) =>
                   view.type === 'calendar' || view.type === 'timeline'
                     ? prop.type === 'date'
-                    : hasOptions(prop.type) || prop.type === 'checkbox',
+                    : canGroupBy(prop),
                 )
                 .map((prop) => (
                   <option key={prop.id} value={prop.id}>
@@ -1100,6 +1101,11 @@ function Toolbar({
               </select>
             </label>
           )}
+          {view.type !== 'calendar' &&
+            view.type !== 'timeline' &&
+            database.properties.some((prop) => prop.id === view.groupBy && prop.type === 'number') && (
+              <NumberGroups dbId={dbId} view={view} />
+            )}
           {view.type !== 'calendar' && view.type !== 'timeline' && view.groupBy && (
             <GroupSettings dbId={dbId} database={database} view={view} rows={rows} />
           )}
@@ -1389,6 +1395,47 @@ function ViewProperties({
 }
 
 // the groups of a grouped view: each can be left out or moved up or down, and empty ones hidden
+// whether numbers are grouped in ranges, and how far each goes, or one by one
+function NumberGroups({ dbId, view }: { dbId: PageId; view: ViewDef }) {
+  const change = (step: number | undefined) =>
+    updateView(dbId, view.id, (current) => {
+      const { groupStep: _old, ...rest } = current;
+      return step === undefined ? rest : { ...rest, groupStep: step };
+    });
+  return (
+    <>
+      <label className="field">
+        <span>{t('database.numberGroups')}</span>
+        <select
+          className="text-input small"
+          value={view.groupStep === 0 ? 'unique' : 'range'}
+          onChange={(event) => change(event.target.value === 'unique' ? 0 : undefined)}
+        >
+          <option value="range">{t('database.numberRanges')}</option>
+          <option value="unique">{t('database.numberUnique')}</option>
+        </select>
+      </label>
+      {view.groupStep !== 0 && (
+        <label className="field">
+          <span>{t('database.rangeSize')}</span>
+          <DraftInput
+            type="text"
+            label={t('database.rangeSize')}
+            className="text-input small"
+            value={view.groupStep ? String(view.groupStep) : ''}
+            placeholder={t('database.rangeAuto')}
+            editable
+            onCommit={(text) => {
+              const step = Number(text.replace(',', '.'));
+              change(step > 0 && Number.isFinite(step) ? step : undefined);
+            }}
+          />
+        </label>
+      )}
+    </>
+  );
+}
+
 function GroupSettings({
   dbId,
   database,
@@ -1400,7 +1447,11 @@ function GroupSettings({
   view: ViewDef;
   rows: PageMeta[];
 }) {
-  const groups = groupRows(rows, view.groupBy, database);
+  // the rows the view shows, ranges of numbers are cut by them
+  const groups = namedGroups(
+    groupRows(visibleRows(rows, view, database), view.groupBy, database, view.groupStep),
+    database.properties.find((prop) => prop.id === view.groupBy),
+  );
   const ordered = arrangeGroups(groups, { ...view, hiddenGroups: [], hideEmptyGroups: false });
   const hidden = view.hiddenGroups ?? [];
   return (
@@ -2267,9 +2318,10 @@ const DRAG = 'application/x-morrow-row';
 function BoardView({ dbId, database, view, rows, props, editable }: ViewProps) {
   const prop = database.properties.find((candidate) => candidate.id === view.groupBy);
   // an empty column for rows without a value only adds noise. the view's order and hidden groups count too
-  const groups = arrangeGroups(groupRows(rows, view.groupBy, database), view).filter(
-    (group) => group.key !== null || group.rows.length > 0,
-  );
+  const groups = arrangeGroups(
+    namedGroups(groupRows(rows, view.groupBy, database, view.groupStep), prop),
+    view,
+  ).filter((group) => group.key !== null || group.rows.length > 0);
   const [over, setOver] = useState<string | null>(null);
   const [folded, setFolded] = useState<string[] | null>(null);
   const tints = useRowTints(rows, view, database);
@@ -2306,7 +2358,9 @@ function BoardView({ dbId, database, view, rows, props, editable }: ViewProps) {
               setOver(null);
               const id = event.dataTransfer.getData(DRAG);
               if (!id) return;
-              setValue(id, prop.id, groupValue(prop, group.key));
+              // a number that is in the range already stays the number it is
+              if (prop.type !== 'number' || !group.rows.some((row) => row.id === id))
+                setValue(id, prop.id, groupValue(prop, group.key));
               for (const [propId, value] of Object.entries(extra)) setValue(id, propId, value);
             }}
           >
@@ -2351,7 +2405,7 @@ function BoardView({ dbId, database, view, rows, props, editable }: ViewProps) {
   // with a sub-group the board is split into lanes, one for each of its values, with the same columns in each
   return (
     <div className="db-lanes">
-      {subGroups(rows, view, database).map((sub) => {
+      {namedGroups(subGroups(rows, view, database), lane).map((sub) => {
         const key = `lane:${groupKey(sub)}`;
         const open = !collapsed.includes(key);
         return (

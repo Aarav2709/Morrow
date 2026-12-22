@@ -396,6 +396,8 @@ export interface ViewDef {
   hiddenGroups?: string[];
   collapsedGroups?: string[];
   hideEmptyGroups?: boolean;
+  // how far each group of numbers goes, 0 for a group for every number, missing to work it out from the rows
+  groupStep?: number;
   // what each column of a table works out at its foot, by property id, see core/database TOTALS
   totals?: Record<string, string>;
   // how many rows the view shows before more are asked for, 0 for all, missing for the default

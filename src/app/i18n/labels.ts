@@ -1,11 +1,13 @@
 // names the core layer keeps in english, translated where they are shown
 import { CREATED_PROP, propType, UPDATED_PROP, VIEW_LABELS } from '../../core/database';
+import type { RowGroup } from '../../core/database';
 import { isRowTime } from '../../core/model';
 import type {
   ColorName,
   DatabaseDef,
   FilterOp,
   NumberFormat,
+  PropDef,
   PropType,
   StatusGroup,
   ViewDef,
@@ -119,4 +121,21 @@ export const colorLabel = (color: ColorName): string => t(COLOR[color]);
 // a view still called by its english default shows that name translated, a name someone typed stays as typed
 export function viewName(view: Pick<ViewDef, 'name' | 'type'>): string {
   return !view.name || view.name === VIEW_LABELS[view.type] ? viewLabel(view.type) : view.name;
+}
+
+// the groups of a view with the names core gives them in the language of the app
+export function namedGroups(groups: RowGroup[], prop: PropDef | null | undefined): RowGroup[] {
+  if (!prop) return groups;
+  return groups.map((group) => {
+    if (group.range)
+      return { ...group, label: t('database.numberRange', { from: group.range[0], to: group.range[1] }) };
+    if (group.key === null)
+      return { ...group, label: t('database.groupNone', { name: prop.name.toLowerCase() }) };
+    if (prop.type === 'checkbox')
+      return {
+        ...group,
+        label: t(group.key === 'true' ? 'database.groupChecked' : 'database.groupUnchecked'),
+      };
+    return group;
+  });
 }

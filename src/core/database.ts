@@ -1189,6 +1189,8 @@ export interface RowGroup {
   label: string;
   color: ColorName;
   rows: PageMeta[];
+  // for numbers from one to another, both as they show
+  range?: [string, string];
 }
 
 // board columns: one per option in order, rows without a value come first
@@ -1249,12 +1251,84 @@ export function subGroups(rows: PageMeta[], view: ViewDef, database: DatabaseDef
 export function groupValue(prop: PropDef, key: string | null): PropValue {
   if (prop.type === 'checkbox') return key === 'true';
   if (key === null) return null;
+  // a range's key starts with its first number
+  if (prop.type === 'number') return Number.parseFloat(key);
   return prop.type === 'multiSelect' ? [key] : key;
 }
 
-export function groupRows(rows: PageMeta[], propId: string | null, database: DatabaseDef): RowGroup[] {
+// what a view can be grouped by
+export function canGroupBy(prop: PropDef): boolean {
+  return hasOptions(prop.type) || prop.type === 'checkbox' || prop.type === 'number';
+}
+
+// a round number, 1, 2 or 5 and noughts, that cuts what lies between two numbers into about five
+function niceStep(from: number, to: number): number {
+  const rough = (to - from) / 5;
+  if (!(rough > 0)) return 1;
+  const ten = 10 ** Math.floor(Math.log10(rough));
+  return ([1, 2, 5].find((step) => step * ten >= rough * 0.99) ?? 10) * ten;
+}
+
+const MAX_RANGES = 100;
+
+// a group for every number, or for the numbers from one round number to the next, such as 0 to 500
+function numberGroups(rows: PageMeta[], prop: PropDef, step: number | undefined): RowGroup[] {
+  const none: RowGroup = {
+    key: null,
+    label: `No ${prop.name.toLowerCase() || 'value'}`,
+    color: 'gray',
+    rows: [],
+  };
+  const valued: Array<{ row: PageMeta; value: number }> = [];
+  for (const row of rows) {
+    const value = row.properties[prop.id];
+    if (typeof value === 'number' && Number.isFinite(value)) valued.push({ row, value });
+    else none.rows.push(row);
+  }
+  if (!valued.length) return [none];
+  const values = valued.map((item) => item.value);
+  const [min, max] = values.reduce(
+    ([low, high], value) => [Math.min(low, value), Math.max(high, value)],
+    [Infinity, -Infinity],
+  );
+  const groups = new Map<number, RowGroup>();
+  if (step === 0) {
+    for (const value of [...new Set(values)].sort((a, b) => a - b))
+      groups.set(value, { key: String(value), label: formatValue(prop, value), color: 'gray', rows: [] });
+    for (const { row, value } of valued) groups.get(value)!.rows.push(row);
+    return [none, ...groups.values()];
+  }
+  const size = step ?? niceStep(min, max);
+  // 0.1 three times is not quite 0.3
+  const round = (value: number) => Number(value.toPrecision(12));
+  const place = (value: number) => Math.floor(round(value / size));
+  const first = place(min);
+  // a highest number right at the end of a range is the end of it rather than the start of one more
+  const last = Math.max(first, round(max / size) === place(max) ? place(max) - 1 : place(max));
+  const at = (value: number) => Math.min(last, place(value));
+  // very small ranges over a long way are only made where there are rows
+  const places =
+    last - first < MAX_RANGES
+      ? Array.from({ length: last - first + 1 }, (_, index) => first + index)
+      : [...new Set(values.map(at))].sort((a, b) => a - b);
+  for (const index of places) {
+    const [from, to] = [round(index * size), round((index + 1) * size)];
+    const range: [string, string] = [formatValue(prop, from), formatValue(prop, to)];
+    groups.set(index, { key: `${from}:${to}`, label: range.join(' to '), color: 'gray', rows: [], range });
+  }
+  for (const { row, value } of valued) groups.get(at(value))!.rows.push(row);
+  return [none, ...groups.values()];
+}
+
+export function groupRows(
+  rows: PageMeta[],
+  propId: string | null,
+  database: DatabaseDef,
+  step?: number,
+): RowGroup[] {
   const prop = database.properties.find((candidate) => candidate.id === propId);
   if (!prop) return [{ key: null, label: 'All', color: 'gray', rows }];
+  if (prop.type === 'number') return numberGroups(rows, prop, step);
   if (prop.type === 'checkbox') {
     return [
       {

@@ -67,6 +67,72 @@ describe('grouping a view', () => {
   });
 });
 
+describe('grouping by a number', () => {
+  const priced: DatabaseDef = {
+    properties: [{ id: 'price', name: 'Price', type: 'number', options: [], format: 'dollar' }],
+    views: [],
+  };
+  const rows = (...values: Array<number | null>) =>
+    values.map((value, index) =>
+      newPageMeta({ id: `r${index}`, parentId: 'db', properties: value === null ? {} : { price: value } }),
+    );
+  const cut = (values: Array<number | null>, step?: number) =>
+    groupRows(rows(...values), 'price', priced, step).map((group) => [group.key, group.rows.length]);
+
+  it('makes ranges between round numbers from the lowest to the highest', () => {
+    expect(cut([20, 480, 500, 2100, null])).toEqual([
+      [null, 1],
+      ['0:500', 2],
+      ['500:1000', 1],
+      ['1000:1500', 0],
+      ['1500:2000', 0],
+      ['2000:2500', 1],
+    ]);
+    expect(groupRows(rows(20, 2100), 'price', priced)[1]!.label).toBe('$0.00 to $500.00');
+    // the highest one ends the last range
+    expect(cut([0, 1000], 500)).toEqual([
+      [null, 0],
+      ['0:500', 1],
+      ['500:1000', 1],
+    ]);
+    expect(cut([-3, 7], 5).map(([key]) => key)).toEqual([null, '-5:0', '0:5', '5:10']);
+    expect(cut([0.1, 0.3], 0.1)).toEqual([
+      [null, 0],
+      ['0.1:0.2', 1],
+      ['0.2:0.3', 1],
+    ]);
+    expect(cut([7, 7])).toEqual([
+      [null, 0],
+      ['7:8', 2],
+    ]);
+    expect(cut([null])).toEqual([[null, 1]]);
+    expect(cut([1, 1_000_000], 1).length).toBe(3);
+  });
+
+  it('makes a group for each number, and gives a row put in one a number of it', () => {
+    expect(cut([5, 2, 5], 0)).toEqual([
+      [null, 0],
+      ['2', 1],
+      ['5', 2],
+    ]);
+    const prop = priced.properties[0]!;
+    expect(groupValue(prop, '500:1000')).toBe(500);
+    expect(groupValue(prop, '-2.5')).toBe(-2.5);
+    expect(groupValue(prop, null)).toBeNull();
+  });
+
+  it('keeps how far a range goes in the file', () => {
+    const page = newPageMeta({
+      id: 'db',
+      parentId: null,
+      kind: 'database',
+      database: { ...priced, views: [{ ...view, groupBy: 'price', groupStep: 250 }] },
+    });
+    const yaml = managedFrontmatter(page, 'Shop', null).get('database');
+    expect(normalizeDatabase(yaml)!.views[0]!.groupStep).toBe(250);
+  });
+});
+
 describe('a dashboard', () => {
   it('works out its numbers and counts rows by month', async () => {
     const { widgetNumber, rowsByMonth } = await import('./database');

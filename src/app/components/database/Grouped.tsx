@@ -11,6 +11,7 @@ import {
   groupRows,
   groupSummary,
   isDayType,
+  subGroupProp,
   subGroups,
   TITLE_PROP,
   totalsFor,
@@ -26,6 +27,7 @@ import type {
   ViewDef,
 } from '../../../core/model';
 import { dateLocale, t, tp } from '../../i18n';
+import { namedGroups } from '../../i18n/labels';
 import { usePreferences } from '../../platform/preferences';
 import { Menu } from '../Menu';
 import { updateView } from './data';
@@ -100,7 +102,14 @@ export function Grouped({
   // a database that can't be changed still folds its groups while it is open
   const [folded, setFolded] = useState<string[] | null>(null);
   const collapsed = folded ?? view.collapsedGroups ?? [];
-  const groups = arrangeGroups(groupRows(rows, view.groupBy, database), view);
+  const groups = arrangeGroups(
+    namedGroups(
+      groupRows(rows, view.groupBy, database, view.groupStep),
+      database.properties.find((prop) => prop.id === view.groupBy),
+    ),
+    view,
+  );
+  const subProp = subGroupProp(view, database);
   const subs = subGroups(rows, view, database).length > 0;
   const toggle = (key: string) => {
     const next = collapsed.includes(key) ? collapsed.filter((item) => item !== key) : [...collapsed, key];
@@ -142,7 +151,7 @@ export function Grouped({
             )}
             {open &&
               subs &&
-              subGroups(group.rows, view, database).map((sub) => {
+              namedGroups(subGroups(group.rows, view, database), subProp).map((sub) => {
                 // a sub-group folds on its own, kept by both keys so the same value folds in each group apart
                 const subKey = `${key}/${groupKey(sub)}`;
                 const subOpen = !collapsed.includes(subKey);

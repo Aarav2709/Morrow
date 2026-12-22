@@ -294,6 +294,9 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
     hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id): id is string => propRef(id) !== null) : [],
     ...(isRecord(raw.widths) ? { widths: normalizeWidths(raw.widths) } : {}),
     ...groupSettings(raw),
+    ...(typeof raw.groupStep === 'number' && raw.groupStep >= 0 && Number.isFinite(raw.groupStep)
+      ? { groupStep: raw.groupStep }
+      : {}),
     ...(Array.isArray(raw.widgets) ? { widgets: normalizeWidgets(raw.widgets) } : {}),
     ...(typeof raw.limit === 'number' && Number.isInteger(raw.limit) && raw.limit >= 0 && raw.limit <= 10_000
       ? { limit: raw.limit }
