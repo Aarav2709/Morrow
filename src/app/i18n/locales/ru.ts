@@ -2235,6 +2235,10 @@ export const ru: TranslationSchema = {
     codeAria: 'Код, показанный на другом компьютере',
   },
   database: {
+    pickAllOptions: 'Выбрать все',
+    pickOption: 'Выбрать «{name}»',
+    colourOptions: 'Цвет для выбранных ({count})',
+    colourOptionsOne: 'Цвет для выбранного',
     layout: 'Макет страниц строк',
     layoutHelp: 'Где каждое свойство показывается на странице каждой строки.',
     layoutNone: 'Пока нет свойств, которые можно разместить.',

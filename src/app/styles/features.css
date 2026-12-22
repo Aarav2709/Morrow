@@ -815,6 +815,20 @@ textarea.text-input.small {
   width: 100%;
   max-width: none;
 }
+.db-option-tools {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+.db-option-tools .checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.db-option-list li > input[type='checkbox'] {
+  flex: none;
+}
 .db-option-list li {
   gap: 4px;
   border-radius: var(--radius-sm, 6px);
@@ -828,6 +842,17 @@ textarea.text-input.small {
 .db-option-list .drag-grip {
   cursor: grab;
   color: var(--text-faint, var(--muted));
+}
+.select-button .menu-swatch {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+.select-option > .menu-swatch {
+  flex: none;
+}
+.select-option > .menu-swatch + .select-option-text {
+  margin-right: auto;
 }
 .db-prop-list .select-button {
   flex: none;

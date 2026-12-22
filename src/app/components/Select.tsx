@@ -1,5 +1,6 @@
 import { Check, ChevronsUpDown, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { ColorName } from '../../core/model';
 import { foldText } from '../../core/search';
 import { Popover } from './Popover';
 import { t } from '../i18n';
@@ -9,6 +10,12 @@ export interface SelectOption<T extends string> {
   label: string;
   // a second line, such as who makes a model
   detail?: string;
+  // a colour shown before its name
+  swatch?: ColorName;
+}
+
+function Swatch({ color }: { color: ColorName }) {
+  return <span className="menu-swatch" style={{ background: `var(--c-${color}-text)` }} aria-hidden="true" />;
 }
 
 // a dropdown drawn by morrow, the same on every system, with a search box once the list gets long
@@ -56,6 +63,7 @@ export function Select<T extends string>({
         }}
       >
         <span className={current || value ? '' : 'select-placeholder'}>
+          {current?.swatch && <Swatch color={current.swatch} />}
           {current?.label ?? value ?? placeholder}
         </span>
         <ChevronsUpDown size={14} />
@@ -175,6 +183,7 @@ function SelectList<T extends string>({
                 onMouseMove={() => index !== at && setActive(index)}
                 onClick={() => onPick(option.value)}
               >
+                {option.swatch && <Swatch color={option.swatch} />}
                 <span className="select-option-text">
                   <span>{option.label}</span>
                   {option.detail && <span className="select-option-detail">{option.detail}</span>}

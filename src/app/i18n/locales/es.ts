@@ -2243,6 +2243,10 @@ export const es: TranslationSchema = {
     codeAria: 'Código que muestra el otro ordenador',
   },
   database: {
+    pickAllOptions: 'Elegir todas',
+    pickOption: 'Elegir {name}',
+    colourOptions: 'Color para las {count} elegidas',
+    colourOptionsOne: 'Color para la elegida',
     layout: 'Diseño de las páginas de filas',
     layoutHelp: 'Dónde se muestra cada propiedad en la página de cada fila.',
     layoutNone: 'Aún no hay propiedades que colocar.',

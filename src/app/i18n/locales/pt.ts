@@ -2241,6 +2241,10 @@ export const pt: TranslationSchema = {
     codeAria: 'Código mostrado no outro computador',
   },
   database: {
+    pickAllOptions: 'Escolher todas',
+    pickOption: 'Escolher {name}',
+    colourOptions: 'Cor para as {count} escolhidas',
+    colourOptionsOne: 'Cor para a escolhida',
     layout: 'Layout das páginas de linhas',
     layoutHelp: 'Onde cada propriedade aparece na página de cada linha.',
     layoutNone: 'Ainda não há propriedades para posicionar.',

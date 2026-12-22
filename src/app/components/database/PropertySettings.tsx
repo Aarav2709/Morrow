@@ -16,6 +16,7 @@ import { FORMULA_NAMES } from '../../../core/formula';
 import {
   COLORS,
   displayTitle,
+  hasOptions,
   isRowTime,
   MAX_DECIMALS,
   NUMBER_FORMATS,
@@ -85,6 +86,11 @@ export function PropertySettings({
   // an option dragged by its handle, or moved with the arrow keys, to where it shows in menus and on boards
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  // options ticked to be given one colour together, the ones deleted since left out
+  const [picked, setPicked] = useState<string[]>([]);
+  const pickedOptions = picked.filter((id) => prop.options.some((option) => option.id === id));
+  const pick = (id: string) =>
+    setPicked(picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id]);
   const moveOption = (id: string, to: number) =>
     updateProp(dbId, prop.id, (current) => {
       const from = current.options.findIndex((item) => item.id === id);
@@ -237,7 +243,7 @@ export function PropertySettings({
                 value={prop.color ?? 'accent'}
                 options={[
                   { value: 'accent' as const, label: t('database.accentColour') },
-                  ...COLORS.map((color) => ({ value: color, label: colorLabel(color) })),
+                  ...COLORS.map((color) => ({ value: color, label: colorLabel(color), swatch: color })),
                 ]}
                 onChange={(color) =>
                   updateProp(dbId, prop.id, (current) => {
@@ -409,6 +415,50 @@ export function PropertySettings({
         />
       )}
       {prop.type === 'relation' && prop.relation && <RelationShowProps dbId={dbId} prop={prop} />}
+      {hasOptions(prop.type) && prop.options.length > 1 && (
+        <div className="db-option-tools">
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              aria-label={t('database.pickAllOptions')}
+              checked={pickedOptions.length === prop.options.length}
+              ref={(box) => {
+                if (box)
+                  box.indeterminate = pickedOptions.length > 0 && pickedOptions.length < prop.options.length;
+              }}
+              onChange={(event) =>
+                setPicked(event.target.checked ? prop.options.map((option) => option.id) : [])
+              }
+            />{' '}
+            {pickedOptions.length
+              ? tp('database.colourOptions', pickedOptions.length)
+              : t('database.pickAllOptions')}
+          </label>
+          {pickedOptions.length > 0 && (
+            <div className="db-color-swatches" role="group" aria-label={t('editor.colour')}>
+              {COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  className="db-color-swatch"
+                  aria-label={colorLabel(color)}
+                  title={colorLabel(color)}
+                  onClick={() =>
+                    updateProp(dbId, prop.id, (current) => ({
+                      ...current,
+                      options: current.options.map((option) =>
+                        pickedOptions.includes(option.id) ? { ...option, color } : option,
+                      ),
+                    }))
+                  }
+                >
+                  <span className="menu-swatch" style={{ background: `var(--c-${color}-text)` }} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {(prop.type === 'select' || prop.type === 'multiSelect') && (
         <ul className="db-prop-list db-option-list">
           {prop.options.map((option, index) => (
@@ -423,6 +473,8 @@ export function PropertySettings({
               setOver={setOver}
               onDrop={(id) => moveOption(id, index)}
               onStep={(by) => moveOption(option.id, index + by)}
+              picked={pickedOptions.includes(option.id)}
+              onPick={() => pick(option.id)}
             />
           ))}
         </ul>
@@ -466,6 +518,8 @@ export function PropertySettings({
                   setOver={setOver}
                   onDrop={(id) => moveStatus((all) => dropStatusOption(all, id, option.id, group))}
                   onStep={(by) => moveStatus((all) => stepStatusOption(all, option.id, by))}
+                  picked={pickedOptions.includes(option.id)}
+                  onPick={() => pick(option.id)}
                 />
               )),
             ];
@@ -550,6 +604,8 @@ function OptionRow({
   setOver,
   onDrop,
   onStep,
+  picked,
+  onPick,
 }: {
   dbId: PageId;
   propId: string;
@@ -560,6 +616,8 @@ function OptionRow({
   setOver: (id: string | null) => void;
   onDrop: (id: string) => void;
   onStep: (by: -1 | 1) => void;
+  picked: boolean;
+  onPick: () => void;
 }) {
   return (
     <li
@@ -599,6 +657,12 @@ function OptionRow({
       >
         <GripVertical size={13} />
       </button>
+      <input
+        type="checkbox"
+        aria-label={t('database.pickOption', { name: option.name })}
+        checked={picked}
+        onChange={onPick}
+      />
       <DraftInput
         type="text"
         label={t('database.optionName')}
@@ -618,7 +682,7 @@ function OptionRow({
       <Select<ColorName>
         label={t('editor.colour')}
         value={option.color}
-        options={COLORS.map((color) => ({ value: color, label: colorLabel(color) }))}
+        options={COLORS.map((color) => ({ value: color, label: colorLabel(color), swatch: color }))}
         onChange={(color) =>
           updateProp(dbId, propId, (current) => ({
             ...current,

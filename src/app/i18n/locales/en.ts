@@ -2222,6 +2222,10 @@ export const en = {
     codeAria: 'Code shown on the other computer',
   },
   database: {
+    pickAllOptions: 'Pick all',
+    pickOption: 'Pick {name}',
+    colourOptions: 'Colour for the {count} picked',
+    colourOptionsOne: 'Colour for the one picked',
     layout: 'Layout of row pages',
     layoutHelp: 'Where each property shows on the page of every row.',
     layoutNone: 'There are no properties to place yet.',
