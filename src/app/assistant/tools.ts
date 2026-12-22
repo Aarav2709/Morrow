@@ -42,6 +42,18 @@ export type ToolOutcome =
 
 const page = (description: string) => ({ type: 'string', description });
 
+// there only while web search is on and the model does not search by itself, see chat.ts
+export const WEB_SEARCH_TOOL: AssistantToolSpec = {
+  name: 'web_search',
+  description:
+    'Search the web for something the pages do not say or that may have changed lately. Returns the title, address and a few lines of the pages found. Give the address of what you use as a link.',
+  parameters: {
+    type: 'object',
+    properties: { query: { type: 'string', description: 'What to look for, in plain words.' } },
+    required: ['query'],
+  },
+};
+
 export const TOOL_SPECS: AssistantToolSpec[] = [
   {
     name: 'search_pages',

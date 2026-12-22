@@ -30,9 +30,9 @@ import type { AssistantSettings } from '../platform/desktop';
 import { getPreferences, setPreferences, usePreferences } from '../platform/preferences';
 import { openDialog } from '../ui';
 import { getState } from '../workspace';
-import { SETTINGS_CHANGED } from './AssistantSettings';
+import { SEARCH_NAMES, SETTINGS_CHANGED } from './AssistantSettings';
 import { AgentClientView } from './AgentClientView';
-import { answerProposal, newChat, sendMessage, stopTurn, undoChange, useChat } from './chat';
+import { answerProposal, newChat, searchesItself, sendMessage, stopTurn, undoChange, useChat } from './chat';
 import { clearSelection, useAttachedSelection } from './selection';
 import type { ChatItem } from './chat';
 import { t } from '../i18n';
@@ -416,13 +416,17 @@ function ApiAssistantPanel({
           <ModelPicker settings={settings} busy={chat.busy} onPicked={setSettings} />
         )}
         <div className="assistant-options">
-          {settings && searchesWeb(settings) && (
+          {settings && (
             <button
               type="button"
               className={`icon-button assistant-option${prefs.assistantWebSearch ? ' is-on' : ''}`}
               aria-label={t('assistant.webSearch')}
               aria-pressed={prefs.assistantWebSearch}
-              title={t('assistant.webSearch')}
+              title={
+                searchesItself(settings)
+                  ? t('assistant.webSearch')
+                  : t('assistant.webSearchWith', { name: SEARCH_NAMES[settings.search.provider] })
+              }
               onClick={() => setPreferences({ assistantWebSearch: !prefs.assistantWebSearch })}
             >
               <Globe size={15} />
@@ -508,10 +512,6 @@ function ModelPicker({
 
 const QUICK_ACTIONS = ['improve', 'fix', 'shorter', 'longer', 'simpler'] as const;
 type QuickAction = (typeof QUICK_ACTIONS)[number];
-
-// claude searches the web itself, openrouter does it for any model, the others have no search to ask for
-const searchesWeb = (settings: AssistantSettings) =>
-  settings.provider === 'anthropic' || settings.provider === 'openrouter';
 
 const providerNeedsKey = (settings: AssistantSettings) =>
   settings.providers.find((item) => item.id === settings.provider)?.needsKey ?? true;

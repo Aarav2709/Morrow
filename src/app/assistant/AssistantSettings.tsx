@@ -8,7 +8,12 @@ import { openHref } from '../editor/EditorMenus';
 import { useTranslation } from '../i18n';
 import { tr } from '../i18n/rich';
 import { copyText, desktop } from '../platform/desktop';
-import type { AssistantProviderId, AssistantSettings as Settings, McpLaunch } from '../platform/desktop';
+import type {
+  AssistantProviderId,
+  AssistantSearchProvider,
+  AssistantSettings as Settings,
+  McpLaunch,
+} from '../platform/desktop';
 import { setPreferences, usePreferences } from '../platform/preferences';
 import { AcpSettings } from './AcpSettings';
 
@@ -24,6 +29,17 @@ const MAKERS: Record<AssistantProviderId, string> = {
   groq: 'Open models, quickly',
   opencode: 'Models picked for coding, one key',
   custom: 'Ollama, LM Studio, your own',
+};
+
+export const SEARCH_NAMES: Record<AssistantSearchProvider, string> = {
+  auto: 'Exa',
+  exa: 'Exa',
+  tavily: 'Tavily',
+  searxng: 'SearXNG',
+};
+const SEARCH_KEY_URLS: Partial<Record<AssistantSearchProvider, string>> = {
+  exa: 'https://dashboard.exa.ai/api-keys',
+  tavily: 'https://app.tavily.com/home',
 };
 
 type Connection =
@@ -347,6 +363,8 @@ export function AssistantSettings() {
             </SettingRow>
           </SettingsGroup>
 
+          <SearchSettings settings={settings} configure={configure} />
+
           <SettingsGroup
             title={t('settings.assistant.changesTitle')}
             help={t('settings.assistant.changesHelp', {
@@ -431,5 +449,114 @@ export function AssistantSettings() {
         )}
       </SettingsGroup>
     </>
+  );
+}
+
+// who searches the web when the globe in the panel is on, with the key or the address it needs
+function SearchSettings({
+  settings,
+  configure,
+}: {
+  settings: Settings;
+  configure: (patch: {
+    search: Partial<{ provider: AssistantSearchProvider; url: string; key: string | null }>;
+  }) => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  const [key, setKey] = useState('');
+  const { provider, url, hasKey } = settings.search;
+  const keyUrl = SEARCH_KEY_URLS[provider];
+  return (
+    <SettingsGroup title={t('settings.assistant.searchTitle')} help={t('settings.assistant.searchHelp')}>
+      <SettingRow label={t('settings.assistant.searchProvider')}>
+        <Select<AssistantSearchProvider>
+          label={t('settings.assistant.searchProvider')}
+          value={provider}
+          options={[
+            {
+              value: 'auto',
+              label: t('settings.assistant.searchAuto'),
+              detail: t('settings.assistant.searchAutoDetail'),
+            },
+            { value: 'exa', label: 'Exa', detail: t('settings.assistant.searchExaDetail') },
+            { value: 'tavily', label: 'Tavily', detail: t('settings.assistant.searchTavilyDetail') },
+            { value: 'searxng', label: 'SearXNG', detail: t('settings.assistant.searchSearxngDetail') },
+          ]}
+          onChange={(id) => {
+            setKey('');
+            void configure({ search: { provider: id } });
+          }}
+        />
+      </SettingRow>
+      {provider === 'searxng' && (
+        <SettingRow
+          label={t('settings.assistant.searxngUrl')}
+          help={t('settings.assistant.searxngUrlHelp')}
+          stacked
+        >
+          <input
+            className="text-input small"
+            aria-label={t('settings.assistant.searxngUrl')}
+            defaultValue={url}
+            placeholder="http://localhost:8080"
+            spellCheck={false}
+            onBlur={(event) =>
+              event.target.value !== url && void configure({ search: { url: event.target.value } })
+            }
+            onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+          />
+        </SettingRow>
+      )}
+      {keyUrl && (
+        <SettingRow
+          label={provider === 'exa' ? t('settings.assistant.exaKey') : t('settings.assistant.apiKey')}
+          help={
+            hasKey
+              ? settings.keyStorage === 'system'
+                ? t('settings.assistant.keySavedSystem')
+                : t('settings.assistant.keySavedSession')
+              : tr('settings.assistant.getOneAt', {
+                  host: (
+                    <button type="button" className="link-button" onClick={() => openHref(keyUrl)}>
+                      {new URL(keyUrl).hostname}
+                    </button>
+                  ),
+                })
+          }
+          stacked
+        >
+          <form
+            className="settings-inline-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (key.trim()) void configure({ search: { key } }).then(() => setKey(''));
+            }}
+          >
+            <input
+              className="text-input small"
+              type="password"
+              aria-label={t('settings.assistant.searchKey', { name: SEARCH_NAMES[provider] })}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={hasKey ? t('settings.assistant.replaceKey') : t('settings.assistant.pasteKey')}
+              value={key}
+              onChange={(event) => setKey(event.target.value)}
+            />
+            <button type="submit" className="button small primary" disabled={!key.trim()}>
+              {t('settings.assistant.saveKey')}
+            </button>
+            {hasKey && (
+              <button
+                type="button"
+                className="button small"
+                onClick={() => void configure({ search: { key: null } })}
+              >
+                {t('settings.assistant.removeKey')}
+              </button>
+            )}
+          </form>
+        </SettingRow>
+      )}
+    </SettingsGroup>
   );
 }

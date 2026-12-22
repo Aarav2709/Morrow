@@ -14,6 +14,7 @@ mod device;
 mod mcp;
 mod native;
 mod paths;
+mod search;
 mod spell;
 mod sync;
 mod updates;
@@ -1592,6 +1593,11 @@ async fn ai_turn(request: Value) -> Value {
 }
 
 #[tauri::command]
+async fn ai_search(request: Value) -> Value {
+    ai::web_search(request).await
+}
+
+#[tauri::command]
 fn ai_cancel(id: String) {
     ai::cancel(&id);
 }
@@ -2224,6 +2230,7 @@ pub fn run() {
             ai_configure,
             ai_models,
             ai_turn,
+            ai_search,
             ai_cancel,
             mcp_launch,
             mcp_set_enabled,

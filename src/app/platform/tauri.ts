@@ -343,6 +343,7 @@ export function tauriBridge(): DesktopBridge | null {
       configure: (patch) => invoke('ai_configure', { patch }),
       models: () => invoke('ai_models'),
       turn: (request) => invoke('ai_turn', { request }),
+      search: (request) => invoke('ai_search', { request }),
       cancel: (id) => invoke('ai_cancel', { id }),
     },
     ...(info.platform !== 'android' && info.platform !== 'ios'

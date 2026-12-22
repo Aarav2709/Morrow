@@ -138,7 +138,16 @@ export interface AssistantSettings {
     defaultModel: string;
     keyUrl: string;
   }>;
+  search: {
+    provider: AssistantSearchProvider;
+    // where a searxng of one's own answers
+    url: string;
+    hasKey: boolean;
+  };
 }
+
+// who searches the web. auto is the model's own search, or exa for a model without one
+export type AssistantSearchProvider = 'auto' | 'exa' | 'tavily' | 'searxng';
 
 export interface AssistantToolSpec {
   name: string;
@@ -181,6 +190,7 @@ export interface DesktopAssistantApi {
     model?: string;
     baseUrl?: string;
     key?: string | null;
+    search?: { provider?: AssistantSearchProvider; url?: string; key?: string | null };
   }): Promise<AssistantSettings>;
   models(): Promise<{ ok: boolean; models: string[]; error?: string }>;
   turn(request: {
@@ -198,6 +208,11 @@ export interface DesktopAssistantApi {
     tools: AssistantToolSpec[];
     options?: { webSearch?: boolean; reasoning?: boolean };
   }): Promise<AssistantTurnResult>;
+  // searches the web for a model that asked for it, cancelled by its id like a turn
+  search(request: {
+    id: string;
+    query: string;
+  }): Promise<{ ok: true; text: string } | { ok: false; error: string }>;
   cancel(id: string): Promise<void>;
 }
 

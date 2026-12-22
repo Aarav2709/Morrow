@@ -1,6 +1,6 @@
 // the optional assistant: off until someone adds their own key. the key stays in this process and the
 // system keychain, the page only ever sees the conversation
-use crate::paths;
+use crate::{paths, search};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -14,6 +14,8 @@ const MAX_PAUSES: usize = 5;
 const ANTHROPIC: &str = "https://api.anthropic.com/v1";
 const KEYCHAIN_SERVICE: &str = "Morrow";
 const KEYCHAIN_USER: &str = "assistant";
+// how the web is searched when nothing else was picked: the model's own search, or exa for those without one
+const SEARCH_AUTO: &str = "auto";
 
 struct Provider {
     id: &'static str,
@@ -96,6 +98,8 @@ struct Stored {
     provider: String,
     model: String,
     base_url: String,
+    search: String,
+    search_url: String,
 }
 
 struct State {
@@ -103,12 +107,15 @@ struct State {
     // the key read from the keychain, or the only copy when there is no keychain
     key: Option<Option<String>>,
     keychain: Option<bool>,
+    // the keys for searching the web, by who does it
+    search_keys: Option<HashMap<String, Option<String>>>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     stored: None,
     key: None,
     keychain: None,
+    search_keys: None,
 });
 static RUNNING: Mutex<Option<HashMap<String, oneshot::Sender<()>>>> = Mutex::new(None);
 
@@ -121,23 +128,23 @@ fn settings_file() -> PathBuf {
 mod keychain {
     use super::{KEYCHAIN_SERVICE, KEYCHAIN_USER};
 
-    fn entry() -> Option<keyring::Entry> {
-        keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()
+    fn entry(user: &str) -> Option<keyring::Entry> {
+        keyring::Entry::new(KEYCHAIN_SERVICE, user).ok()
     }
 
     // a keychain counts when it answers, even to say there is no key in it yet
     pub fn works() -> bool {
-        entry().is_some_and(|entry| {
+        entry(KEYCHAIN_USER).is_some_and(|entry| {
             matches!(entry.get_password(), Ok(_) | Err(keyring::Error::NoEntry))
         })
     }
 
-    pub fn read() -> Option<String> {
-        entry().and_then(|entry| entry.get_password().ok())
+    pub fn read(user: &str) -> Option<String> {
+        entry(user).and_then(|entry| entry.get_password().ok())
     }
 
-    pub fn write(key: Option<&str>) {
-        if let Some(entry) = entry() {
+    pub fn write(user: &str, key: Option<&str>) {
+        if let Some(entry) = entry(user) {
             let _ = match key {
                 Some(key) => entry.set_password(key),
                 None => entry.delete_credential(),
@@ -149,30 +156,82 @@ mod keychain {
 // a phone keeps it in the app's own storage, which no other app can read
 #[cfg(mobile)]
 mod keychain {
-    fn file() -> std::path::PathBuf {
-        crate::paths::data_dir().join("assistant-key")
+    // the model's key was here before the others were
+    fn file(user: &str) -> std::path::PathBuf {
+        crate::paths::data_dir().join(format!("{user}-key"))
     }
 
     pub fn works() -> bool {
         true
     }
 
-    pub fn read() -> Option<String> {
-        std::fs::read_to_string(file())
+    pub fn read(user: &str) -> Option<String> {
+        std::fs::read_to_string(file(user))
             .ok()
             .filter(|key| !key.is_empty())
     }
 
-    pub fn write(key: Option<&str>) {
+    pub fn write(user: &str, key: Option<&str>) {
         let _ = match key {
-            Some(key) => crate::paths::write_atomic_plain(&file(), key.as_bytes()),
-            None => std::fs::remove_file(file()),
+            Some(key) => crate::paths::write_atomic_plain(&file(user), key.as_bytes()),
+            None => std::fs::remove_file(file(user)),
         };
     }
 }
 
 fn keychain_works(state: &mut State) -> bool {
     *state.keychain.get_or_insert_with(keychain::works)
+}
+
+fn search_provider(id: &str) -> String {
+    search::PROVIDERS
+        .iter()
+        .find(|known| **known == id)
+        .unwrap_or(&SEARCH_AUTO)
+        .to_string()
+}
+
+// who answers a search, and so whose key is asked for: exa when nothing was picked
+fn searched_by(stored: &Stored) -> &str {
+    if stored.search == SEARCH_AUTO {
+        "exa"
+    } else {
+        &stored.search
+    }
+}
+
+fn search_key(state: &mut State, provider: &str) -> Option<String> {
+    // a searxng of one's own has no key
+    if provider == "searxng" {
+        return None;
+    }
+    if let Some(key) = state
+        .search_keys
+        .as_ref()
+        .and_then(|keys| keys.get(provider))
+    {
+        return key.clone();
+    }
+    let key = if keychain_works(state) {
+        keychain::read(&format!("{KEYCHAIN_USER}-{provider}"))
+    } else {
+        None
+    };
+    state
+        .search_keys
+        .get_or_insert_with(HashMap::new)
+        .insert(provider.to_string(), key.clone());
+    key
+}
+
+fn set_search_key(state: &mut State, provider: &str, key: Option<String>) {
+    if keychain_works(state) {
+        keychain::write(&format!("{KEYCHAIN_USER}-{provider}"), key.as_deref());
+    }
+    state
+        .search_keys
+        .get_or_insert_with(HashMap::new)
+        .insert(provider.to_string(), key);
 }
 
 fn load(state: &mut State) -> Stored {
@@ -191,6 +250,8 @@ fn load(state: &mut State) -> Stored {
             .as_str()
             .unwrap_or(provider.base_url)
             .to_string(),
+        search: search_provider(raw["search"].as_str().unwrap_or_default()),
+        search_url: raw["searchUrl"].as_str().unwrap_or_default().to_string(),
     };
     state.stored = Some(stored.clone());
     stored
@@ -201,6 +262,8 @@ fn save(state: &mut State, stored: Stored) -> Result<(), String> {
         "provider": stored.provider,
         "model": stored.model,
         "baseUrl": stored.base_url,
+        "search": stored.search,
+        "searchUrl": stored.search_url,
     }))
     .map_err(|error| error.to_string())?;
     state.stored = Some(stored);
@@ -219,7 +282,7 @@ fn read_key(state: &mut State) -> Option<String> {
         return key.clone();
     }
     let key = if keychain_works(state) {
-        keychain::read()
+        keychain::read(KEYCHAIN_USER)
     } else {
         None
     };
@@ -230,6 +293,7 @@ fn read_key(state: &mut State) -> Option<String> {
 fn public_settings(state: &mut State) -> Value {
     let stored = load(state);
     let has_key = read_key(state).is_some();
+    let has_search_key = search_key(state, searched_by(&stored)).is_some();
     let providers: Vec<Value> = PROVIDERS
         .iter()
         .map(|provider| {
@@ -250,6 +314,11 @@ fn public_settings(state: &mut State) -> Value {
         "hasKey": has_key,
         "keyStorage": if keychain_works(state) { "system" } else { "session" },
         "providers": providers,
+        "search": {
+            "provider": stored.search,
+            "url": stored.search_url,
+            "hasKey": has_search_key,
+        },
     })
 }
 
@@ -260,7 +329,7 @@ pub fn settings() -> Value {
 
 fn set_key(state: &mut State, key: Option<String>) {
     if keychain_works(state) {
-        keychain::write(key.as_deref());
+        keychain::write(KEYCHAIN_USER, key.as_deref());
     }
     state.key = Some(key);
 }
@@ -290,6 +359,20 @@ pub fn configure(patch: Value) -> Result<Value, String> {
         Some(Value::Null) => set_key(&mut state, None),
         Some(Value::String(key)) if !key.trim().is_empty() => {
             set_key(&mut state, Some(key.trim().to_string()))
+        }
+        _ => {}
+    }
+    let search = &patch["search"];
+    if let Some(id) = search["provider"].as_str() {
+        next.search = search_provider(id);
+    }
+    if let Some(url) = search["url"].as_str() {
+        next.search_url = url.trim().chars().take(500).collect();
+    }
+    match search.get("key") {
+        Some(Value::Null) => set_search_key(&mut state, searched_by(&next), None),
+        Some(Value::String(key)) if !key.trim().is_empty() => {
+            set_search_key(&mut state, searched_by(&next), Some(key.trim().to_string()))
         }
         _ => {}
     }
@@ -615,6 +698,39 @@ pub async fn turn(request: Value) -> Value {
         running.get_or_insert_with(HashMap::new).remove(&id);
     }
     result
+}
+
+// the web searched for the model, which asked for it with a tool
+pub async fn web_search(request: Value) -> Value {
+    let search = {
+        let mut state = STATE.lock().unwrap_or_else(|poison| poison.into_inner());
+        let stored = load(&mut state);
+        let provider = searched_by(&stored).to_string();
+        search::Search {
+            key: search_key(&mut state, &provider),
+            provider,
+            url: stored.search_url,
+        }
+    };
+    let id = request["id"].as_str().unwrap_or_default().to_string();
+    let (stop, stopped) = oneshot::channel();
+    if let Ok(mut running) = RUNNING.lock() {
+        running
+            .get_or_insert_with(HashMap::new)
+            .insert(id.clone(), stop);
+    }
+    let query = request["query"].as_str().unwrap_or_default();
+    let result = tokio::select! {
+        result = search::run(&search, query) => result,
+        _ = stopped => Err("Stopped.".to_string()),
+    };
+    if let Ok(mut running) = RUNNING.lock() {
+        running.get_or_insert_with(HashMap::new).remove(&id);
+    }
+    match result {
+        Ok(text) => json!({ "ok": true, "text": text }),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
 }
 
 // pictures sent with a message, each { mediaType, data } with the data in base64
