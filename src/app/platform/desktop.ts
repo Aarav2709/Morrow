@@ -26,7 +26,11 @@ export interface DesktopVaultApi {
   forget(dir: string): Promise<void>;
   // the vaults known to morrow in the order to list them
   reorder?(order: string[]): Promise<void>;
-  open(): Promise<{ ok: boolean; root: string | null }>;
+  // with a file's name when morrow was opened for one markdown file that is in no vault
+  open(): Promise<{ ok: boolean; root: string | null; file?: string | null }>;
+  // a file of a vault the system asked morrow to open, given once
+  takeOpened?(): Promise<{ vault: string; path: string } | null>;
+  onOpened?(listener: () => void): () => void;
   close(): Promise<void>;
   scan(): Promise<unknown>;
   apply(ops: unknown): Promise<unknown>;

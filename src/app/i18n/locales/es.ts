@@ -1891,6 +1891,7 @@ export const es: TranslationSchema = {
     undo: 'Deshacer',
     filesTooLarge: 'No se añadieron los archivos mayores a 100 MB.',
     fileMissing: 'Este archivo no se encuentra en tu espacio de trabajo.',
+    onlyThisFile: 'Solo está abierto este archivo. Abre una bóveda para crear más páginas.',
     folderCouldNotOpen: 'No se pudo abrir esa carpeta.',
     folderCouldNotCreate: 'No se pudo crear la carpeta: {error}',
     reviewProgressFailed: 'No se pudo guardar el progreso de repaso: {error}',

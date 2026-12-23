@@ -44,6 +44,9 @@ const DARK: tauri::window::Color = tauri::window::Color(0x20, 0x20, 0x20, 0xff);
 
 static READY_TO_CLOSE: AtomicBool = AtomicBool::new(false);
 
+// a file of a vault the system asked morrow to open, until the interface takes it: the vault and the path in it
+static OPENED: Mutex<Option<(String, String)>> = Mutex::new(None);
+
 type Res<T> = Result<T, String>;
 
 fn platform() -> &'static str {
@@ -313,6 +316,39 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(|error| error.to_string())
+}
+
+// the markdown file among the arguments morrow was started with, which is how windows and linux open one
+#[cfg(desktop)]
+fn file_in(args: impl Iterator<Item = String>, cwd: &Path) -> Option<PathBuf> {
+    args.filter(|arg| !arg.starts_with('-'))
+        .map(|arg| cwd.join(arg))
+        .find(|path| {
+            path.extension()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("md"))
+                && path.is_file()
+        })
+        .and_then(|path| dunce::canonicalize(path).ok())
+}
+
+// a file of a vault opens in the window that is there. any other gets a morrow of its own, which reads only it
+#[cfg(desktop)]
+fn open_given<R: Runtime>(app: &AppHandle<R>, file: &Path) {
+    if let Some(place) = vault::vault_of(file) {
+        if let Ok(mut opened) = OPENED.lock() {
+            *opened = Some(place);
+        }
+        to_window(app, "morrow:opened", ());
+        bring_forward(app);
+    } else if let Ok(program) = std::env::current_exe() {
+        let _ = std::process::Command::new(program).arg(file).spawn();
+    }
+}
+
+#[tauri::command]
+fn take_opened() -> Option<Value> {
+    let (vault, path) = OPENED.lock().ok()?.take()?;
+    Some(json!({ "vault": vault, "path": path }))
 }
 
 // ---- the app
@@ -1306,9 +1342,27 @@ async fn vault_reorder(order: Vec<String>) -> Res<()> {
     blocking(move || vault::reorder(&order)).await?
 }
 
+// the file this morrow was started for, when it is in no vault
+struct SingleFile(Option<PathBuf>);
+
 #[tauri::command]
-async fn vault_open<R: Runtime>(app: AppHandle<R>) -> Res<Value> {
+async fn vault_open<R: Runtime>(
+    app: AppHandle<R>,
+    single: tauri::State<'_, SingleFile>,
+) -> Res<Value> {
+    let folder = single
+        .0
+        .as_ref()
+        .and_then(|file| file.parent())
+        .map(|dir| dir.to_string_lossy().into_owned());
     blocking(move || {
+        if let Some(folder) = folder {
+            let handle = app.clone();
+            vault::open(&folder, move |changes| {
+                to_window(&handle, "vault:changes", changes)
+            })?;
+            return Ok(json!({ "ok": true, "root": folder, "file": vault::single_name() }));
+        }
         let state = vault::state();
         let Some(current) = state["current"].as_str().map(String::from) else {
             return Ok(json!({ "ok": false, "root": null }));
@@ -1992,9 +2046,21 @@ fn info_script() -> String {
 
 fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let handle = app.clone();
+    let file = app
+        .try_state::<SingleFile>()
+        .and_then(|single| single.0.clone());
+    let title = file
+        .as_deref()
+        .and_then(Path::file_stem)
+        .map_or("Morrow".into(), |name| name.to_string_lossy().into_owned());
+    let (width, height) = if file.is_some() {
+        (920.0, 780.0)
+    } else {
+        (1280.0, 820.0)
+    };
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("Morrow")
-        .inner_size(1280.0, 820.0)
+        .title(title)
+        .inner_size(width, height)
         .min_inner_size(520.0, 420.0)
         .visible(false)
         .initialization_script(info_script())
@@ -2019,7 +2085,8 @@ fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     #[cfg(windows)]
     let builder = builder.additional_browser_args(&native::browser_args());
     #[cfg(windows)]
-    if let Ok(profile) = app.path().app_local_data_dir() {
+    // the web view's settings are only written before it starts, another morrow may be running with them
+    if let (None, Ok(profile)) = (&file, app.path().app_local_data_dir()) {
         native::prepare_spelling(&profile);
     }
     #[cfg(target_os = "macos")]
@@ -2068,11 +2135,35 @@ fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 pub fn run() {
     let mut builder = tauri::Builder::default();
     #[cfg(desktop)]
-    {
+    let single = {
+        paths::init_data_dir(None);
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let given = file_in(std::env::args().skip(1), &cwd);
+        match given.as_deref().map(vault::vault_of) {
+            Some(Some(place)) => {
+                if let Ok(mut opened) = OPENED.lock() {
+                    *opened = Some(place);
+                }
+                None
+            }
+            _ => given,
+        }
+    };
+    #[cfg(mobile)]
+    let single: Option<PathBuf> = None;
+    if let Some(file) = &single {
+        vault::open_single(file);
+    }
+    let alone = single.is_some();
+    #[cfg(desktop)]
+    if !alone {
         builder = builder
-            .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-                bring_forward(app)
-            }))
+            .plugin(tauri_plugin_single_instance::init(
+                |app, args, cwd| match file_in(args.into_iter().skip(1), Path::new(&cwd)) {
+                    Some(file) => open_given(app, &file),
+                    None => bring_forward(app),
+                },
+            ))
             .plugin(
                 tauri_plugin_window_state::Builder::default()
                     .with_state_flags(
@@ -2084,6 +2175,7 @@ pub fn run() {
             );
     }
     builder
+        .manage(SingleFile(single))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -2091,7 +2183,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(FILE_SCHEME, |_context, request, responder| {
             std::thread::spawn(move || responder.respond(serve_file(&request)));
         })
-        .setup(|app| {
+        .setup(move |app| {
             paths::init_data_dir(app.path().app_config_dir().ok());
             // a phone keeps vaults in the app's own storage, synced with a computer over the network
             #[cfg(mobile)]
@@ -2111,8 +2203,10 @@ pub fn run() {
                     }
                 });
             }
-            let handle = app.handle().clone();
-            sync::init(move |event| to_window(&handle, "sync:event", event));
+            if !alone {
+                let handle = app.handle().clone();
+                sync::init(move |event| to_window(&handle, "sync:event", event));
+            }
             #[cfg(desktop)]
             {
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -2128,7 +2222,7 @@ pub fn run() {
                     })
                     .build();
                 app.handle().plugin(shortcuts)?;
-                if background::read().quick_capture {
+                if !alone && background::read().quick_capture {
                     let _ = app.global_shortcut().register(background::CAPTURE_SHORTCUT);
                 }
                 app.handle().plugin(tauri_plugin_autostart::init(
@@ -2191,6 +2285,7 @@ pub fn run() {
             vault_reorder,
             take_shared,
             read_shared_file,
+            take_opened,
             vault_open,
             vault_close,
             vault_scan,
@@ -2252,6 +2347,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Morrow could not start")
         .run(|_app, event| {
+            // a mac hands files to the morrow that is running rather than as arguments
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                for file in urls.iter().filter_map(|url| url.to_file_path().ok()) {
+                    open_given(_app, &file);
+                }
+            }
             if let tauri::RunEvent::Exit = event {
                 #[cfg(desktop)]
                 acp::kill_all();
@@ -2281,6 +2383,23 @@ mod tests {
             .contains("accept-language"));
         assert_eq!(place_search_url("   ", "en"), None);
         assert_eq!(place_search_url(&"a".repeat(301), "en"), None);
+    }
+
+    #[test]
+    #[cfg(desktop)]
+    fn finds_the_markdown_file_it_was_started_for() {
+        let dir = std::env::temp_dir().join(format!("morrow-given-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Read me.MD"), "x").unwrap();
+        std::fs::write(dir.join("photo.png"), "x").unwrap();
+        let find = |args: &[&str]| file_in(args.iter().map(|arg| arg.to_string()), &dir);
+        assert_eq!(
+            find(&["--autostart", "photo.png", "Read me.MD"]),
+            dunce::canonicalize(dir.join("Read me.MD")).ok()
+        );
+        assert_eq!(find(&["Gone.md"]), None);
+        assert_eq!(find(&["--autostart"]), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

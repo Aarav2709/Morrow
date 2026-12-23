@@ -22,7 +22,7 @@ import { startFormulaAlerts } from './app/formulaAlerts';
 import { startCalendarReminders } from './app/calendarReminders';
 import { WorkspaceSession } from './storage/session';
 import { VaultRepository } from './storage/vaultRepository';
-import { App } from './app/App';
+import { App, FileWindow } from './app/App';
 import { Logo } from './app/components/primitives';
 import { VaultChooser } from './app/components/VaultChooser';
 import { QuickCaptureWindow } from './app/components/QuickCaptureWindow';
@@ -30,6 +30,8 @@ import { commitEditors } from './app/editor/commits';
 import { COPY_LEGACY_KEY, copyLegacyInto, legacyPageCount } from './app/legacy';
 import { desktop } from './app/platform/desktop';
 import { newId } from './app/platform/files';
+import { openedPage, setSingleFile, takeOpened } from './app/platform/openedFile';
+import { routeHash } from './app/router';
 import { desktopVaultBridge } from './app/platform/vault';
 import { resolvedTheme, getPreferences, openPreferences } from './app/platform/preferences';
 import { toast } from './app/ui';
@@ -41,6 +43,7 @@ type BootState =
   | { kind: 'desktopOnly' }
   | { kind: 'error'; message: string }
   | { kind: 'choose'; legacy: number }
+  | { kind: 'file'; id: string }
   | { kind: 'ready' };
 
 // the theme is applied before react renders so there is no flash
@@ -58,16 +61,29 @@ window.addEventListener('scroll', () => {
 async function openWorkspace(): Promise<BootState> {
   // morrow is a desktop app, pages are files in a folder the person chooses
   if (!desktop?.vault) return { kind: 'desktopOnly' };
+  const given = await takeOpened();
+  if (given) await desktop.vault.select(given.vault);
   const vault = await desktop.vault.open();
   if (!vault.ok || !vault.root) return { kind: 'choose', legacy: await legacyPageCount().catch(() => 0) };
-  // each vault has settings and tabs of its own on this computer
-  const known = await desktop.vault.state().catch(() => null);
-  openPreferences(vault.root, known?.recent.map((item) => item.path) ?? []);
+  setSingleFile(vault.file ?? null);
+  // each vault has settings and tabs of its own on this computer. a file opened by itself looks the way the
+  // vault open last does
+  if (!vault.file) {
+    const known = await desktop.vault.state().catch(() => null);
+    openPreferences(vault.root, known?.recent.map((item) => item.path) ?? []);
+  }
   const repository = new VaultRepository(desktopVaultBridge(desktop.vault, vault.root), newId);
   const opened = await WorkspaceSession.open(repository);
   if (!opened.ok) return { kind: 'error', message: opened.error };
   const session = opened.value;
   session.beforeExternal = commitEditors;
+  if (vault.file) {
+    await session.markInitialized();
+    setSession(session);
+    const id = Object.keys(session.getState().pages)[0];
+    if (!id) return { kind: 'error', message: `${vault.file} could not be read.` };
+    return { kind: 'file', id };
+  }
   const copyLegacy = sessionStorage.getItem(COPY_LEGACY_KEY) === '1';
   sessionStorage.removeItem(COPY_LEGACY_KEY);
   if (copyLegacy) {
@@ -86,6 +102,8 @@ async function openWorkspace(): Promise<BootState> {
   }
   await session.markInitialized();
   setSession(session);
+  const page = openedPage(session.getState(), (id) => session.pathOf(id));
+  if (page) history.replaceState(null, '', routeHash({ name: 'page', id: page, find: null }));
   startRecurring();
   emptyOldTrash();
   startNotifications();
@@ -129,6 +147,7 @@ function Boot() {
   }, []);
 
   if (state.kind === 'ready') return <App />;
+  if (state.kind === 'file') return <FileWindow id={state.id} />;
   if (state.kind === 'choose') return <VaultChooser legacy={state.legacy} />;
   return (
     <div className="boot">

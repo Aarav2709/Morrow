@@ -33,7 +33,8 @@ import {
   setPreferences,
   usePreferences,
 } from './platform/preferences';
-import type { Palette } from './platform/preferences';
+import type { Palette, Preferences } from './platform/preferences';
+import { openedPage, takeOpened } from './platform/openedFile';
 import { navigate, openPage, parseRoute, routeHash, useRoute } from './router';
 import type { Route } from './router';
 import { getUi, openDialog, setUi, toast, useUi } from './ui';
@@ -51,7 +52,8 @@ import {
 } from './tabs';
 import type { PaneId } from './tabs';
 import { flushPlaces } from './readingPlace';
-import { getSession, getState, movePropertyHistory } from './workspace';
+import { switchVault } from './vaults';
+import { getSession, getState, movePropertyHistory, useWorkspace } from './workspace';
 
 const AUTO_BACKUP_MS = 10 * 60 * 1000;
 
@@ -541,11 +543,27 @@ function useStartPage() {
   }, []);
 }
 
-export function App() {
-  const route = useRoute();
-  const ui = useUi();
-  const prefs = usePreferences();
-  const tabs = useTabs();
+// a markdown file opened from the system's file manager comes up in the vault it is in
+function useOpenedFiles() {
+  useEffect(
+    () =>
+      desktop?.vault?.onOpened?.(() => {
+        void takeOpened().then(async (opened) => {
+          if (!opened) return;
+          const session = getSession();
+          if (opened.vault !== session.location) {
+            await switchVault(opened.vault);
+            return;
+          }
+          const id = openedPage(getState(), (page) => session.pathOf(page));
+          if (id) openPage(id);
+        });
+      }),
+    [],
+  );
+}
+
+function useLook(prefs: Preferences) {
   useTheme(prefs.theme, prefs.palette);
   useEffect(() => {
     const root = document.documentElement;
@@ -556,13 +574,94 @@ export function App() {
     if (prefs.accent === 'custom') root.style.setProperty('--custom-accent', prefs.accentColor);
     else root.style.removeProperty('--custom-accent');
   }, [prefs.accent, prefs.colorful, prefs.textScale, prefs.accentColor]);
-  useGlobalShortcuts();
-  useCopyToast();
   useEffect(() => applySpellcheck(prefs.spellcheck), [prefs.spellcheck]);
+  useCopyToast();
+  useHidePointerWhileTyping();
+}
+
+// what still works around a file opened by itself, everything else belongs to a vault
+const FILE_ACTIONS = new Set(['page.find', 'view.reading', 'view.focus', 'view.fullscreen']);
+
+// the window of one markdown file that is in no vault: the page and nothing around it
+export function FileWindow({ id }: { id: string }) {
+  const prefs = usePreferences();
+  useLook(prefs);
+  const page = useWorkspace().pages[id];
+  const title = page ? displayTitle(page) : '';
+  useEffect(() => {
+    const session = getSession();
+    const flush = () => {
+      commitEditors();
+      return session.flush();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      const redo = matchesShortcut(event, 'Mod+Shift+Z') || matchesShortcut(event, 'Mod+Y');
+      if (redo || matchesShortcut(event, 'Mod+Z')) {
+        if (ownsUndo(event.target)) return;
+        event.preventDefault();
+        undoRedo(redo ? 'redo' : 'undo');
+        return;
+      }
+      const action = allActions().find(
+        (item) => FILE_ACTIONS.has(item.id) && item.shortcut && matchesShortcut(event, item.shortcut),
+      );
+      if (!action) return;
+      event.preventDefault();
+      runAction(action.id);
+    };
+    const onVisibility = () => document.visibilityState === 'hidden' && void flush();
+    // a link to a page the file names goes nowhere, there is no vault to look in
+    const here = routeHash({ name: 'page', id, find: null });
+    const stay = () => {
+      if (window.location.hash !== here) history.replaceState(null, '', here);
+    };
+    stay();
+    window.addEventListener('hashchange', stay);
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('visibilitychange', onVisibility);
+    const stop = desktop?.onCommand(async (command) => {
+      if (command === 'app.prepareToClose') await flush();
+      else if (command === 'edit.undo' || command === 'edit.redo')
+        undoRedo(command === 'edit.undo' ? 'undo' : 'redo');
+    });
+    return () => {
+      window.removeEventListener('hashchange', stay);
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibility);
+      stop?.();
+    };
+  }, [id]);
+  return (
+    <div className="app sidebar-collapsed single-file">
+      <main className="main">
+        <div className="tab-bar">
+          <span className="single-file-name" title={getSession().pathOf(id) ?? title}>
+            {title}
+          </span>
+        </div>
+        <div className="panes">
+          <Pane pane="main" route={{ name: 'page', id, find: null }} active />
+        </div>
+      </main>
+      <Dialogs />
+      <Toasts />
+      <ZoomLevel />
+    </div>
+  );
+}
+
+export function App() {
+  const route = useRoute();
+  const ui = useUi();
+  const prefs = usePreferences();
+  const tabs = useTabs();
+  useLook(prefs);
+  useGlobalShortcuts();
+  useOpenedFiles();
   useEffect(() => startTabs(), []);
   useStartPage();
   useLifecycle();
-  useHidePointerWhileTyping();
   useSharedText();
   // the first time morrow opens on this computer it says hello and asks how it should look
   useEffect(() => {

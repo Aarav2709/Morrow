@@ -34,6 +34,82 @@ static HASHES: Mutex<Option<HashCache>> = Mutex::new(None);
 
 pub type Result<T> = std::result::Result<T, String>;
 
+// a markdown file opened by itself, from a folder that is no vault. the folder it is in stands for the vault,
+// but nothing else in there is read or changed, and what morrow keeps for a vault goes with the app's own files
+struct Single {
+    // the file's name now, a new title renames it
+    name: String,
+    aside: PathBuf,
+}
+static SINGLE: Mutex<Option<Single>> = Mutex::new(None);
+
+pub fn open_single(file: &Path) {
+    let key = hex(&Sha256::digest(file.to_string_lossy().as_bytes()));
+    if let Ok(mut single) = SINGLE.lock() {
+        *single = Some(Single {
+            name: base_name(file),
+            aside: paths::data_dir().join("files").join(&key[..16]),
+        });
+    }
+}
+
+// the name of the one file that is open, None for a vault
+pub fn single_name() -> Option<String> {
+    SINGLE
+        .lock()
+        .ok()?
+        .as_ref()
+        .map(|single| single.name.clone())
+}
+
+// the folder morrow's own .morrow is in, the vault itself but for a file opened by itself
+fn own_root(root: &Path) -> PathBuf {
+    SINGLE
+        .lock()
+        .ok()
+        .and_then(|single| single.as_ref().map(|single| single.aside.clone()))
+        .unwrap_or_else(|| root.to_path_buf())
+}
+
+fn is_own(relative: &str) -> bool {
+    relative == ".morrow" || relative.starts_with(".morrow/")
+}
+
+// with one file open the only page that can be written or renamed is that file
+fn single_allows(op: &VaultOp) -> bool {
+    let Some(name) = single_name() else {
+        return true;
+    };
+    let fine = |path: &str| is_own(path) || path == name;
+    match op {
+        VaultOp::Write { path, .. } => fine(path),
+        // it is only renamed where it is
+        VaultOp::Rename { from, to, .. } => {
+            (is_own(from) && is_own(to)) || (from == &name && !to.contains('/') && is_page(to))
+        }
+        VaultOp::Remove { path } | VaultOp::Delete { path } | VaultOp::Rmdir { path } => {
+            is_own(path)
+        }
+        VaultOp::Mkdir { .. } => true,
+    }
+}
+
+// the vault a file is in and where it is there, of the vaults that were opened before. a folder that only
+// looks like a vault is not opened as one, its plugins would run without being asked for
+pub fn vault_of(file: &Path) -> Option<(String, String)> {
+    let file = dunce::canonicalize(file).ok()?;
+    read_list()
+        .recent
+        .into_iter()
+        .filter_map(|(path, _)| {
+            let root = dunce::canonicalize(&path).ok()?;
+            let relative = to_relative(&root, &file);
+            (!relative.is_empty() && !is_hidden(&relative)).then_some((path, relative))
+        })
+        // of a vault inside another the inner one
+        .min_by_key(|(_, relative)| relative.len())
+}
+
 fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
@@ -339,6 +415,9 @@ pub fn close() {
 // a vault relative path to an absolute one, refusing anything that would leave the vault
 pub fn resolve(relative: &str) -> Result<PathBuf> {
     let (root, _) = roots()?;
+    if is_own(relative) {
+        return resolve_in(&own_root(&root), relative);
+    }
     resolve_in(&root, relative)
 }
 
@@ -363,7 +442,12 @@ fn resolve_in(root: &Path, relative: &str) -> Result<PathBuf> {
 
 // writes must not follow a link out of the vault
 fn check_real(absolute: &Path) -> Result<()> {
-    let (_, real_root) = roots()?;
+    let (root, mut real_root) = roots()?;
+    let own = own_root(&root);
+    if own != root && absolute.starts_with(&own) {
+        fs::create_dir_all(&own).map_err(err)?;
+        real_root = dunce::canonicalize(&own).map_err(err)?;
+    }
     let mut dir = absolute.parent().map(Path::to_path_buf).unwrap_or_default();
     while !exists(&dir) {
         match dir.parent() {
@@ -418,6 +502,10 @@ pub fn scan() -> Result<Value> {
     let mut others: Vec<String> = Vec::new();
     let mut count = 0usize;
     let mut stack = vec![(root.clone(), 0usize)];
+    if let Some(name) = single_name() {
+        stack.clear();
+        pages.push((root.join(&name), name));
+    }
     while let Some((dir, depth)) = stack.pop() {
         if depth > MAX_DEPTH || count > MAX_FILES {
             continue;
@@ -483,7 +571,8 @@ pub fn scan() -> Result<Value> {
             Err(relative) => others.push(relative),
         }
     }
-    let json_at = |relative: &str| paths::read_json(&root.join(relative)).unwrap_or(Value::Null);
+    let own = own_root(&root);
+    let json_at = |relative: &str| paths::read_json(&own.join(relative)).unwrap_or(Value::Null);
     Ok(json!({
         "files": files,
         "folders": folders,
@@ -580,6 +669,16 @@ fn failed(code: &str, message: impl Into<String>) -> Value {
 }
 
 fn apply_one(op: VaultOp) -> Result<Value> {
+    if !single_allows(&op) {
+        // the folder a page's subpages would be in is nothing of a file opened by itself, it stays as it is
+        if matches!(
+            op,
+            VaultOp::Rename { optional: true, .. } | VaultOp::Rmdir { .. }
+        ) {
+            return Ok(json!({ "ok": true }));
+        }
+        return Ok(failed("error", "Only this file is open."));
+    }
     match op {
         VaultOp::Write { path, text, expect } => {
             let absolute = resolve(&path)?;
@@ -619,6 +718,11 @@ fn apply_one(op: VaultOp) -> Result<Value> {
                 fs::create_dir_all(parent).map_err(err)?;
             }
             fs::rename(&from, &to).map_err(err)?;
+            if let Ok(mut single) = SINGLE.lock() {
+                if let Some(single) = single.as_mut().filter(|single| single.name == from_rel) {
+                    single.name = to_rel;
+                }
+            }
         }
         VaultOp::Remove { path } => {
             let absolute = resolve(&path)?;
@@ -634,11 +738,10 @@ fn apply_one(op: VaultOp) -> Result<Value> {
             if !trashed {
                 // without a system trash the file is kept in the vault's own deleted folder instead
                 let (root, _) = roots()?;
-                let keep = root.join(".morrow").join("deleted").join(format!(
-                    "{}-{}",
-                    paths::now_ms(),
-                    base_name(&absolute)
-                ));
+                let keep = own_root(&root)
+                    .join(".morrow")
+                    .join("deleted")
+                    .join(format!("{}-{}", paths::now_ms(), base_name(&absolute)));
                 fs::create_dir_all(keep.parent().unwrap_or(&root)).map_err(err)?;
                 fs::rename(&absolute, &keep).map_err(err)?;
             }
@@ -761,7 +864,12 @@ pub fn path_exists(relative: &str) -> Result<bool> {
 }
 
 pub fn list(relative: &str) -> Result<Vec<Value>> {
-    let (root, _) = roots()?;
+    let (mut root, _) = roots()?;
+    if is_own(relative) {
+        root = own_root(&root);
+    } else if single_name().is_some() {
+        return Ok(Vec::new());
+    }
     let dir = resolve_in(&root, relative)?;
     let mut result = Vec::new();
     let mut stack = vec![(dir, 0usize)];
@@ -1077,7 +1185,7 @@ fn valid_id(id: &str) -> bool {
 // each vault has an id, so two computers only sync folders that are copies of the same vault
 pub fn identity() -> Result<Value> {
     let (root, _) = roots()?;
-    let file = root.join(".morrow").join("vault.json");
+    let file = own_root(&root).join(".morrow").join("vault.json");
     let name = display_name(&root);
     if let Some(id) = paths::read_json(&file).and_then(|raw| raw["id"].as_str().map(String::from)) {
         if valid_id(&id) {
@@ -1117,7 +1225,7 @@ pub fn set_icon(icon: Option<&str>) -> Result<Value> {
 fn save_setting(root: &Path, key: &str, value: Option<String>) -> Result<()> {
     // the id is made first, so the file the setting is kept in always has one
     identity()?;
-    let file = root.join(".morrow").join("vault.json");
+    let file = own_root(root).join(".morrow").join("vault.json");
     let raw = paths::read_json(&file)
         .filter(Value::is_object)
         .ok_or("The vault's settings could not be read.")?;
@@ -1318,7 +1426,12 @@ fn start_watching(
         }
     })
     .ok()?;
-    watcher.watch(root, RecursiveMode::Recursive).ok()?;
+    // around a file opened by itself there may be a great many others, such as in the downloads
+    let mode = match single_name() {
+        Some(_) => RecursiveMode::NonRecursive,
+        None => RecursiveMode::Recursive,
+    };
+    watcher.watch(root, mode).ok()?;
     let root = root.to_path_buf();
     std::thread::spawn(move || loop {
         // the channel closes when the watcher is dropped, which ends this thread
@@ -1331,6 +1444,9 @@ fn start_watching(
         for absolute in pending {
             let relative = to_relative(&root, &absolute);
             if relative.is_empty() || relative.contains(TEMP_MARK) || is_hidden(&relative) {
+                continue;
+            }
+            if single_name().is_some_and(|name| name != relative) {
                 continue;
             }
             describe(&root, &absolute, &relative, &mut changes, 0);
@@ -1413,6 +1529,45 @@ mod tests {
             resolve_in(root, "a/../b.md").unwrap(),
             Path::new("/notes/b.md")
         );
+    }
+
+    #[test]
+    fn a_file_opened_by_itself_leaves_the_rest_alone() {
+        *SINGLE.lock().unwrap() = Some(Single {
+            name: "Read me.md".into(),
+            aside: PathBuf::from("/aside"),
+        });
+        let write = |path: &str| VaultOp::Write {
+            path: path.into(),
+            text: String::new(),
+            expect: None,
+        };
+        let rename = |from: &str, to: &str| VaultOp::Rename {
+            from: from.into(),
+            to: to.into(),
+            optional: false,
+        };
+        let allowed = [
+            single_allows(&write("Read me.md")),
+            single_allows(&write(".morrow/workspace.json")),
+            single_allows(&rename("Read me.md", "Read this.md")),
+        ];
+        let refused = [
+            single_allows(&write("Other.md")),
+            single_allows(&rename("Read me.md", "sub/Read me.md")),
+            single_allows(&rename("Other.md", "Read me.md")),
+            single_allows(&VaultOp::Remove {
+                path: "Other.md".into(),
+            }),
+            single_allows(&VaultOp::Rmdir { path: "sub".into() }),
+        ];
+        let own = own_root(Path::new("/downloads"));
+        *SINGLE.lock().unwrap() = None;
+        assert_eq!(allowed, [true; 3]);
+        assert_eq!(refused, [false; 5]);
+        assert_eq!(own, PathBuf::from("/aside"));
+        assert!(single_allows(&write("Other.md")));
+        assert_eq!(own_root(Path::new("/vault")), PathBuf::from("/vault"));
     }
 
     #[test]

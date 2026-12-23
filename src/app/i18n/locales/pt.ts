@@ -1891,6 +1891,7 @@ export const pt: TranslationSchema = {
     undo: 'Desfazer',
     filesTooLarge: 'Arquivos maiores que 100 MB não foram adicionados.',
     fileMissing: 'Este arquivo está faltando no seu espaço de trabalho.',
+    onlyThisFile: 'Só este arquivo está aberto. Abra um cofre para criar mais páginas.',
     folderCouldNotOpen: 'Não foi possível abrir essa pasta.',
     folderCouldNotCreate: 'Não foi possível criar a pasta: {error}',
     reviewProgressFailed: 'Não foi possível salvar o progresso de revisão: {error}',

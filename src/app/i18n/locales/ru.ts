@@ -1888,6 +1888,7 @@ export const ru: TranslationSchema = {
     undo: 'Отменить',
     filesTooLarge: 'Файлы больше 100 МБ не добавлены.',
     fileMissing: 'Этого файла нет в рабочем пространстве.',
+    onlyThisFile: 'Открыт только этот файл. Чтобы создавать страницы, откройте хранилище.',
     folderCouldNotOpen: 'Не удалось открыть эту папку.',
     folderCouldNotCreate: 'Не удалось создать папку: {error}',
     reviewProgressFailed: 'Не удалось сохранить прогресс повторения: {error}',

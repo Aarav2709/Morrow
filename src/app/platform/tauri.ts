@@ -387,6 +387,8 @@ export function tauriBridge(): DesktopBridge | null {
       forget: (dir) => invoke('vault_forget', { dir }),
       reorder: (order) => invoke('vault_reorder', { order }),
       open: () => invoke('vault_open'),
+      takeOpened: () => invoke('take_opened'),
+      onOpened: (listener) => subscribe('morrow:opened', listener),
       close: () => invoke('vault_close'),
       scan: () => invoke('vault_scan'),
       apply: (ops) => invoke('vault_apply', { ops }),

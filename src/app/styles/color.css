@@ -2165,3 +2165,28 @@ button.home-stat:hover {
 .prose p[data-embed-title='hidden'] .page-embed:not(.is-live) {
   padding-top: 6px;
 }
+
+/* a markdown file opened by itself, without what belongs to a vault */
+
+.single-file {
+  grid-template-columns: minmax(0, 1fr);
+}
+.single-file .tab-bar {
+  display: flex;
+  align-items: center;
+  padding-left: 18px;
+}
+.single-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--text-ui);
+}
+.single-file .topbar-nav,
+.single-file .topbar-center > *,
+.single-file .topbar-actions > .icon-button:not([aria-pressed]),
+.single-file .topbar-actions > .icon-button[aria-pressed]:has(.lucide-star),
+.single-file .page-section {
+  display: none;
+}

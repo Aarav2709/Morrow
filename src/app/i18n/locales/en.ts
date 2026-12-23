@@ -1877,6 +1877,7 @@ export const en = {
     undo: 'Undo',
     filesTooLarge: 'Files larger than 100 MB were not added.',
     fileMissing: 'This file is missing from your workspace.',
+    onlyThisFile: 'Only this file is open. Open a vault to make more pages.',
     folderCouldNotOpen: 'That folder could not be opened.',
     folderCouldNotCreate: 'The folder could not be created: {error}',
     reviewProgressFailed: 'Review progress could not be saved: {error}',

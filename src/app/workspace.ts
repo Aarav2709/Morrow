@@ -10,11 +10,13 @@ import { setWeekStart } from '../core/dates';
 import { renamedTemplateLinks } from '../core/templates';
 import { displayTitle } from '../core/model';
 import type { DocNode, PageId, PageMeta, PropValue, WorkspaceState } from '../core/model';
+import { fail } from '../core/result';
 import type { Result } from '../core/result';
 import { childrenOf } from '../core/tree';
 import type { SaveStatus } from '../storage/saveQueue';
 import type { WorkspaceSession } from '../storage/session';
 import { newId } from './platform/files';
+import { singleFile } from './platform/openedFile';
 import { getPreferences } from './platform/preferences';
 import { toast } from './ui';
 import { t, tp } from './i18n';
@@ -53,6 +55,11 @@ export function run(command: Command): Result<WorkspaceState> {
 }
 
 export function runAll(commands: Command[]): Result<WorkspaceState> {
+  // a file opened by itself has no vault around it for other pages
+  if (singleFile() && commands.some((command) => command.type === 'page.create')) {
+    toast(t('toasts.onlyThisFile'));
+    return fail(t('toasts.onlyThisFile'));
+  }
   // anything other than more typing in a title means the typing is done, a rename still waiting is followed
   // first so the links this change makes or breaks name the page as it is called now
   if (commands.some((command) => command.type !== 'page.rename')) followPendingRenames();
