@@ -41,7 +41,10 @@ jobs:
             args: --target x86_64-apple-darwin
             target: x86_64-apple-darwin
           - os: ubuntu-22.04
-            args: ''
+            # jammy's WebKitGTK is built against FreeType 2.11, while newer hosts load FreeType 2.13+.
+            # their COLRv1 colour-stop layout differs and aborts the web process when drawing an emoji,
+            # so the AppImage ships the matching library beside WebKitGTK
+            args: '--config src-tauri/tauri.appimage-jammy.conf.json'
             target: ''
     runs-on: ${{ matrix.os }}
     steps:
@@ -71,7 +74,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsecret-1-dev libdbus-1-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsecret-1-dev libdbus-1-dev libfreetype6
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
