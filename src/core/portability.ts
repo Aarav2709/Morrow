@@ -1,4 +1,5 @@
-import { canvasFromDoc } from './canvas';
+import { canvasFromDoc, canvasMode } from './canvas';
+import { mindOutline } from './mindmap';
 import { cloneDoc, fileIdsInDoc, isRecord } from './doc';
 import { findDailyNote, findJournal } from './daily';
 import { fileIdsInProperties, findDatabaseOf, withFilesAt } from './database';
@@ -239,6 +240,8 @@ export function pageMarkdown(
   const doc = state.docs[id];
   if (!page || !doc) return '';
   const titleOf = (target: PageId) => (state.pages[target] ? displayTitle(state.pages[target]) : null);
+  if (canvasMode(doc) === 'mindmap')
+    return `# ${displayTitle(page)}\n\n${mindOutline(canvasFromDoc(doc), titleOf)}\n`;
   return pageToMarkdown(displayTitle(page), refreshLinkLabels(doc, titleOf), {
     titleOf,
     ...(filePath ? { filePath } : {}),

@@ -13,6 +13,8 @@ import {
   ChevronRight,
   Highlighter,
   LayoutDashboard,
+  PenLine,
+  Waypoints,
   Sigma,
   Table2,
   Code2,
@@ -37,6 +39,7 @@ import {
 } from 'lucide-react';
 import { ListLettered } from './icons';
 import { newButtonSource, openNewButtonBlock } from './ButtonBlock';
+import type { CanvasMode } from '../../core/canvas';
 import { foldText } from '../../core/search';
 import { t } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -57,21 +60,29 @@ interface BlockItem extends MenuItem {
 
 export interface SlashOptions {
   // makes a subpage of the open page and returns its id, used for subpages, databases and canvases
-  createChild: (kind: 'page' | 'database' | 'canvas') => string | null;
+  createChild: (kind: 'page' | 'database' | 'canvas' | CanvasMode) => string | null;
   // opens the subpage /page made, to write its title, the way notion does
   openChild?: (id: string) => void;
 }
+
+// what the link says until the page has a title
+const LINK_LABELS = {
+  database: 'Database',
+  canvas: 'Canvas',
+  mindmap: 'Mind map',
+  handwriting: 'Handwriting',
+};
 
 const linkChild = (
   editor: Editor,
   range: Range,
   options: SlashOptions,
-  kind: 'database' | 'canvas',
+  kind: 'database' | 'canvas' | CanvasMode,
   embed = false,
 ) => {
   const id = options.createChild(kind);
   if (!id) return;
-  const label = kind === 'database' ? 'Database' : 'Canvas';
+  const label = LINK_LABELS[kind];
   chain(editor, range)
     .insertContent([
       { type: 'pageLink', attrs: embed ? { id, label, embed: true } : { id, label } },
@@ -371,8 +382,24 @@ export const BLOCK_ITEMS: BlockItem[] = [
     title: 'Canvas',
     description: 'Cards and arrows on a whiteboard',
     icon: LayoutDashboard,
-    keywords: 'whiteboard board diagram mind map',
+    keywords: 'whiteboard board diagram',
     run: (e, r, options) => linkChild(e, r, options, 'canvas'),
+  },
+  {
+    id: 'mindMap',
+    title: 'Mind map',
+    description: 'Topics branching out from the middle',
+    icon: Waypoints,
+    keywords: 'mind map tree brainstorm topics branches',
+    run: (e, r, options) => linkChild(e, r, options, 'mindmap'),
+  },
+  {
+    id: 'handwriting',
+    title: 'Handwriting',
+    description: 'Paper to write and sketch on with a pen',
+    icon: PenLine,
+    keywords: 'handwriting pen stylus ink sketch draw notebook paper',
+    run: (e, r, options) => linkChild(e, r, options, 'handwriting'),
   },
   {
     id: 'inlineDatabase',
@@ -602,7 +629,18 @@ const SECTIONS: Array<[string, string[], TranslationKey]> = [
   ],
   [
     'pagesAndData',
-    ['link', 'embed', 'date', 'database', 'inlineDatabase', 'linkedView', 'canvas', 'inlineCanvas'],
+    [
+      'link',
+      'embed',
+      'date',
+      'database',
+      'inlineDatabase',
+      'linkedView',
+      'canvas',
+      'inlineCanvas',
+      'mindMap',
+      'handwriting',
+    ],
     'slash.sections.pagesAndData',
   ],
   [

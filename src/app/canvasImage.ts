@@ -1,5 +1,6 @@
 // a canvas drawn as a picture by morrow itself, card by card, for systems whose web view can't be
 // photographed, such as macos. it reads the same cards, lines and ink the canvas shows
+import { strokeShape } from '../core/canvas';
 import type { CanvasData, CanvasNode, CanvasSide } from '../core/canvas';
 
 const PRESETS: Record<string, string> = {
@@ -261,22 +262,20 @@ export function drawCanvas(data: CanvasData, options: CanvasImageOptions): HTMLC
   for (const node of data.nodes) {
     if (node.type === 'group') continue;
     if (node.type === 'drawing') {
+      context.save();
+      context.translate(node.x, node.y);
       for (const stroke of node.strokes) {
-        context.strokeStyle = colourOf(stroke.color, text);
+        const { path, width, filled } = strokeShape(stroke);
+        const line = new Path2D(path);
+        context.fillStyle = context.strokeStyle = colourOf(stroke.color, text);
         context.globalAlpha = stroke.highlighter ? 0.35 : 1;
-        context.lineWidth = stroke.width;
+        context.lineWidth = width;
         context.lineCap = 'round';
         context.lineJoin = 'round';
-        context.beginPath();
-        for (let index = 0; index < stroke.points.length; index += 2) {
-          const x = node.x + stroke.points[index]!;
-          const y = node.y + stroke.points[index + 1]!;
-          if (index === 0) context.moveTo(x, y);
-          else context.lineTo(x, y);
-        }
-        context.stroke();
-        context.globalAlpha = 1;
+        context.stroke(line);
+        if (filled) context.fill(line);
       }
+      context.restore();
       continue;
     }
     const color = node.color ? colourOf(node.color, border) : null;
@@ -295,7 +294,9 @@ export function drawCanvas(data: CanvasData, options: CanvasImageOptions): HTMLC
     context.clip();
     context.textBaseline = 'top';
     const pad = 14;
-    const area = [node.x + pad, node.y + pad, node.width - pad * 2, node.height - pad * 2] as const;
+    // a topic of a mind map is only as tall as its words
+    const above = data.mode === 'mindmap' ? 7 : pad;
+    const area = [node.x + pad, node.y + above, node.width - pad * 2, node.height - above * 2] as const;
     if (node.type === 'text') {
       drawBlocks(context, textBlocks(node.text, font, text), ...area);
     } else if (node.type === 'page') {

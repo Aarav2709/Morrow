@@ -25,6 +25,7 @@ import { CustomEmojiText } from './CustomEmojiText';
 import { PageLink } from './PageLink';
 import type { PageLinkOptions } from './PageLink';
 import { SlashCommand } from './SlashCommand';
+import type { SlashOptions } from './SlashCommand';
 import { Spelling } from './Spelling';
 import { TextDirection } from './TextDirection';
 import { Bookmark, LinkMention, WebEmbed } from './WebBlocks';
@@ -40,7 +41,7 @@ export interface ExtensionOptions extends PageLinkOptions {
   onBlockMenu: (request: BlockMenuRequest) => void;
   resolvePage: (title: string) => string | null;
   openTag: (tag: string) => void;
-  createChild: (kind: 'page' | 'database' | 'canvas') => string | null;
+  createChild: SlashOptions['createChild'];
   // opens a page made with /page, once its link is in this page
   openChild?: (id: string) => void;
   openDate: (date: Date) => void;

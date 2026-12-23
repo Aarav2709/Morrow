@@ -1,44 +1,42 @@
 import {
   Eraser,
   FileText,
+  Grid3x3,
   Group,
   Highlighter,
-  ImageDown,
-  Maximize,
-  Minus,
   MousePointer2,
   Pencil,
-  Plus,
   Redo2,
   StickyNote,
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { canvasDoc, canvasFromDoc, CANVAS_COLORS } from '../../core/canvas';
-import type { CanvasData, CanvasEdge, CanvasNode, CanvasSide, CanvasStroke } from '../../core/canvas';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { canvasMode, CANVAS_COLORS, CANVAS_PAPERS, inkColor } from '../../core/canvas';
+import type { CanvasEdge, CanvasNode, CanvasSide, CanvasStroke } from '../../core/canvas';
 import { docToPlainText } from '../../core/doc';
 import { displayTitle } from '../../core/model';
 import type { DocNode, PageId } from '../../core/model';
-import { findPagesByTitle } from '../../core/search';
 import { isImagePath } from '../../core/vault/paths';
 import { fileUrl } from '../platform/attachments';
-import { drawCanvas, takeCanvasImageRequest } from '../canvasImage';
-import { safeFileName } from '../../core/portability';
-import { desktop, openExternal } from '../platform/desktop';
-import { newId, saveFile } from '../platform/files';
+import { openExternal } from '../platform/desktop';
+import { newId } from '../platform/files';
 import { openPage } from '../router';
-import { openDialog, toast } from '../ui';
-import { getState, run, useWorkspace } from '../workspace';
+import { openDialog } from '../ui';
+import { useWorkspace } from '../workspace';
+import { DrawingCard, InkStroke, PagePicker, TextCard, ZoomTools } from './CanvasParts';
+import { anchor, colorStyle, edgePath, facing } from './canvasShapes';
+import {
+  clampZoom,
+  PAGE_CARD_CHARS,
+  useCanvasData,
+  useCanvasPicture,
+  useCanvasViewport,
+} from './canvasState';
+import type { Viewport } from './canvasState';
 import { Emoji } from './Emoji';
-import { Popover } from './Popover';
+import { MindMapView } from './MindMapView';
 import { t } from '../i18n';
-
-interface Viewport {
-  x: number;
-  y: number;
-  zoom: number;
-}
 
 type Interaction =
   | { kind: 'pan'; startX: number; startY: number; origin: Viewport }
@@ -60,208 +58,62 @@ type Interaction =
       height: number;
     }
   | { kind: 'connect'; from: string; side: CanvasSide; x: number; y: number }
-  | { kind: 'draw'; points: number[] }
+  | { kind: 'draw'; points: number[]; pressure: number[] | null }
+  // two fingers on a touch screen, moving and zooming at once
+  | { kind: 'pinch'; distance: number; x: number; y: number; origin: Viewport }
   | { kind: 'erase'; removed: boolean };
+
+// some styluses do not say how hard they press, theirs is an even line
+const penForce = (pressure: number) => (pressure > 0 ? Math.round(pressure * 100) / 100 : 0.5);
 
 type Tool = 'select' | 'pen' | 'highlighter' | 'eraser';
 const INK_WIDTHS = [2, 4, 8];
-// the preset colours as ink, matching the card colours json canvas defines
-const INK_COLORS: Record<string, string> = {
-  '1': '#e5484d',
-  '2': '#e8803a',
-  '3': '#d6a72a',
-  '4': '#4d9a5c',
-  '5': '#3f9bb3',
-  '6': '#8b5fc7',
-};
+// lines drawn close together are one drawing, up to this many: only the one being added to is drawn again
+const MAX_STROKES = 200;
 
-export function inkColor(color: string | undefined): string {
-  if (!color) return 'var(--text)';
-  return INK_COLORS[color] ?? color;
-}
-
-// a smooth line through the points, each corner becomes a curve through the midpoints
-export function strokePath(points: number[]): string {
-  if (points.length < 2) return '';
-  if (points.length <= 4) {
-    const [x, y] = points;
-    const [x2, y2] = points.length === 4 ? [points[2]!, points[3]!] : [x! + 0.01, y!];
-    return `M ${x} ${y} L ${x2} ${y2}`;
-  }
-  let path = `M ${points[0]} ${points[1]}`;
-  for (let i = 2; i < points.length - 2; i += 2) {
-    const midX = (points[i]! + points[i + 2]!) / 2;
-    const midY = (points[i + 1]! + points[i + 3]!) / 2;
-    path += ` Q ${points[i]} ${points[i + 1]} ${midX} ${midY}`;
-  }
-  return `${path} L ${points[points.length - 2]} ${points[points.length - 1]}`;
-}
-
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 3;
-const SAVE_DELAY_MS = 400;
-const MAX_HISTORY = 100;
-
-function anchor(node: CanvasNode, side: CanvasSide): { x: number; y: number } {
-  switch (side) {
-    case 'top':
-      return { x: node.x + node.width / 2, y: node.y };
-    case 'bottom':
-      return { x: node.x + node.width / 2, y: node.y + node.height };
-    case 'left':
-      return { x: node.x, y: node.y + node.height / 2 };
-    default:
-      return { x: node.x + node.width, y: node.y + node.height / 2 };
-  }
-}
-
-// the side of a card that faces a point, used when an edge does not say
-function facing(node: CanvasNode, x: number, y: number): CanvasSide {
-  const dx = x - (node.x + node.width / 2);
-  const dy = y - (node.y + node.height / 2);
-  if (Math.abs(dx) / node.width > Math.abs(dy) / node.height) return dx > 0 ? 'right' : 'left';
-  return dy > 0 ? 'bottom' : 'top';
-}
-
-const NORMAL: Record<CanvasSide, { x: number; y: number }> = {
-  top: { x: 0, y: -1 },
-  bottom: { x: 0, y: 1 },
-  left: { x: -1, y: 0 },
-  right: { x: 1, y: 0 },
-};
-
-function edgePath(
-  from: { x: number; y: number },
-  fromSide: CanvasSide,
-  to: { x: number; y: number },
-  toSide: CanvasSide | null,
-): string {
-  const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  const bend = Math.min(150, Math.max(30, distance / 2));
-  const a = NORMAL[fromSide];
-  const b = toSide ? NORMAL[toSide] : { x: 0, y: 0 };
-  return `M ${from.x} ${from.y} C ${from.x + a.x * bend} ${from.y + a.y * bend}, ${to.x + b.x * bend} ${to.y + b.y * bend}, ${to.x} ${to.y}`;
-}
-
-function colorStyle(color: string | undefined): React.CSSProperties | undefined {
-  return color?.startsWith('#') ? ({ '--card-color': color } as React.CSSProperties) : undefined;
-}
-
-export function CanvasView({
-  pageId,
-  doc,
-  editable,
-  embedded = false,
-}: {
+export interface CanvasProps {
   pageId: PageId;
   doc: DocNode | undefined;
   editable: boolean;
   // shown inside a page, where the wheel scrolls the page until the canvas has focus
   embedded?: boolean;
-}) {
+}
+
+export function CanvasView(props: CanvasProps) {
+  return canvasMode(props.doc) === 'mindmap' ? <MindMapView {...props} /> : <CanvasBoard {...props} />;
+}
+
+function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
   // every canvas on screen needs its own arrow head, a shared id breaks once the first one goes away
   const arrowId = `canvas-arrow-${useId().replace(/[^\w-]/g, '')}`;
-  const [data, setData] = useState<CanvasData>(() => canvasFromDoc(doc));
-  const [view, setView] = useState<Viewport>({ x: 80, y: 80, zoom: 1 });
+  const interaction = useRef<Interaction | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { data, setData, dataRef, remember, forget, commit, growNode, undo, redo } = useCanvasData(
+    pageId,
+    doc,
+    interaction,
+  );
+  const viewport = useCanvasViewport(rootRef, data, embedded);
+  const { view, setView, toWorld, center, fit, zoomAt } = viewport;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [pageAnchor, setPageAnchor] = useState<HTMLElement | null>(null);
   // the edge being drawn from a card's handle
-  const [tool, setTool] = useState<Tool>('select');
+  const [tool, setTool] = useState<Tool>(() =>
+    editable && canvasMode(doc) === 'handwriting' ? 'pen' : 'select',
+  );
   const [ink, setInk] = useState<{ color?: string; width: number }>({ width: 4 });
+  const handwriting = data.mode === 'handwriting';
+  const paper = data.paper ?? 'lines';
   // the line being drawn right now, in canvas coordinates
-  const [draft, setDraft] = useState<number[] | null>(null);
+  const [draft, setDraft] = useState<CanvasStroke | null>(null);
+  // the fingers on the screen, and whether a stylus has been used: then a finger or the hand resting next
+  // to it moves the paper and never draws
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const stylus = useRef(false);
   const activeDrawing = useRef<string | null>(null);
   const [link, setLink] = useState<{ from: string; side: CanvasSide; x: number; y: number } | null>(null);
-  const interaction = useRef<Interaction | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const saved = useRef<DocNode | undefined>(doc);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pending = useRef<CanvasData | null>(null);
-  const history = useRef<{ past: CanvasData[]; future: CanvasData[] }>({ past: [], future: [] });
-  const dataRef = useRef(data);
-  useLayoutEffect(() => {
-    dataRef.current = data;
-  }, [data]);
-
-  const save = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    const next = pending.current;
-    pending.current = null;
-    if (!next) return;
-    const nextDoc = canvasDoc(next);
-    saved.current = nextDoc;
-    run({ type: 'page.setDoc', id: pageId, doc: nextDoc, now: Date.now() });
-  }, [pageId]);
-
-  useEffect(() => () => save(), [save]);
-
-  // the canvas was changed elsewhere, for example in another app, while nothing is waiting to be saved
-  useEffect(() => {
-    if (doc === saved.current || pending.current || interaction.current) return;
-    saved.current = doc;
-    setData(canvasFromDoc(doc));
-  }, [doc]);
-
-  const commit = useCallback(
-    (next: CanvasData, record = true) => {
-      if (record) {
-        history.current.past = [...history.current.past.slice(-MAX_HISTORY + 1), dataRef.current];
-        history.current.future = [];
-      }
-      setData(next);
-      pending.current = next;
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(save, SAVE_DELAY_MS);
-    },
-    [save],
-  );
-
-  // a card growing to fit its text, changed from the newest state: it runs while the card is rendering, before
-  // dataRef has caught up with a change made a moment ago, such as the text that made it grow
-  const growNode = (id: string, height: number, persist = false) =>
-    setData((current) => {
-      const next = {
-        ...current,
-        nodes: current.nodes.map((item) =>
-          item.id === id && item.height < height ? { ...item, height } : item,
-        ),
-      };
-      dataRef.current = next;
-      if (persist) {
-        pending.current = next;
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(save, SAVE_DELAY_MS);
-      }
-      return next;
-    });
-
-  const undo = () => {
-    const previous = history.current.past.pop();
-    if (!previous) return;
-    history.current.future.push(dataRef.current);
-    commit(previous, false);
-  };
-  const redo = () => {
-    const next = history.current.future.pop();
-    if (!next) return;
-    history.current.past.push(dataRef.current);
-    commit(next, false);
-  };
-
-  const toWorld = (clientX: number, clientY: number) => {
-    const rect = rootRef.current!.getBoundingClientRect();
-    return { x: (clientX - rect.left - view.x) / view.zoom, y: (clientY - rect.top - view.y) / view.zoom };
-  };
-
-  const center = () => {
-    const rect = rootRef.current?.getBoundingClientRect();
-    if (!rect) return { x: 0, y: 0 };
-    return toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  };
-
   // where a card added from the toolbar goes: the middle of the view, stepped down and right off any card there
   const freeSpot = (width: number, height: number) => {
     const point = center();
@@ -310,108 +162,24 @@ export function CanvasView({
     }
     if (selected.size === 0) return;
     commit({
+      ...data,
       nodes: data.nodes.filter((node) => !selected.has(node.id)),
       edges: data.edges.filter((edge) => !selected.has(edge.fromNode) && !selected.has(edge.toNode)),
     });
     setSelected(new Set());
   };
 
-  const fit = () => {
-    const rect = rootRef.current?.getBoundingClientRect();
-    if (!rect || data.nodes.length === 0) {
-      setView({ x: 80, y: 80, zoom: 1 });
-      return;
-    }
-    const minX = Math.min(...data.nodes.map((node) => node.x));
-    const minY = Math.min(...data.nodes.map((node) => node.y));
-    const maxX = Math.max(...data.nodes.map((node) => node.x + node.width));
-    const maxY = Math.max(...data.nodes.map((node) => node.y + node.height));
-    const zoom = Math.min(
-      MAX_ZOOM,
-      Math.max(
-        MIN_ZOOM,
-        Math.min((rect.width - 120) / (maxX - minX || 1), (rect.height - 120) / (maxY - minY || 1), 1.2),
-      ),
-    );
-    setView({
-      zoom,
-      x: rect.width / 2 - ((minX + maxX) / 2) * zoom,
-      y: rect.height / 2 - ((minY + maxY) / 2) * zoom,
-    });
-  };
-
-  // everything on the canvas fitted into view and saved as a picture, without the toolbar, the selection
-  // or the dots for joining cards
-  const [capturing, setCapturing] = useState(false);
-  const saveImage = async () => {
-    const root = rootRef.current;
-    if (!root) return;
-    // a system whose window can't be photographed gets the canvas drawn by morrow instead
-    if (!desktop?.exportPng) {
-      await drawnImage();
-      return;
-    }
-    const before = view;
-    setSelected(new Set());
-    setSelectedEdge(null);
-    setEditing(null);
-    setCapturing(true);
-    fit();
-    // two frames, so the fitted view and the hidden toolbar are painted before the picture is taken
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const rect = root.getBoundingClientRect();
-    const title = displayTitle(getState().pages[pageId]);
-    const result = await desktop
-      .exportPng(title, { x: rect.left, y: rect.top, width: rect.width, height: rect.height })
-      .catch((error: unknown) => ({ ok: false as const, error: String(error) }));
-    setCapturing(false);
-    setView(before);
-    if (result.ok) toast(t('canvas.savedImage'));
-    else if (result.error) toast(result.error, { tone: 'error' });
-  };
-
-  const drawnImage = async () => {
-    // the pictures on file cards are loaded first, so they are in the picture
-    const pictures = new Map<string, HTMLImageElement>();
-    for (const node of data.nodes) {
-      if (node.type !== 'file' || !isImagePath(node.file) || pictures.has(node.file)) continue;
-      const url = await fileUrl(node.file);
-      if (!url) continue;
-      const image = new Image();
-      image.src = url;
-      try {
-        await image.decode();
-        pictures.set(node.file, image);
-      } catch {
-        // its name shows instead
-      }
-    }
-    const pages = getState().pages;
-    const drawn = drawCanvas(data, {
-      pageTitle: (id) => (pages[id] ? displayTitle(pages[id]!) : id),
-      // as much as the card could show, the card's size decides how much is drawn
-      pageText: (id) => docToPlainText(getState().docs[id] ?? { type: 'doc' }).slice(0, PAGE_CARD_CHARS),
-      picture: (path) => pictures.get(path) ?? null,
-      dark: document.documentElement.dataset.theme === 'dark',
-    });
-    const blob = await new Promise<Blob | null>((resolve) => drawn.toBlob(resolve, 'image/png'));
-    if (!blob) {
-      toast(t('canvas.imageFailed'), { tone: 'error' });
-      return;
-    }
-    saveFile(`${safeFileName(displayTitle(pages[pageId]))}.png`, await blob.arrayBuffer(), 'image/png');
-  };
-
-  // the page's menu asks for the picture too, taken by the canvas open as its page rather than one
-  // shown inside another page
-  useEffect(() => {
-    if (embedded) return;
-    const take = () => {
-      if (takeCanvasImageRequest(pageId)) void saveImage();
-    };
-    take();
-    window.addEventListener('morrow:canvas-image', take);
-    return () => window.removeEventListener('morrow:canvas-image', take);
+  const { capturing, saveImage } = useCanvasPicture({
+    pageId,
+    rootRef,
+    data,
+    embedded,
+    viewport,
+    clear: () => {
+      setSelected(new Set());
+      setSelectedEdge(null);
+      setEditing(null);
+    },
   });
 
   // start fitted to what is on the canvas
@@ -421,84 +189,54 @@ export function CanvasView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageId]);
 
-  const zoomAt = (factor: number, clientX?: number, clientY?: number) => {
-    const rect = rootRef.current!.getBoundingClientRect();
-    const px = (clientX ?? rect.left + rect.width / 2) - rect.left;
-    const py = (clientY ?? rect.top + rect.height / 2) - rect.top;
-    setView((current) => {
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor));
-      return {
-        zoom,
-        x: px - ((px - current.x) / current.zoom) * zoom,
-        y: py - ((py - current.y) / current.zoom) * zoom,
-      };
-    });
+  // a finished line joins the drawing it was drawn on or next to, otherwise it starts a new one
+  const inkStroke = (points: number[], pressure: number[] | null): CanvasStroke => {
+    const highlighter = tool === 'highlighter';
+    return {
+      points,
+      width: highlighter ? ink.width * 3.5 : ink.width,
+      ...(ink.color ? { color: ink.color } : {}),
+      ...(highlighter ? { highlighter: true } : {}),
+      ...(pressure && !highlighter ? { pressure } : {}),
+    };
   };
 
-  // wheel listener is attached by hand so it can prevent the page from scrolling
-  useEffect(() => {
-    const element = rootRef.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      const zooming = event.ctrlKey || event.metaKey;
-      if (embedded && !zooming && !element.contains(document.activeElement)) return;
-      event.preventDefault();
-      // a mouse wheel notch is about 100, a trackpad pinch sends many small steps: each is capped so one notch
-      // zooms a little rather than leaping
-      if (event.ctrlKey || event.metaKey)
-        zoomAt(Math.exp(-Math.max(-40, Math.min(40, event.deltaY)) / 250), event.clientX, event.clientY);
-      else setView((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  });
-
-  // a finished line joins the drawing it was drawn on or next to, otherwise it starts a new one
-  const finishStroke = (points: number[]) => {
-    if (points.length === 2) points.push(points[0]! + 0.5, points[1]! + 0.5);
-    const highlighter = tool === 'highlighter';
-    const width = highlighter ? ink.width * 3.5 : ink.width;
-    const xs = points.filter((_, index) => index % 2 === 0);
-    const ys = points.filter((_, index) => index % 2 === 1);
-    const box = {
-      minX: Math.min(...xs),
-      minY: Math.min(...ys),
-      maxX: Math.max(...xs),
-      maxY: Math.max(...ys),
-    };
+  const finishStroke = (points: number[], pressure: number[] | null) => {
+    if (points.length === 2) {
+      points.push(points[0]! + 0.5, points[1]! + 0.5);
+      pressure?.push(pressure[0]!);
+    }
+    const stroke = inkStroke(points, pressure);
+    const box = inkBox([stroke]);
     const current = dataRef.current;
     const near = current.nodes.find(
       (node): node is Extract<CanvasNode, { type: 'drawing' }> =>
         node.type === 'drawing' &&
         node.id === activeDrawing.current &&
-        box.maxX > node.x - 160 &&
-        box.minX < node.x + node.width + 160 &&
-        box.maxY > node.y - 160 &&
-        box.minY < node.y + node.height + 160,
+        node.strokes.length < MAX_STROKES &&
+        box.right > node.x - 160 &&
+        box.left < node.x + node.width + 160 &&
+        box.bottom > node.y - 160 &&
+        box.top < node.y + node.height + 160,
     );
-    const absolute = (near?.strokes ?? []).map((stroke) => ({
-      ...stroke,
-      points: stroke.points.map((value, index) => value + (index % 2 === 0 ? near!.x : near!.y)),
-    }));
-    const stroke: CanvasStroke = {
-      points,
-      width,
-      ...(ink.color ? { color: ink.color } : {}),
-      ...(highlighter ? { highlighter: true } : {}),
-    };
-    const all = [...absolute, stroke];
-    const pad = Math.max(...all.map((item) => item.width)) / 2 + 6;
-    const allX = all.flatMap((item) => item.points.filter((_, index) => index % 2 === 0));
-    const allY = all.flatMap((item) => item.points.filter((_, index) => index % 2 === 1));
-    const x = Math.floor(Math.min(...allX) - pad);
-    const y = Math.floor(Math.min(...allY) - pad);
+    const all = [
+      ...(near?.strokes ?? []).map((item) => ({
+        ...item,
+        points: item.points.map((value, index) => value + (index % 2 === 0 ? near!.x : near!.y)),
+      })),
+      stroke,
+    ];
+    const pad = all.reduce((most, item) => Math.max(most, item.width), 0) / 2 + 6;
+    const bounds = inkBox(all);
+    const x = Math.floor(bounds.left - pad);
+    const y = Math.floor(bounds.top - pad);
     const node: CanvasNode = {
       id: near?.id ?? newId().replace(/-/g, '').slice(0, 16),
       type: 'drawing',
       x,
       y,
-      width: Math.ceil(Math.max(...allX) + pad - x),
-      height: Math.ceil(Math.max(...allY) + pad - y),
+      width: Math.ceil(bounds.right + pad - x),
+      height: Math.ceil(bounds.bottom + pad - y),
       strokes: all.map((item) => ({
         ...item,
         points: item.points.map((value, index) => Math.round((value - (index % 2 === 0 ? x : y)) * 10) / 10),
@@ -542,6 +280,7 @@ export function CanvasView({
     if (!changed) return;
     if (interaction.current?.kind === 'erase') interaction.current.removed = true;
     const next = {
+      ...current,
       nodes,
       edges: current.edges.filter(
         (edge) => nodes.some((n) => n.id === edge.fromNode) && nodes.some((n) => n.id === edge.toNode),
@@ -560,21 +299,51 @@ export function CanvasView({
     }
   };
 
+  // the two fingers on the screen: how far apart they are and the point between them
+  const pinched = () => {
+    const [a, b] = [...fingers.current.values()];
+    const rect = rootRef.current!.getBoundingClientRect();
+    return {
+      distance: Math.max(1, Math.hypot(a!.x - b!.x, a!.y - b!.y)),
+      x: (a!.x + b!.x) / 2 - rect.left,
+      y: (a!.y + b!.y) / 2 - rect.top,
+    };
+  };
+
   const onPointerDown = (event: React.PointerEvent) => {
-    if (event.button !== 0 && event.button !== 1) return;
+    // the back end of a stylus is its eraser
+    const rubber = event.pointerType === 'pen' && event.button === 5;
+    if (event.button !== 0 && event.button !== 1 && !rubber) return;
     const target = event.target as HTMLElement;
     if (target.closest('.canvas-toolbar, textarea, input, button:not(.canvas-node)')) return;
     rootRef.current?.focus();
-    if (editable && tool !== 'select' && event.button === 0) {
+    if (event.pointerType === 'pen') stylus.current = true;
+    if (event.pointerType === 'touch') {
+      fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (fingers.current.size === 2) {
+        const current = interaction.current;
+        // the second finger ends what the first one began, a line hardly started is not meant as one
+        if (current?.kind === 'draw') setDraft(null);
+        else if (current?.kind === 'connect') setLink(null);
+        else if (current) onPointerUp(event);
+        fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        interaction.current = { kind: 'pinch', ...pinched(), origin: view };
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+        return;
+      }
+      if (fingers.current.size > 2) return;
+    }
+    const resting = event.pointerType === 'touch' && stylus.current;
+    if (editable && (rubber || (tool !== 'select' && event.button === 0 && !resting))) {
       const point = toWorld(event.clientX, event.clientY);
-      if (tool === 'eraser') {
-        history.current.past = [...history.current.past.slice(-MAX_HISTORY + 1), dataRef.current];
-        history.current.future = [];
+      if (tool === 'eraser' || rubber) {
+        remember();
         interaction.current = { kind: 'erase', removed: false };
         eraseAt(point.x, point.y);
       } else {
-        interaction.current = { kind: 'draw', points: [point.x, point.y] };
-        setDraft([point.x, point.y]);
+        const pressure = event.pointerType === 'pen' ? [penForce(event.pressure)] : null;
+        interaction.current = { kind: 'draw', points: [point.x, point.y], pressure };
+        setDraft(inkStroke([point.x, point.y], pressure));
       }
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
       return;
@@ -649,19 +418,39 @@ export function CanvasView({
   };
 
   const onPointerMove = (event: React.PointerEvent) => {
+    if (fingers.current.has(event.pointerId))
+      fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const current = interaction.current;
     if (!current) return;
+    if (current.kind === 'pinch') {
+      if (fingers.current.size < 2) return;
+      const now = pinched();
+      const zoom = clampZoom((current.origin.zoom * now.distance) / current.distance);
+      setView({
+        zoom,
+        x: now.x - ((current.x - current.origin.x) / current.origin.zoom) * zoom,
+        y: now.y - ((current.y - current.origin.y) / current.origin.zoom) * zoom,
+      });
+      return;
+    }
     if (current.kind === 'draw') {
-      const point = toWorld(event.clientX, event.clientY);
-      const last = current.points.length;
-      // points closer than a pixel add nothing but weight
-      if (
-        Math.hypot(point.x - current.points[last - 2]!, point.y - current.points[last - 1]!) * view.zoom <
-        1.5
-      )
-        return;
-      current.points.push(point.x, point.y);
-      setDraft([...current.points]);
+      // a stylus moves more often than the screen is drawn, all of its steps are in the event
+      const steps = event.nativeEvent.getCoalescedEvents?.() ?? [];
+      let added = false;
+      for (const step of steps.length ? steps : [event.nativeEvent]) {
+        const point = toWorld(step.clientX, step.clientY);
+        const last = current.points.length;
+        // points closer than a pixel add nothing but weight
+        if (
+          Math.hypot(point.x - current.points[last - 2]!, point.y - current.points[last - 1]!) * view.zoom <
+          1.5
+        )
+          continue;
+        current.points.push(point.x, point.y);
+        current.pressure?.push(penForce(step.pressure));
+        added = true;
+      }
+      if (added) setDraft(inkStroke([...current.points], current.pressure ? [...current.pressure] : null));
       return;
     }
     if (current.kind === 'erase') {
@@ -679,7 +468,7 @@ export function CanvasView({
       const dx = (event.clientX - current.startX) / view.zoom;
       const dy = (event.clientY - current.startY) / view.zoom;
       if (!current.moved && Math.hypot(dx, dy) < 3) return;
-      if (!current.moved) history.current.past.push(dataRef.current);
+      if (!current.moved) remember();
       current.moved = true;
       const nodes = dataRef.current.nodes.map((node) => {
         const origin = current.origins.get(node.id);
@@ -703,17 +492,18 @@ export function CanvasView({
   };
 
   const onPointerUp = (event: React.PointerEvent) => {
+    fingers.current.delete(event.pointerId);
     const current = interaction.current;
     interaction.current = null;
     if (!current) return;
     if (current.kind === 'draw') {
       setDraft(null);
-      finishStroke(current.points);
+      finishStroke(current.points, current.pressure);
       return;
     }
     if (current.kind === 'erase') {
       if (current.removed) commit(dataRef.current, false);
-      else history.current.past.pop();
+      else forget();
       return;
     }
     if (current.kind === 'move' && current.moved) commit(dataRef.current, false);
@@ -736,7 +526,7 @@ export function CanvasView({
           ),
         };
       }
-      history.current.past.push({
+      remember({
         ...dataRef.current,
         nodes: dataRef.current.nodes.map((node) =>
           node.id === current.id ? { ...node, width: current.width, height: current.height } : node,
@@ -790,6 +580,7 @@ export function CanvasView({
         const id = newId().replace(/-/g, '').slice(0, 16);
         const node = { ...card, id } as CanvasNode;
         commit({
+          ...data,
           nodes: [...data.nodes, node],
           edges: [
             ...data.edges,
@@ -819,7 +610,8 @@ export function CanvasView({
   };
 
   const onDoubleClick = (event: React.MouseEvent) => {
-    if (!editable) return;
+    // two quick dots of the pen are dots, not a new card
+    if (!editable || tool !== 'select') return;
     // the canvas captures the pointer while a card is pressed, so the double click arrives on the canvas itself.
     // what was under the pointer says which card it was meant for
     const target = (document.elementFromPoint(event.clientX, event.clientY) ?? event.target) as HTMLElement;
@@ -928,13 +720,14 @@ export function CanvasView({
   return (
     <div
       ref={rootRef}
-      className={`canvas-view tool-${tool}${link ? ' is-connecting' : ''}${capturing ? ' is-capturing' : ''}`}
+      className={`canvas-view tool-${tool}${handwriting ? ` paper-${paper}` : ''}${link ? ' is-connecting' : ''}${capturing ? ' is-capturing' : ''}`}
       tabIndex={0}
       role="application"
-      aria-label={t('canvas.canvasAria')}
+      aria-label={t(handwriting ? 'canvas.handwritingAria' : 'canvas.canvasAria')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
       onDoubleClick={onDoubleClick}
       onKeyDown={onKeyDown}
       style={
@@ -950,18 +743,7 @@ export function CanvasView({
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
       >
         <svg className="canvas-edges" width="1" height="1" aria-hidden="true">
-          {draft && (
-            <path
-              d={strokePath(draft)}
-              className="canvas-ink-draft"
-              fill="none"
-              stroke={inkColor(ink.color)}
-              strokeWidth={tool === 'highlighter' ? ink.width * 3.5 : ink.width}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity={tool === 'highlighter' ? 0.35 : 1}
-            />
-          )}
+          {draft && <InkStroke stroke={draft} />}
           <defs>
             <marker
               id={arrowId}
@@ -1134,34 +916,53 @@ export function CanvasView({
             >
               <StickyNote size={16} />
             </button>
-            <button
-              type="button"
-              className="icon-button"
-              title={t('canvas.addAPage')}
-              aria-label={t('canvas.addAPage')}
-              onClick={(event) => setPageAnchor(event.currentTarget)}
-            >
-              <FileText size={16} />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              title={t('canvas.addAGroup')}
-              aria-label={t('canvas.addAGroup')}
-              onClick={() => {
-                const point = center();
-                addNode({
-                  type: 'group',
-                  label: t('canvas.group'),
-                  x: Math.round(point.x - 200),
-                  y: Math.round(point.y - 150),
-                  width: 400,
-                  height: 300,
-                } as Omit<CanvasNode, 'id'>);
-              }}
-            >
-              <Group size={16} />
-            </button>
+            {handwriting ? (
+              <button
+                type="button"
+                className="icon-button"
+                title={t('canvas.paper', { paper: t(`canvas.papers.${paper}`) })}
+                aria-label={t('canvas.paper', { paper: t(`canvas.papers.${paper}`) })}
+                onClick={() =>
+                  commit({
+                    ...data,
+                    paper: CANVAS_PAPERS[(CANVAS_PAPERS.indexOf(paper) + 1) % CANVAS_PAPERS.length]!,
+                  })
+                }
+              >
+                <Grid3x3 size={16} />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('canvas.addAPage')}
+                  aria-label={t('canvas.addAPage')}
+                  onClick={(event) => setPageAnchor(event.currentTarget)}
+                >
+                  <FileText size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('canvas.addAGroup')}
+                  aria-label={t('canvas.addAGroup')}
+                  onClick={() => {
+                    const point = center();
+                    addNode({
+                      type: 'group',
+                      label: t('canvas.group'),
+                      x: Math.round(point.x - 200),
+                      y: Math.round(point.y - 150),
+                      width: 400,
+                      height: 300,
+                    } as Omit<CanvasNode, 'id'>);
+                  }}
+                >
+                  <Group size={16} />
+                </button>
+              </>
+            )}
             <span className="toolbar-divider" />
             <button
               type="button"
@@ -1184,43 +985,7 @@ export function CanvasView({
             <span className="toolbar-divider" />
           </>
         )}
-        <button
-          type="button"
-          className="icon-button"
-          title={t('canvas.zoomOut')}
-          aria-label={t('canvas.zoomOut')}
-          onClick={() => zoomAt(1 / 1.25)}
-        >
-          <Minus size={16} />
-        </button>
-        <span className="canvas-zoom">{Math.round(view.zoom * 100)}%</span>
-        <button
-          type="button"
-          className="icon-button"
-          title={t('canvas.zoomIn')}
-          aria-label={t('canvas.zoomIn')}
-          onClick={() => zoomAt(1.25)}
-        >
-          <Plus size={16} />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          title={t('canvas.fitEverythingInView')}
-          aria-label={t('canvas.fitEverythingInView')}
-          onClick={fit}
-        >
-          <Maximize size={16} />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          title={t('canvas.saveImage')}
-          aria-label={t('canvas.saveImage')}
-          onClick={() => void saveImage()}
-        >
-          <ImageDown size={16} />
-        </button>
+        <ZoomTools zoom={view.zoom} onZoom={zoomAt} onFit={fit} onSaveImage={() => void saveImage()} />
         {editable && (selectedNodes.length > 0 || selectedEdge) && (
           <>
             <span className="toolbar-divider" />
@@ -1256,7 +1021,9 @@ export function CanvasView({
           </>
         )}
       </div>
-      {data.nodes.length === 0 && <p className="canvas-empty muted">{t('canvas.emptyHint')}</p>}
+      {data.nodes.length === 0 && (
+        <p className="canvas-empty muted">{t(handwriting ? 'canvas.handwritingHint' : 'canvas.emptyHint')}</p>
+      )}
       {pageAnchor && (
         <PagePicker
           anchor={pageAnchor}
@@ -1275,43 +1042,17 @@ export function CanvasView({
   );
 }
 
-function PagePicker({
-  anchor: element,
-  exclude,
-  onClose,
-  onPick,
-}: {
-  anchor: HTMLElement;
-  exclude: PageId;
-  onClose: () => void;
-  onPick: (id: PageId) => void;
-}) {
-  const [query, setQuery] = useState('');
-  const pages = findPagesByTitle(getState(), query, 10).filter((page) => page.id !== exclude);
-  return (
-    <Popover anchor={element} onClose={onClose} label={t('canvas.addAPage')} className="option-picker">
-      <input
-        className="text-input small"
-        data-autofocus
-        placeholder={t('dialogs.move.placeholder')}
-        aria-label={t('dialogs.move.placeholder')}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && pages[0]) onPick(pages[0].id);
-        }}
-      />
-      <ul className="option-list">
-        {pages.map((page) => (
-          <li key={page.id}>
-            <button type="button" className="option-row" onClick={() => onPick(page.id)}>
-              {displayTitle(page)}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </Popover>
-  );
+// the area lines cover
+function inkBox(strokes: CanvasStroke[]) {
+  const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const { points } of strokes)
+    for (let i = 0; i < points.length; i += 2) {
+      box.left = Math.min(box.left, points[i]!);
+      box.right = Math.max(box.right, points[i]!);
+      box.top = Math.min(box.top, points[i + 1]!);
+      box.bottom = Math.max(box.bottom, points[i + 1]!);
+    }
+  return box;
 }
 
 function CanvasCard({
@@ -1395,31 +1136,6 @@ function CanvasCard({
   );
 }
 
-function DrawingCard({ node }: { node: Extract<CanvasNode, { type: 'drawing' }> }) {
-  return (
-    <svg
-      className="canvas-drawing"
-      width={node.width}
-      height={node.height}
-      viewBox={`0 0 ${node.width} ${node.height}`}
-      aria-label={t('canvas.drawing')}
-    >
-      {node.strokes.map((stroke, index) => (
-        <path
-          key={index}
-          d={strokePath(stroke.points)}
-          fill="none"
-          stroke={inkColor(stroke.color)}
-          strokeWidth={stroke.width}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity={stroke.highlighter ? 0.35 : 1}
-        />
-      ))}
-    </svg>
-  );
-}
-
 function safeHost(url: string): string {
   try {
     return new URL(url).host;
@@ -1469,40 +1185,6 @@ function TextEditor({
     />
   );
 }
-
-// card text is markdown, headings and lists are shown lightly styled. each line reads from the right when
-// it starts in arabic or hebrew
-function TextCard({ text }: { text: string }) {
-  if (!text.trim()) return <span className="canvas-placeholder">{t('canvas.emptyCard')}</span>;
-  return (
-    <div className="canvas-text">
-      {text.split('\n').map((line, index) => {
-        const heading = /^(#{1,3})\s+(.*)$/.exec(line);
-        if (heading)
-          return (
-            <p key={index} dir="auto" className={`canvas-h${heading[1]!.length}`}>
-              {heading[2]}
-            </p>
-          );
-        const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
-        if (bullet)
-          return (
-            <p key={index} dir="auto" className="canvas-bullet">
-              • {bullet[1]}
-            </p>
-          );
-        return (
-          <p key={index} dir="auto">
-            {line || ' '}
-          </p>
-        );
-      })}
-    </div>
-  );
-}
-
-// as much of the page as a card could ever show, the card's size decides how much of it is seen
-const PAGE_CARD_CHARS = 20_000;
 
 function PageCard({ pageId }: { pageId: PageId }) {
   const state = useWorkspace();

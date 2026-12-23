@@ -15,6 +15,8 @@ import {
   Hash,
   Home,
   LayoutDashboard,
+  PenLine,
+  Waypoints,
   LayoutTemplate,
   Lock,
   MoreHorizontal,
@@ -34,6 +36,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Fragment, memo, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
+import { canvasMode } from '../../core/canvas';
 import { displayTitle } from '../../core/model';
 import type { PageId, PageMeta, WorkspaceState } from '../../core/model';
 import { collectTasks } from '../../core/tasks';
@@ -63,14 +66,13 @@ import { t, useTranslation } from '../i18n';
 import { canOpenFolders, desktop } from '../platform/desktop';
 import { useVaultLook, vaultIcon } from '../platform/vault';
 import { chooseVaultFolder, switchVault } from '../vaults';
-import { getSession } from '../workspace';
 import { importMarkdown } from '../importFiles';
 import { createPage, expandPage, movePage, toggleFavorite, trashPage } from '../operations';
 import { getPreferences, setPreferences, SIDEBAR_GROUPS, usePreferences } from '../platform/preferences';
 import type { SidebarItem, SidebarModule } from '../platform/preferences';
 import { navigate, openPage, useActiveRoute } from '../router';
 import { openDialog, setUi, useUi } from '../ui';
-import { run, useWorkspace } from '../workspace';
+import { getSession, getState, run, useWorkspace } from '../workspace';
 import { Menu } from './Menu';
 import { pageMenuEntries } from './pageMenu';
 import { Emoji } from './Emoji';
@@ -88,10 +90,16 @@ type DropZone = 'before' | 'inside' | 'after';
 let dragged: { id: PageId; tree: string } | null = null;
 const setDragged = (page: typeof dragged) => void (dragged = page);
 
+// a canvas is made as a mind map, as handwriting or as neither, and stays that
+function canvasIcon(page: PageMeta): LucideIcon {
+  const mode = canvasMode(getState().docs[page.id]);
+  return mode === 'mindmap' ? Waypoints : mode === 'handwriting' ? PenLine : LayoutDashboard;
+}
+
 export function pageIcon(page: PageMeta): LucideIcon {
   if (page.kind === 'journal') return BookOpen;
   if (page.kind === 'database') return Table2;
-  if (page.kind === 'canvas') return LayoutDashboard;
+  if (page.kind === 'canvas') return canvasIcon(page);
   if (page.kind === 'templates') return LayoutTemplate;
   if (page.kind === 'folder') return Folder;
   if (page.dailyDate) return CalendarDays;
@@ -106,7 +114,12 @@ export function PageIcon({ page, open }: { page: PageMeta; open?: boolean }) {
   const props = { size: 15, strokeWidth: 1.75, className: `icon-kind-${kind}` };
   if (page.kind === 'journal') return <BookOpen {...props} />;
   if (page.kind === 'database') return <Table2 {...props} />;
-  if (page.kind === 'canvas') return <LayoutDashboard {...props} />;
+  if (page.kind === 'canvas') {
+    const mode = canvasMode(getState().docs[page.id]);
+    if (mode === 'mindmap') return <Waypoints {...props} />;
+    if (mode === 'handwriting') return <PenLine {...props} />;
+    return <LayoutDashboard {...props} />;
+  }
   if (page.kind === 'templates') return <LayoutTemplate {...props} />;
   if (page.kind === 'folder') return open ? <FolderOpen {...props} /> : <Folder {...props} />;
   if (page.dailyDate) return <CalendarDays {...props} />;
@@ -131,6 +144,16 @@ export function newPageEntries(parentId: PageId | null) {
       label: t('sidebar.canvas'),
       icon: LayoutDashboard,
       onSelect: () => createPage({ parentId, kind: 'canvas' }),
+    },
+    {
+      label: t('sidebar.mindMap'),
+      icon: Waypoints,
+      onSelect: () => createPage({ parentId, kind: 'mindmap' }),
+    },
+    {
+      label: t('sidebar.handwriting'),
+      icon: PenLine,
+      onSelect: () => createPage({ parentId, kind: 'handwriting' }),
     },
     {
       label: t('sidebar.fromTemplate'),

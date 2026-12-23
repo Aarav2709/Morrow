@@ -17,7 +17,8 @@ interface CanvasNodeBase {
 }
 
 export type CanvasNode =
-  | (CanvasNodeBase & { type: 'text'; text: string })
+  // collapsed is a topic of a mind map whose branch is folded away
+  | (CanvasNodeBase & { type: 'text'; text: string; collapsed?: boolean })
   // a page in the workspace, stored as its path in the file and its id in memory
   | (CanvasNodeBase & { type: 'page'; pageId: PageId; subpath?: string })
   // any other file in the vault, such as an image
@@ -33,7 +34,16 @@ export interface CanvasStroke {
   width: number;
   color?: string;
   highlighter?: boolean;
+  // how hard a stylus pressed at each point, from 0 to 1. a mouse or a finger leaves it out
+  pressure?: number[];
 }
+
+// a canvas can also be shown as a mind map or as handwriting on paper. both are the same file with this
+// written in it, so another app opens them as a plain canvas
+export type CanvasMode = 'mindmap' | 'handwriting';
+export const CANVAS_MODES: readonly CanvasMode[] = ['mindmap', 'handwriting'];
+export type CanvasPaper = 'lines' | 'grid' | 'dots' | 'plain';
+export const CANVAS_PAPERS: readonly CanvasPaper[] = ['lines', 'grid', 'dots', 'plain'];
 
 const MAX_POINTS = 20_000;
 
@@ -56,6 +66,10 @@ export function readStrokes(raw: unknown): CanvasStroke[] {
         : undefined;
     if (tint) stroke.color = tint;
     if (item.highlighter === true) stroke.highlighter = true;
+    if (Array.isArray(item.pressure) && item.pressure.length === stroke.points.length / 2)
+      stroke.pressure = item.pressure.map((value) =>
+        typeof value === 'number' && value >= 0 && value <= 1 ? value : 0.5,
+      );
     strokes.push(stroke);
   }
   return strokes;
@@ -76,6 +90,9 @@ export interface CanvasEdge {
 export interface CanvasData {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
+  mode?: CanvasMode;
+  // what handwriting is written on, lined paper when it does not say
+  paper?: CanvasPaper;
 }
 
 const MAX_NODES = 5000;
@@ -86,13 +103,34 @@ export function emptyCanvas(): CanvasData {
 }
 
 export function canvasDoc(data: CanvasData): DocNode {
-  return { type: 'doc', content: [{ type: 'canvas', attrs: { nodes: data.nodes, edges: data.edges } }] };
+  return {
+    type: 'doc',
+    content: [
+      {
+        type: 'canvas',
+        attrs: {
+          nodes: data.nodes,
+          edges: data.edges,
+          ...(data.mode ? { mode: data.mode } : {}),
+          ...(data.paper ? { paper: data.paper } : {}),
+        },
+      },
+    ],
+  };
+}
+
+const modeOf = (value: unknown) => CANVAS_MODES.find((mode) => mode === value);
+const paperOf = (value: unknown) => CANVAS_PAPERS.find((paper) => paper === value);
+
+// how a canvas is shown, without reading the cards on it
+export function canvasMode(doc: DocNode | undefined): CanvasMode | undefined {
+  return modeOf(doc?.content?.find((child) => child.type === 'canvas')?.attrs?.mode);
 }
 
 export function canvasFromDoc(doc: DocNode | undefined): CanvasData {
   const node = doc?.content?.find((child) => child.type === 'canvas');
   if (!node) return emptyCanvas();
-  return readCanvas({ nodes: node.attrs?.nodes, edges: node.attrs?.edges }, () => null) ?? emptyCanvas();
+  return readCanvas(node.attrs, () => null) ?? emptyCanvas();
 }
 
 const num = (value: unknown, fallback: number) =>
@@ -125,7 +163,13 @@ export function readCanvas(raw: unknown, pageAt: (path: string) => PageId | null
     if (tint) base.color = tint;
     const subpath = str(item.subpath);
     let node: CanvasNode | null = null;
-    if (item.type === 'text') node = { ...base, type: 'text', text: str(item.text) ?? '' };
+    if (item.type === 'text')
+      node = {
+        ...base,
+        type: 'text',
+        text: str(item.text) ?? '',
+        ...(item.collapsed === true ? { collapsed: true } : {}),
+      };
     else if (item.type === 'page' && typeof item.pageId === 'string')
       node = { ...base, type: 'page', pageId: item.pageId, ...(subpath ? { subpath } : {}) };
     else if (item.type === 'file' && typeof item.file === 'string') {
@@ -168,7 +212,9 @@ export function readCanvas(raw: unknown, pageAt: (path: string) => PageId | null
     edgeIds.add(edge.id);
     edges.push(edge);
   }
-  return { nodes, edges };
+  const mode = modeOf(raw.mode);
+  const paper = paperOf(raw.paper);
+  return { nodes, edges, ...(mode ? { mode } : {}), ...(paper ? { paper } : {}) };
 }
 
 // the json canvas file, with pages written as the path of their file
@@ -181,7 +227,87 @@ export function writeCanvas(data: CanvasData, pathOf: (id: PageId) => string | n
     }
     return { ...rest, type };
   });
-  return `${JSON.stringify({ nodes, edges: data.edges }, null, '\t')}\n`;
+  const { mode, paper, edges } = data;
+  const text = JSON.stringify(
+    { ...(mode ? { mode } : {}), ...(paper ? { paper } : {}), nodes, edges },
+    null,
+    '\t',
+  );
+  // the points of a line stay on one line, a page of handwriting has tens of thousands. a quote inside a
+  // card's text is written as \", so this never touches words
+  return `${text.replace(/"(?:points|pressure)": \[[\s\d,.e+-]*\]/g, (list) => list.replace(/\s+/g, ''))}\n`;
+}
+
+// the preset colours as ink, matching the card colours json canvas defines
+const INK_COLORS: Record<string, string> = {
+  '1': '#e5484d',
+  '2': '#e8803a',
+  '3': '#d6a72a',
+  '4': '#4d9a5c',
+  '5': '#3f9bb3',
+  '6': '#8b5fc7',
+};
+
+export function inkColor(color: string | undefined, plain = 'var(--text)'): string {
+  if (!color) return plain;
+  return INK_COLORS[color] ?? color;
+}
+
+// a smooth line through the points, each corner becomes a curve through the midpoints
+export function strokePath(points: number[]): string {
+  if (points.length < 2) return '';
+  if (points.length <= 4) {
+    const [x, y] = points;
+    const [x2, y2] = points.length === 4 ? [points[2]!, points[3]!] : [x! + 0.01, y!];
+    return `M ${x} ${y} L ${x2} ${y2}`;
+  }
+  let path = `M ${points[0]} ${points[1]}`;
+  for (let i = 2; i < points.length - 2; i += 2) {
+    const midX = (points[i]! + points[i + 2]!) / 2;
+    const midY = (points[i + 1]! + points[i + 3]!) / 2;
+    path += ` Q ${points[i]} ${points[i + 1]} ${midX} ${midY}`;
+  }
+  return `${path} L ${points[points.length - 2]} ${points[points.length - 1]}`;
+}
+
+const tenth = (value: number) => Math.round(value * 10) / 10;
+
+// a line and the width to draw it with. one from a stylus is thicker where it pressed harder: the outline
+// of that is walked down one side and back up the other, then filled and drawn with a hair of width for its
+// round ends
+export function strokeShape(stroke: CanvasStroke): { path: string; width: number; filled: boolean } {
+  const { points, pressure, width } = stroke;
+  if (!pressure || stroke.highlighter || points.length < 6)
+    return { path: strokePath(points), width, filled: false };
+  const count = points.length / 2;
+  const thin = width * 0.3;
+  const left: number[] = [];
+  const back: number[] = [];
+  const ends: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const before = Math.max(0, i - 1) * 2;
+    const after = Math.min(count - 1, i + 1) * 2;
+    const dx = points[after]! - points[before]!;
+    const dy = points[after + 1]! - points[before + 1]!;
+    const length = Math.hypot(dx, dy) || 1;
+    // the pressure around the point, so one uneven reading leaves no bump
+    const near = pressure.slice(Math.max(0, i - 2), i + 3);
+    const force = near.reduce((sum, value) => sum + value, 0) / near.length;
+    const half = Math.max(0.05, (width * (0.4 + force * 1.2) - thin) / 2);
+    if (i === 0 || i === count - 1) ends.push(tenth(half));
+    const nx = (-dy / length) * half;
+    const ny = (dx / length) * half;
+    left.push(tenth(points[i * 2]! + nx), tenth(points[i * 2 + 1]! + ny));
+    // y before x, the whole side is turned round below
+    back.push(tenth(points[i * 2 + 1]! - ny), tenth(points[i * 2]! - nx));
+  }
+  // half a circle over each end
+  const round = (half: number) => `A ${half} ${half} 0 0 0`;
+  return {
+    path: `${strokePath(left)} ${strokePath(back.reverse()).replace('M', round(ends[1]!))} ${round(ends[0]!)} ${left[0]} ${left[1]} Z`,
+    width: thin,
+    filled: true,
+  };
 }
 
 export function pagesInCanvas(data: CanvasData): PageId[] {

@@ -1735,6 +1735,175 @@ button.home-stat:hover {
   margin-right: 6px;
 }
 
+/* handwriting, on paper that moves and grows with the view */
+
+.canvas-view.paper-plain {
+  background-image: none;
+}
+.canvas-view.paper-lines {
+  background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 100% calc(var(--grid-size) * 1.5);
+}
+.canvas-view.paper-grid {
+  background-image:
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px),
+    linear-gradient(to right, var(--border) 1px, transparent 1px);
+}
+
+/* mind map */
+
+.canvas-view.mind-map {
+  background-image: none;
+}
+.mind-topic {
+  position: absolute;
+  width: max-content;
+  min-width: 48px;
+  max-width: 320px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-color, var(--text-faint)) 10%, var(--surface));
+  border: 1.5px solid var(--card-color, var(--border-strong));
+  cursor: default;
+}
+.mind-topic .canvas-text {
+  padding: 6px 13px;
+}
+.mind-topic.is-middle {
+  background: var(--text);
+  border-color: var(--text);
+}
+.mind-topic.is-middle .canvas-text {
+  padding: 10px 20px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--bg);
+}
+.mind-topic.is-middle[class*='canvas-color-'],
+.mind-topic.is-middle.has-color {
+  background: var(--card-color);
+  border-color: var(--card-color);
+}
+.mind-topic.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mind-topic.is-moving {
+  z-index: 3;
+  opacity: 0.65;
+  pointer-events: none;
+}
+.mind-topic.is-drop-under {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mind-topic.is-drop-before::before,
+.mind-topic.is-drop-after::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.mind-topic.is-drop-before::before {
+  top: -9px;
+}
+.mind-topic.is-drop-after::before {
+  bottom: -9px;
+}
+.mind-placeholder {
+  opacity: 0.6;
+}
+.is-middle > .mind-placeholder {
+  opacity: 1;
+}
+.mind-page {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mind-page svg {
+  flex: none;
+}
+/* the copy of the words and the text field lie on each other in one cell, so the field is as large as them */
+.mind-editor {
+  display: grid;
+}
+.mind-editor > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mind-editor > span {
+  visibility: hidden;
+}
+.mind-editor > textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: text;
+}
+.mind-tools {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  gap: 3px;
+  padding: 0 4px;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+.mind-tools.is-right {
+  left: 100%;
+}
+.mind-tools.is-left {
+  right: 100%;
+  flex-direction: row-reverse;
+}
+.mind-tools button {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1.5px solid var(--card-color, var(--border-strong));
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+}
+.mind-tools .mind-add {
+  padding: 0;
+}
+.mind-tools button:not(.is-folded) {
+  opacity: 0;
+}
+.mind-topic:hover > .mind-tools button,
+.mind-topic.is-selected > .mind-tools button,
+.mind-tools button:focus-visible {
+  opacity: 1;
+}
+.canvas-view.is-capturing .mind-tools,
+.canvas-view.is-capturing .mind-hint {
+  visibility: hidden;
+}
+.canvas-edge-line.is-extra {
+  stroke-dasharray: 5 5;
+}
+.canvas-empty.mind-hint {
+  top: auto;
+  bottom: 74px;
+}
+
 /* sync through a cloud app's folder */
 
 /* the colour themes in settings, a little picture of a page with its sidebar and lines of text */

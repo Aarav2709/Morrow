@@ -1,5 +1,7 @@
 // turns pages into a small static website: plain html files, one stylesheet, no scripts and nothing loaded from elsewhere
-import { canvasFromDoc } from './canvas';
+import { canvasFromDoc, inkColor, strokeShape } from './canvas';
+import type { CanvasData, CanvasNode } from './canvas';
+import { childrenIn, mindTree } from './mindmap';
 import { contactHref } from './contact';
 import { mapsUrl } from './place';
 import { formatValue, rowsOf, valueOf } from './database';
@@ -667,32 +669,73 @@ export function databaseHtml(state: WorkspaceState, page: PageMeta, context: Ren
   return `${about}<div class="table"><table class="collection-content"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
 
-function canvasHtml(doc: DocNode | undefined, context: RenderContext): string {
-  const data = canvasFromDoc(doc);
-  const cards = data.nodes
-    .filter((node) => node.type !== 'group')
-    .sort((a, b) => a.y - b.y || a.x - b.x)
-    .map((node) => {
-      if (node.type === 'text')
-        return `<div class="card">${node.text
-          .split('\n')
-          .map((line) => `<p>${escape(line)}</p>`)
-          .join('')}</div>`;
-      if (node.type === 'page') {
-        const target = context.href(node.pageId);
-        const title = escape(context.titleOf(node.pageId) ?? 'Missing page');
-        return `<div class="card">${target ? `<a href="${target}">${title}</a>` : title}</div>`;
-      }
-      if (node.type === 'link')
-        return SAFE_HREF.test(node.url)
-          ? `<div class="card"><a href="${escape(node.url)}" rel="noopener noreferrer">${escape(node.url)}</a></div>`
-          : '';
-      if (node.type === 'file')
-        return `<div class="card"><a href="${context.assetPath(node.file)}">${escape(node.file.split('/').pop() ?? '')}</a></div>`;
-      return '';
+// a mind map as a list, each topic indented under the one it belongs to
+function mindMapHtml(data: CanvasData, context: RenderContext): string {
+  const tree = mindTree(data);
+  const byId = new Map(data.nodes.map((node) => [node.id, node]));
+  const list = (ids: string[]): string =>
+    ids.length
+      ? `<ul>${ids
+          .map((id) => `<li>${cardHtml(byId.get(id)!, context)}${list(childrenIn(tree, id))}</li>`)
+          .join('')}</ul>`
+      : '';
+  // the middle topic without words of its own is the page, whose title is above the list
+  return tree.roots
+    .map((id) => {
+      const node = byId.get(id)!;
+      return node.type === 'text' && !node.text.trim() ? list(childrenIn(tree, id)) : list([id]);
     })
     .join('');
-  return `<div class="cards">${cards}</div>`;
+}
+
+function drawingHtml(node: Extract<CanvasNode, { type: 'drawing' }>): string {
+  const lines = node.strokes
+    .map((stroke) => {
+      const { path, width, filled } = strokeShape(stroke);
+      const color = escape(inkColor(stroke.color, 'currentColor'));
+      return `<path d="${path}" fill="${filled ? color : 'none'}" stroke="${color}" stroke-width="${width}"${stroke.highlighter ? ' opacity="0.35"' : ''}/>`;
+    })
+    .join('');
+  return `<svg viewBox="0 0 ${node.width} ${node.height}" width="${node.width}" style="max-width:100%;height:auto;display:block" stroke-linecap="round" stroke-linejoin="round">${lines}</svg>`;
+}
+
+function cardHtml(node: CanvasNode, context: RenderContext): string {
+  if (node.type === 'text')
+    return node.text
+      .split('\n')
+      .map((line) => `<p>${escape(line)}</p>`)
+      .join('');
+  if (node.type === 'page') {
+    const target = context.href(node.pageId);
+    const title = escape(context.titleOf(node.pageId) ?? 'Missing page');
+    return target ? `<a href="${target}">${title}</a>` : title;
+  }
+  if (node.type === 'link')
+    return SAFE_HREF.test(node.url)
+      ? `<a href="${escape(node.url)}" rel="noopener noreferrer">${escape(node.url)}</a>`
+      : '';
+  if (node.type === 'file')
+    return `<a href="${context.assetPath(node.file)}">${escape(node.file.split('/').pop() ?? '')}</a>`;
+  return '';
+}
+
+function canvasHtml(doc: DocNode | undefined, context: RenderContext): string {
+  const data = canvasFromDoc(doc);
+  if (data.mode === 'mindmap') return mindMapHtml(data, context);
+  const drawings = data.nodes
+    .filter((node) => node.type === 'drawing')
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .map(drawingHtml)
+    .join('');
+  const cards = data.nodes
+    .filter((node) => node.type !== 'group' && node.type !== 'drawing')
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .map((node) => {
+      const inside = cardHtml(node, context);
+      return inside ? `<div class="card">${inside}</div>` : '';
+    })
+    .join('');
+  return `${cards || !drawings ? `<div class="cards">${cards}</div>` : ''}${drawings}`;
 }
 
 let tabGroups = 0;

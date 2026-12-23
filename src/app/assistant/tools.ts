@@ -1,10 +1,12 @@
 // what the assistant can do with your pages. reading is free, every change is proposed first,
 // kept in page history before it happens, and can be undone from the chat
+import { canvasFromDoc, canvasMode } from '../../core/canvas';
 import { findDatabaseOf } from '../../core/database';
 import { dateKey } from '../../core/daily';
 import { validateDoc } from '../../core/doc';
 import { markdownToDoc } from '../../core/markdown/parse';
 import { docToMarkdown } from '../../core/markdown/serialize';
+import { mindOutline } from '../../core/mindmap';
 import { displayTitle, emptyDoc } from '../../core/model';
 import type { DocNode, PageId, PageMeta, WorkspaceState } from '../../core/model';
 import { pageIdByTitle, resolveLinkTarget, searchWorkspace } from '../../core/search';
@@ -317,6 +319,12 @@ function readPage(state: WorkspaceState, found: PageMeta): string {
   }
   for (const [key, value] of Object.entries(found.extra)) lines.push(`${key}: ${JSON.stringify(value)}`);
   if (found.kind === 'canvas') {
+    const doc = state.docs[found.id];
+    if (canvasMode(doc) === 'mindmap') {
+      const titleOf = (id: PageId) => (state.pages[id] ? displayTitle(state.pages[id]) : null);
+      lines.push('', 'This is a mind map. Its topics:', '', mindOutline(canvasFromDoc(doc), titleOf));
+      return lines.join('\n');
+    }
     lines.push('', 'This is a canvas of cards and drawings. Its cards are not readable as text here.');
     return lines.join('\n');
   }

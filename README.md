@@ -56,6 +56,9 @@ https://github.com/user-attachments/assets/6e0859f6-08d0-4084-bb30-48cd82ebc703
   by arrows, with a pen, highlighter and eraser for freehand drawing, saved as
   open JSON Canvas files. Show one inside any page with `![[Canvas]]` or
   `/Inline canvas`, and drag its corner to size it
+- **Mind maps and handwriting**: topics that set themselves out around a middle
+  one, and paper to write on with a pen, thicker where it presses harder. Both
+  are saved as JSON Canvas files too, so other apps open them as a canvas
 - **Graph**: every page and link as a network, or the neighbourhood of one page
 - **Tags** from properties or `#tags` in text, with nested tags and a tag index
 - **Templates** with `{{date}}`, `{{time}}` and `{{title}}`, and a daily note

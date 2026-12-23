@@ -14,6 +14,8 @@ import {
 import { fileIdsInDoc, isBlankBlock, isBlankDoc, remapFileIds } from '../core/doc';
 import { parseCsv } from '../core/importer';
 import { canvasDoc, emptyCanvas } from '../core/canvas';
+import type { CanvasData, CanvasMode } from '../core/canvas';
+import { mindMap } from '../core/mindmap';
 import type { Command } from '../core/commands';
 import { applyCsvMapping, databaseFromCsv } from '../core/csvMerge';
 import type { CsvTarget } from '../core/csvMerge';
@@ -80,21 +82,37 @@ export function expandPage(id: PageId | null): void {
   if (!expanded.includes(id)) setPreferences({ expanded: [...expanded, id] });
 }
 
+// a mind map and handwriting are canvases, shown their own way
+export type NewPageKind = PageKind | CanvasMode;
+
+function newCanvas(kind: NewPageKind): CanvasData | null {
+  if (kind === 'mindmap') return mindMap(newId);
+  if (kind === 'handwriting') return { ...emptyCanvas(), mode: 'handwriting' };
+  return kind === 'canvas' ? emptyCanvas() : null;
+}
+
 export function createPage(
-  options: { parentId?: PageId | null; title?: string; index?: number; open?: boolean; kind?: PageKind } = {},
+  options: {
+    parentId?: PageId | null;
+    title?: string;
+    index?: number;
+    open?: boolean;
+    kind?: NewPageKind;
+  } = {},
 ): PageId | null {
   const id = newId();
   const parentId = options.parentId ?? null;
   const kind = options.kind ?? 'page';
+  const canvas = newCanvas(kind);
   const result = run({
     type: 'page.create',
     id,
     parentId,
     now: Date.now(),
     title: options.title ?? '',
-    kind,
+    kind: canvas ? 'canvas' : (kind as PageKind),
     ...(kind === 'database' ? { database: defaultDatabase(newId) } : {}),
-    ...(kind === 'canvas' ? { doc: canvasDoc(emptyCanvas()) } : {}),
+    ...(canvas ? { doc: canvasDoc(canvas) } : {}),
     ...(options.index !== undefined ? { index: options.index } : {}),
   });
   if (!result.ok) return null;
