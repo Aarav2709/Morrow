@@ -1,4 +1,4 @@
-import { docToPlainText, inlineText } from './doc';
+import { docToPlainText, inlineText, mapComments, walkWithComments } from './doc';
 import { displayTitle } from './model';
 import type { DocNode, PageId, PageMeta, WorkspaceState } from './model';
 import { livePages } from './tree';
@@ -45,6 +45,9 @@ function findLinks(doc: DocNode): LinkOccurrence[] {
         const id = mark.type === 'link' ? pageIdFromHref(mark.attrs?.href) : null;
         if (id) targets.push(id);
       }
+      for (const mark of node.marks ?? [])
+        if (mark.type === 'comment' && Array.isArray(mark.attrs?.body))
+          for (const child of mark.attrs.body as DocNode[]) collect(child);
       for (const child of node.content ?? []) collect(child);
     };
     collect(block);
@@ -87,9 +90,10 @@ export function refreshLinkLabels(doc: DocNode, titleOf: (id: PageId) => string 
   const visit = (node: DocNode): DocNode => {
     if (node.type === 'pageLink' && typeof node.attrs?.id === 'string') {
       const title = titleOf(node.attrs.id);
-      return title === null ? node : { ...node, attrs: { ...node.attrs, label: title } };
+      const linked = title === null ? node : { ...node, attrs: { ...node.attrs, label: title } };
+      return mapComments(linked, visit);
     }
-    if (!node.content) return node;
+    if (!node.content) return mapComments(node, visit);
     return { ...node, content: node.content.map(visit) };
   };
   return visit(doc);
@@ -132,15 +136,13 @@ export function unlinkedMentions(state: WorkspaceState, targetId: PageId, limit 
 export function linkedBlockIds(state: WorkspaceState, pageId: PageId): Set<string> {
   const ids = new Set<string>();
   const visit = (node: DocNode) => {
-    if (node.type === 'pageLink' && node.attrs?.id === pageId) {
-      const anchor = node.attrs?.anchor;
-      if (typeof anchor === 'string' && anchor.startsWith('^')) ids.add(anchor.slice(1));
-    }
-    for (const child of node.content ?? []) visit(child);
+    if (node.type !== 'pageLink' || node.attrs?.id !== pageId) return;
+    const anchor = node.attrs?.anchor;
+    if (typeof anchor === 'string' && anchor.startsWith('^')) ids.add(anchor.slice(1));
   };
   for (const page of livePages(state.pages)) {
     const doc = state.docs[page.id];
-    if (doc) visit(doc);
+    if (doc) walkWithComments(doc, visit);
   }
   return ids;
 }

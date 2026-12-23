@@ -56,6 +56,7 @@ import {
   RefreshCw,
   Smile,
   Square,
+  MessageSquareText,
   Strikethrough,
   Trash2,
   Type,
@@ -89,6 +90,7 @@ import { replacePicture, writtenAlt } from './Media';
 import { getPreferences, setPreferences, usePreferences } from '../platform/preferences';
 import { activeRoute, openPage } from '../router';
 import { moveBlock, selectedTextBlocks } from './BlockHandle';
+import { askForComment } from './Comments';
 import { editMathNear } from './Extras';
 import type { BlockMenuRequest } from './BlockHandle';
 import { clearBlockSelection } from './BlockSelect';
@@ -101,7 +103,7 @@ import { openDialog, toast } from '../ui';
 import { getSession } from '../workspace';
 import { colorLabel } from '../i18n/labels';
 
-function ToolButton({
+export function ToolButton({
   label,
   icon: Icon,
   active,
@@ -160,7 +162,7 @@ async function openLocal(href: string): Promise<void> {
   if (!opened) toast(t('editor.fileNotFound', { path: href }), { tone: 'error' });
 }
 
-function LinkInput({ editor, onDone }: { editor: Editor; onDone: () => void }) {
+export function LinkInput({ editor, onDone }: { editor: Editor; onDone: () => void }) {
   const [value, setValue] = useState(() => String(editor.getAttributes('link').href ?? ''));
   const [error, setError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -272,7 +274,7 @@ const showTable: BubbleMenuProps['shouldShow'] = ({ editor, state, from, to }) =
   editor.isEditable && (from === to || state.selection instanceof CellSelection) && editor.isActive('table');
 const TABLE_OPTIONS = { placement: 'top-start', offset: 8, flip: false, shift: { padding: 8 } } as const;
 
-function useMarks(editor: Editor) {
+export function useMarks(editor: Editor) {
   return useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -301,7 +303,7 @@ function escapeTo(event: React.KeyboardEvent, back: () => void): void {
   back();
 }
 
-function ColorPanel({ editor, onDone }: { editor: Editor; onDone: () => void }) {
+export function ColorPanel({ editor, onDone }: { editor: Editor; onDone: () => void }) {
   const current = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -597,11 +599,17 @@ export function FormattingMenu({
             <ToolButton
               label={t('editor.clearFormatting')}
               icon={RemoveFormatting}
-              onClick={() => editor.chain().focus().unsetAllMarks().run()}
+              onClick={() => clearFormatting(editor)}
             />
-            {/* the assistant and more options sit together at the end, past one divider */}
-            {((assistant && (desktop?.assistant || desktop?.acp) && pageId) || onBlockMenu) && (
-              <span className="toolbar-divider" />
+            {/* comments, the assistant and more options sit together at the end, past one divider */}
+            {(pageId || onBlockMenu) && <span className="toolbar-divider" />}
+            {pageId && (
+              <ToolButton
+                label={t('editor.comments.add')}
+                icon={MessageSquareText}
+                shortcut="Mod+Shift+M"
+                onClick={() => askForComment(editor)}
+              />
             )}
             {/* only while the assistant is turned on, a workspace without it shows no trace of it */}
             {assistant && (desktop?.assistant || desktop?.acp) && pageId && (
@@ -668,8 +676,18 @@ function HeadingPanel({ editor, onDone }: { editor: Editor; onDone: () => void }
   );
 }
 
+// a comment is not a way the words look, it stays on them
+function clearFormatting(editor: Editor): void {
+  const { tr, selection, schema } = editor.state;
+  for (const { $from, $to } of selection.ranges)
+    for (const type of Object.values(schema.marks))
+      if (type.name !== 'comment') tr.removeMark($from.pos, $to.pos, type);
+  editor.view.dispatch(tr);
+  editor.commands.focus();
+}
+
 // the picked words become an inline equation written in latex, then it opens for editing
-function toEquation(editor: Editor): void {
+export function toEquation(editor: Editor): void {
   const { from, to, empty } = editor.state.selection;
   const math = editor.schema.nodes.inlineMath;
   if (!math) return;

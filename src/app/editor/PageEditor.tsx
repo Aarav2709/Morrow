@@ -67,6 +67,7 @@ import {
   TableMenu,
   normalizeHref,
 } from './EditorMenus';
+import { CommentLayer } from './CommentLayer';
 import { FindBar } from './FindBar';
 import { createExtensions } from './extensions';
 import { anchorSlice, isBlockAnchor } from '../../core/anchors';
@@ -1015,6 +1016,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
           <TableMenu editor={editor} />
         </>
       )}
+      <CommentLayer editor={editor} pageId={pageId} editable={editable} />
       {dateMenu && (
         <Menu
           anchor={dateMenu.anchor}

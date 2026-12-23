@@ -3,7 +3,8 @@ import { canvasDoc, canvasFromDoc, readCanvas, writeCanvas } from '../core/canva
 import { decryptPage, encryptPage, isEncryptedText, newPageKey } from '../core/crypto';
 import { fileIdsInProperties, withFilesAt } from '../core/database';
 import type { PageKey } from '../core/crypto';
-import { fileIdsInDoc, isDocEmpty, isRecord, validateDoc, walk } from '../core/doc';
+import { fileIdsInDoc, isDocEmpty, isRecord, validateDoc, walk, walkWithComments } from '../core/doc';
+import { commentOf } from '../core/comments';
 import { snapshotsToPrune } from '../core/history';
 import { picturePage } from '../core/links';
 import { parseWikiLink } from '../core/markdown/parse';
@@ -436,15 +437,19 @@ export class VaultRepository implements WorkspaceRepository {
     const linksChange = fileRefsOf(doc, null, false).some(
       (fileId) => relativePath(dirBefore, fileWas(fileId)) !== relativePath(dir, fileAt(fileId)),
     );
-    // the link of a picture is not one of the [[links]] that are changed in the text below
-    let pictureMoves = false;
+    // the link of a picture and one inside a comment are not the [[links]] that are changed in the text below
+    let hiddenLinkMoves = false;
     if (retargeted.size > 0)
       walk(doc, (node) => {
         const linked = picturePage(node);
-        if (linked && retargeted.has(linked)) pictureMoves = true;
-        return !pictureMoves;
+        if (linked && retargeted.has(linked)) hiddenLinkMoves = true;
+        for (const mark of node.marks ?? []) {
+          const comment = commentOf(mark);
+          if (comment && linksTo({ type: 'doc', content: comment.body }, retargeted)) hiddenLinkMoves = true;
+        }
+        return !hiddenLinkMoves;
       });
-    if (source && source.body !== null && (edited || linksChange || pictureMoves)) {
+    if (source && source.body !== null && (edited || linksChange || hiddenLinkMoves)) {
       source = { ...source, body: null };
       this.sources.set(id, source);
     }
@@ -1251,7 +1256,7 @@ function rowsShape(page: PageMeta | undefined): string {
 function linksTo(doc: DocNode, ids: Set<PageId>): boolean {
   if (ids.size === 0) return false;
   let found = false;
-  walk(doc, (node) => {
+  walkWithComments(doc, (node) => {
     if (found) return false;
     if (node.type === 'pageLink' && typeof node.attrs?.id === 'string' && ids.has(node.attrs.id))
       found = true;

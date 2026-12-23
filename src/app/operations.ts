@@ -33,7 +33,8 @@ import type {
   WorkspaceState,
 } from '../core/model';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
-import { buildSite, docToHtml, standalonePage } from '../core/site';
+import { buildSite, commentsHtml, docToHtml, standalonePage } from '../core/site';
+import type { RenderContext } from '../core/site';
 import {
   applyTemplate,
   dailyTemplate,
@@ -830,7 +831,7 @@ export async function exportPageHtml(id: PageId): Promise<void> {
       pictures.set(fileId, `data:${file.meta.type};base64,${bytesToBase64(new Uint8Array(file.data))}`);
   }
   const renderIcon = await drawIcons([page.icon, ...iconsInDoc(doc)]);
-  const body = docToHtml(doc, {
+  const context: RenderContext = {
     titleOf: (other) => (state.pages[other] ? displayTitle(state.pages[other]!) : null),
     // other pages are not in the file, a link to one goes to the file it would be exported to beside this one
     href: (other) =>
@@ -841,10 +842,12 @@ export async function exportPageHtml(id: PageId): Promise<void> {
     renderMath: renderMathHtml,
     renderIcon,
     toFile: true,
-  });
+  };
+  const body = docToHtml(doc, context);
+  const comments = commentsHtml(doc, context);
   const title = displayTitle(page);
   let styles = '';
-  if (usesMath(body)) {
+  if (usesMath(body + comments)) {
     const fonts = await mathFonts();
     styles = mathStyles(
       (name) => `data:font/woff2;base64,${bytesToBase64(fonts.get(name) ?? new Uint8Array())}`,
@@ -855,6 +858,7 @@ export async function exportPageHtml(id: PageId): Promise<void> {
     icon: page.icon,
     renderIcon,
     styles,
+    comments,
   });
   saveFile(`${safeFileName(title)}.html`, html, 'text/html;charset=utf-8');
 }

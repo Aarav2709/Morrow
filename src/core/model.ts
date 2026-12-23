@@ -592,6 +592,7 @@ export const KNOWN_MARK_TYPES = new Set([
   'link',
   'highlight',
   'textColor',
+  'comment',
 ]);
 
 // the colours text and highlights are written with in files, readable by any markdown app that shows html

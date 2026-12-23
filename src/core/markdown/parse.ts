@@ -1,6 +1,7 @@
 import { formatRepeat, parseRepeat, REPEAT_MARK } from '../repeat';
 import MarkdownIt from 'markdown-it';
 import type { StateBlock, StateInline, Token } from 'markdown-it';
+import { commentMark, readCommentTag } from '../comments';
 import { pageHref } from '../links';
 import { BACKGROUND_HEX, calloutTone, COLORS, emptyDoc, nearestColor, TEXT_HEX } from '../model';
 import type { DocMark, DocNode, PageId } from '../model';
@@ -764,6 +765,11 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
     const all = [...marks, ...extra];
     out.push(all.length ? { type: 'text', text, marks: all } : { type: 'text', text });
   };
+  // a comment is on what is between its tags, a link or a date as much as words
+  const put = (node: DocNode) => {
+    const comments = marks.filter((mark) => mark.type === 'comment');
+    out.push(comments.length ? { ...node, marks: comments } : node);
+  };
   const remove = (type: string) => {
     const index = marks.map((mark) => mark.type).lastIndexOf(type);
     if (index !== -1) marks.splice(index, 1);
@@ -841,10 +847,10 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
         break;
       case 'link_close':
         if (mention) {
-          out.push({ type: 'linkMention', attrs: { href: mention.href, title: mention.title.trim() } });
+          put({ type: 'linkMention', attrs: { href: mention.href, title: mention.title.trim() } });
           mention = null;
         } else if (pageTarget) {
-          out.push({ type: 'pageLink', attrs: { id: pageTarget.id, label: pageTarget.label.trim() } });
+          put({ type: 'pageLink', attrs: { id: pageTarget.id, label: pageTarget.label.trim() } });
           pageTarget = null;
         } else remove('link');
         break;
@@ -852,10 +858,12 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
         add(token.content, [{ type: 'code' }]);
         break;
       case 'math_inline':
-        out.push({ type: 'inlineMath', attrs: { latex: token.content } });
+        put({ type: 'inlineMath', attrs: { latex: token.content } });
         break;
       case 'wikilink':
-        out.push(...wikiNode(token.meta as unknown as WikiLink, token.markup, options, marks));
+        for (const node of wikiNode(token.meta as unknown as WikiLink, token.markup, options, marks))
+          if (node.type === 'pageLink' || node.type === 'dateMention') put(node);
+          else out.push(node);
         break;
       case 'image': {
         const src = String(token.attrGet('src') ?? '');
@@ -884,7 +892,13 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
         if (styled && color && styled[1] === 'span' && styled[2] === 'color')
           marks.push({ type: 'textColor', attrs: { color } });
         else if (styled && color && styled[1] === 'mark') marks.push({ type: 'highlight', attrs: { color } });
-        else if (tag === '</span>' && marks.some((mark) => mark.type === 'textColor')) remove('textColor');
+        else if (tag.startsWith('<span data-comment=')) {
+          const comment = readCommentTag(token.content.trim());
+          if (comment) {
+            const { note, ...rest } = comment;
+            marks.push(commentMark({ ...rest, body: markdownToDoc(note, options).content ?? [] }));
+          } else add(token.content);
+        } else if (tag === '</span>' && marks.some(isSpan)) remove(marks.filter(isSpan).at(-1)!.type);
         else if (tag === '<u>') marks.push({ type: 'underline' });
         else if (tag === '</u>') remove('underline');
         else if (tag === '<mark>') marks.push({ type: 'highlight' });
@@ -899,6 +913,9 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
   }
   return dateTimes(mergeText(out));
 }
+
+// the marks written as a span, which a </span> ends
+const isSpan = (mark: DocMark) => mark.type === 'textColor' || mark.type === 'comment';
 
 // a page is found the way a plain link finds it, or by its name alone, which is how morrow writes it
 function linkOfPicture(href: string, options: ParseOptions): string {
@@ -984,6 +1001,7 @@ function sameMarks(a: DocMark[] = [], b: DocMark[] = []): boolean {
     a.every(
       (mark, i) =>
         mark.type === b[i]!.type &&
+        mark.attrs?.id === b[i]!.attrs?.id &&
         mark.attrs?.href === b[i]!.attrs?.href &&
         mark.attrs?.color === b[i]!.attrs?.color &&
         mark.attrs?.fileRef === b[i]!.attrs?.fileRef,

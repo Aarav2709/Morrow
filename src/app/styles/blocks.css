@@ -604,6 +604,9 @@
     --selection: transparent;
     color-scheme: light !important;
   }
+  .prose .commented {
+    box-shadow: none !important;
+  }
   .prose .ProseMirror-selectednode,
   .prose .is-selected {
     outline: none !important;
@@ -654,7 +657,8 @@
   .code-language,
   .backlinks,
   .page-outline,
-  .find-bar {
+  .find-bar,
+  .comment-layer {
     display: none !important;
   }
   .page {

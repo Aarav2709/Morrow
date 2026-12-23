@@ -1,3 +1,4 @@
+import { commentOf, commentTag } from '../comments';
 import { pageIdFromHref } from '../links';
 import { REPEAT_MARK } from '../repeat';
 import { BACKGROUND_HEX, COLORS, TEXT_HEX } from '../model';
@@ -15,9 +16,9 @@ export interface SerializeOptions {
   plain?: boolean;
 }
 
-const MARK_ORDER = ['link', 'bold', 'italic', 'strike', 'underline', 'highlight', 'textColor'];
+const MARK_ORDER = ['comment', 'link', 'bold', 'italic', 'strike', 'underline', 'highlight', 'textColor'];
 // marks markdown has nothing for, written as html tags
-const HTML_MARKS = new Set(['underline', 'highlight', 'textColor']);
+const HTML_MARKS = new Set(['comment', 'underline', 'highlight', 'textColor']);
 const hexOf = (palette: Record<ColorName, string>, mark: DocMark) =>
   typeof mark.attrs?.color === 'string' ? (palette[mark.attrs.color as ColorName] ?? null) : null;
 const MARK_OPEN: Record<string, (mark: DocMark) => string> = {
@@ -40,6 +41,7 @@ const MARK_CLOSE: Record<string, (mark: DocMark) => string> = {
   underline: () => '</u>',
   highlight: (mark) => (hexOf(BACKGROUND_HEX, mark) ? '</mark>' : '=='),
   textColor: () => '</span>',
+  comment: () => '</span>',
 };
 
 export function docToMarkdown(doc: DocNode, options: SerializeOptions = {}): string {
@@ -537,6 +539,29 @@ function inline(nodes: DocNode[], options: SerializeOptions, inTable = false): s
     }
   };
 
+  const openMark = (mark: DocMark) => {
+    const comment = commentOf(mark);
+    out += comment
+      ? commentTag(comment, docToMarkdown({ type: 'doc', content: comment.body }, options).trim(), inTable)
+      : MARK_OPEN[mark.type]!(mark);
+    open.push(mark);
+  };
+  const keepOpen = (marks: DocMark[]) => {
+    let keep = 0;
+    while (keep < open.length && keep < marks.length && sameMark(open[keep]!, marks[keep]!)) keep++;
+    closeTo(keep);
+    return keep;
+  };
+  // a link to a page, a date or a formula, which can be commented on but has no other marks
+  const piece = (node: DocNode, text: string) => {
+    const comments = options.plain ? [] : (node.marks ?? []).filter((mark) => commentOf(mark));
+    const keep = keepOpen(comments);
+    out += pendingSpace;
+    pendingSpace = '';
+    comments.slice(keep).forEach(openMark);
+    out += text;
+  };
+
   for (const node of nodes) {
     if (node.type === 'hardBreak') {
       closeTo(0);
@@ -545,38 +570,30 @@ function inline(nodes: DocNode[], options: SerializeOptions, inTable = false): s
       continue;
     }
     if (node.type === 'pageLink') {
-      closeTo(0);
-      out += pendingSpace + wikiLink(node, options, inTable);
-      pendingSpace = '';
+      piece(node, wikiLink(node, options, inTable));
       continue;
     }
     if (node.type === 'linkMention') {
       // a link shown as a small chip with the page's title, an ordinary link with "mention" as its title
-      closeTo(0);
       const title = escapeText(String(node.attrs?.title ?? '').replace(/[[\]]/g, '')) || 'link';
-      out += `${pendingSpace}[${title}](${formatHref(String(node.attrs?.href ?? ''))} "${MENTION_TITLE}")`;
-      pendingSpace = '';
+      piece(node, `[${title}](${formatHref(String(node.attrs?.href ?? ''))} "${MENTION_TITLE}")`);
       continue;
     }
     if (node.type === 'dateMention') {
       // dates are written as links to that day's note, the way obsidian names daily notes
-      closeTo(0);
       const time = String(node.attrs?.time ?? '');
       const end = String(node.attrs?.end ?? '');
       const endTime = String(node.attrs?.endTime ?? '');
       const repeat = String(node.attrs?.repeat ?? '');
-      out += `${pendingSpace}[[${String(node.attrs?.date ?? '')}]]${/^\d{2}:\d{2}$/.test(time) ? ` ${time}` : ''}`;
+      piece(node, `[[${String(node.attrs?.date ?? '')}]]${/^\d{2}:\d{2}$/.test(time) ? ` ${time}` : ''}`);
       // runs until another day, and repeats, written the way obsidian's tasks plugin reads them
       if (/^\d{4}-\d{2}-\d{2}$/.test(end))
         out += ` → [[${end}]]${/^\d{2}:\d{2}$/.test(endTime) ? ` ${endTime}` : ''}`;
       if (repeat) out += ` ${REPEAT_MARK} ${repeat}`;
-      pendingSpace = '';
       continue;
     }
     if (node.type === 'inlineMath') {
-      closeTo(0);
-      out += `${pendingSpace}$${String(node.attrs?.latex ?? '').trim()}$`;
-      pendingSpace = '';
+      piece(node, `$${String(node.attrs?.latex ?? '').trim()}$`);
       continue;
     }
     if (node.type !== 'text' || !node.text) continue;
@@ -586,18 +603,13 @@ function inline(nodes: DocNode[], options: SerializeOptions, inTable = false): s
     const wrapping = marks.filter((mark) => mark.type !== 'code');
     const [, lead = '', core = '', trail = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(node.text) ?? [];
 
-    let keep = 0;
-    while (keep < open.length && keep < wrapping.length && sameMark(open[keep]!, wrapping[keep]!)) keep++;
-    closeTo(keep);
+    const keep = keepOpen(wrapping);
     out += pendingSpace + lead;
     if (core.length === 0) {
       pendingSpace = trail;
       continue;
     }
-    for (const mark of wrapping.slice(keep)) {
-      out += MARK_OPEN[mark.type]!(mark);
-      open.push(mark);
-    }
+    wrapping.slice(keep).forEach(openMark);
     out += isCode ? codeSpan(core) : escapeText(core);
     pendingSpace = trail;
   }
@@ -614,6 +626,7 @@ function sortMarks(marks: DocMark[]): DocMark[] {
 function sameMark(a: DocMark, b: DocMark): boolean {
   return (
     a.type === b.type &&
+    a.attrs?.id === b.attrs?.id &&
     a.attrs?.href === b.attrs?.href &&
     (a.attrs?.color ?? null) === (b.attrs?.color ?? null)
   );

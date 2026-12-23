@@ -384,6 +384,11 @@ export function sampleCommands(newId: () => PageId, now: number): Command[] {
           marker('pink', 'pink'),
           ' from the colour button in the toolbar.',
         ),
+        p(
+          'The comment button there, or ',
+          k('Ctrl+Shift+M'),
+          ', leaves a note on the words. Rest the pointer on them to read it and click to change it.',
+        ),
         h(1, 'Blocks'),
         p(
           'Type ',

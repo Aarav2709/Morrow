@@ -156,6 +156,7 @@ function ShortcutsDialog() {
   const editing: Array<[string, string]> = [
     [t('dialogs.keyFormatting'), 'Mod+B  Mod+I  Mod+U'],
     [t('dialogs.keyStrike'), 'Mod+Shift+S'],
+    [t('editor.comments.add'), 'Mod+Shift+M'],
     [t('editor.code'), 'Mod+E'],
     [t('dialogs.keyLink'), 'Mod+K'],
     [t('dialogs.keyHeadings'), 'Mod+Alt+1  2  3'],

@@ -35,6 +35,8 @@ https://github.com/user-attachments/assets/6e0859f6-08d0-4084-bb30-48cd82ebc703
   and folding, toggles, tables, columns, a table of contents, highlights, maths,
   syntax highlighted code, Mermaid diagrams, images, and audio, video and PDF
   files that play right on the page
+- **Comments** on any words of a page, kept in its file and carried over from
+  Notion's HTML export
 - **Date mentions**: type `@` for `@today`, `@friday` or any day, linked to that
   day's note
 - **Links**: `[[` to link pages, with aliases and headings, live titles,

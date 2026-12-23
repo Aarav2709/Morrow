@@ -69,6 +69,8 @@ export function Popover({
       // this one open
       const layer = (event.target as HTMLElement | null)?.closest?.('.floating-layer');
       if (layer && layer !== ref.current) return;
+      // the list of an @ being typed in this panel is put away first
+      if (ref.current?.contains(event.target as Node) && document.querySelector('.suggestion-menu')) return;
       event.stopPropagation();
       closeRef.current();
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });

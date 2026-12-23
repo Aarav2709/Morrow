@@ -3,6 +3,8 @@
 // comes in with it the way it would from markdown
 import { BACKGROUND_HEX, TEXT_HEX } from '../core/model';
 import type { ColorName } from '../core/model';
+import { commentTag } from '../core/comments';
+import { newId } from './platform/files';
 import {
   ALIGN_COMMENT,
   BACKGROUND_COMMENT,
@@ -129,6 +131,12 @@ function inline(node: Node): string {
       return `<u>${inner()}</u>`;
     case 'MARK':
     case 'SPAN': {
+      const comment = element.getAttribute('data-morrow-comment');
+      if (comment) {
+        const time = element.getAttribute('data-time');
+        const tag = { id: comment, time: time ? Number(time) : null };
+        return `${commentTag(tag, element.getAttribute('data-note') ?? '')}${inner()}</span>`;
+      }
       // notion's coloured words and highlights, in morrow's own colours
       const found = notionColor(element);
       if (found)
@@ -174,6 +182,125 @@ function inline(node: Node): string {
     default:
       return inner();
   }
+}
+
+// notion lists the comments on a page's text at the end of its export, each with the line it is on. every
+// one goes back on its words, and one whose words are not found stays in the list so nothing is lost
+function attachComments(page: Document, main: Element): void {
+  for (const list of page.querySelectorAll('details')) {
+    const summary = list.querySelector(':scope > summary');
+    if (summary?.textContent?.trim().toLowerCase() !== 'inline comments') continue;
+    for (const line of [...list.querySelectorAll('p')]) {
+      const notes = line.nextElementSibling;
+      if (notes?.tagName !== 'UL') continue;
+      const place = findWords(main, line, list);
+      if (!place) continue;
+      // two comments on the same words lie one in the other
+      for (const item of notes.children) {
+        const id = newId().slice(0, 8);
+        wrapWords(main, place, () => commentHolder(page, item, id));
+      }
+      const entry = line.parentElement === list ? null : line.parentElement;
+      line.remove();
+      notes.remove();
+      if (entry && !entry.textContent?.trim()) entry.remove();
+    }
+    const holder = list.parentElement?.matches('span') ? list.parentElement : list;
+    if (![...list.children].some((child) => child !== summary && child.textContent?.trim())) holder.remove();
+    else if (!main.contains(holder)) main.append(list);
+  }
+}
+
+// where words start and end in the page, both letters among them
+interface Words {
+  first: { node: Text; offset: number };
+  last: { node: Text; offset: number };
+}
+
+// the words a comment is on: the marked part of its line, or the whole line, which notion may cut short
+function findWords(main: Element, line: Element, list: Element): Words | null {
+  const copy = line.cloneNode(true) as Element;
+  const label = copy.querySelector('b, strong');
+  if (label && /^block text$/i.test(label.textContent?.trim() ?? '')) label.remove();
+  const clean = (text: string) => text.replace(/\s+/g, ' ');
+  const whole = clean(copy.textContent ?? '').replace(/^ ?: ?/, '');
+  const marked = clean(
+    [...copy.querySelectorAll('mark')].map((mark) => mark.textContent ?? '').join(''),
+  ).trim();
+  const context = whole.replace(/ ?(?:…|\.\.\.) ?$/, '').trim();
+  const words = marked || context;
+  if (!words) return null;
+
+  // the text of the page with a space for every run of them, a line break between blocks, and where each
+  // letter came from
+  const from: Words['first'][] = [];
+  let text = '';
+  const walker = main.ownerDocument.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  let block: Element | null = null;
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (list.contains(node) || node.parentElement?.closest('pre, script, style, .katex')) continue;
+    const holder = node.parentElement!.closest(
+      'p, li, h1, h2, h3, h4, h5, h6, td, th, summary, blockquote, div',
+    );
+    if (holder !== block && text) {
+      text += '\n';
+      from.push({ node, offset: 0 });
+    }
+    block = holder;
+    for (let offset = 0; offset < node.data.length; offset++) {
+      const char = /\s/.test(node.data[offset]!) ? ' ' : node.data[offset]!;
+      if (char === ' ' && /[ \n]$/.test(text)) continue;
+      text += char;
+      from.push({ node, offset });
+    }
+  }
+  const lineAt = context ? text.indexOf(context) : -1;
+  const inLine = lineAt === -1 ? -1 : text.slice(lineAt, lineAt + context.length).indexOf(words);
+  const start = inLine === -1 ? text.indexOf(words) : lineAt + inLine;
+  if (start === -1) return null;
+  return { first: from[start]!, last: from[start + words.length - 1]! };
+}
+
+function wrapWords(main: Element, words: Words, holder: () => Element | null): void {
+  const { first, last } = words;
+  const pieces: Text[] = [];
+  const walker = main.ownerDocument.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (pieces.length || node === first.node) pieces.push(node);
+    if (node === last.node) break;
+  }
+  for (const node of pieces) {
+    const end = node === last.node ? last.offset + 1 : node.data.length;
+    const start = node === first.node ? first.offset : 0;
+    if (end < node.data.length) node.splitText(end);
+    const piece = start > 0 ? node.splitText(start) : node;
+    // the next comment on the same words goes right around them
+    if (node === first.node) words.first = { node: piece, offset: 0 };
+    if (node === last.node) words.last = { node: piece, offset: piece.data.length - 1 };
+    if (!piece.data.trim()) continue;
+    const span = holder();
+    if (!span) return;
+    piece.replaceWith(span);
+    span.append(piece);
+  }
+}
+
+function commentHolder(page: Document, item: Element, id: string): Element | null {
+  const time = item.querySelector('time');
+  const written = Date.parse(
+    time?.getAttribute('datetime') ?? (time?.textContent ?? '').replace(/^@/, '').replace(/\s+/g, ' ').trim(),
+  );
+  const body = item.cloneNode(true) as Element;
+  body.querySelector('time')?.remove();
+  const note = blocks(body).join('\n\n').trim();
+  if (!note) return null;
+  const span = page.createElement('span');
+  span.setAttribute('data-morrow-comment', id);
+  span.setAttribute('data-note', note);
+  if (!Number.isNaN(written)) span.setAttribute('data-time', String(written));
+  return span;
 }
 
 function formatHref(href: string): string {
@@ -357,6 +484,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
   // notion puts its own heading with the page's title at the top, which is the page's title here
   const main = doc.querySelector('article .page-body') ?? doc.body;
   colourWords(main);
+  attachComments(doc, main);
   const parts = blocks(main);
   if (title && parts[0] === `# ${escapeText(title)}`) parts.shift();
   return { title, markdown: parts.join('\n\n') + (parts.length ? '\n' : '') };

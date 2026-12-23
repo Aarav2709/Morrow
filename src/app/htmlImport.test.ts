@@ -6,8 +6,95 @@ import { strToU8 } from 'fflate';
 import { planArchiveImport } from '../core/importer';
 import { docToMarkdown } from '../core/markdown/serialize';
 import { emptyWorkspace } from '../core/model';
-import { docToHtml, standalonePage } from '../core/site';
+import { commentsHtml, docToHtml, standalonePage } from '../core/site';
+import { commentThreads } from '../core/comments';
+import { docToPlainText, inlineText } from '../core/doc';
 import { renderMathHtml } from './mathExport';
+
+describe('comments in an html export', () => {
+  const notes = (...entries: string[]) =>
+    `<span class="sans" style="font-size:14px;padding-top:2em"><details open="" style="padding-top:1em"><summary style="font-weight:600;font-size:1.25em;line-height:1.3;margin:0">Inline comments</summary><div class="indented">${entries.join('')}</div></details></span>`;
+  const entry = (line: string, ...bodies: string[]) =>
+    `<div><p style="padding:0.2em"><b>Block text</b>: ${line}</p><ul class="toggle">${bodies
+      .map(
+        (body) =>
+          `<li><div><span><time style="font-size:0.8em">Dec 19, 2026, 11:19 AM</time></span></div><div style="padding:0.2em">${body}</div><div style="padding:0.3em"></div></li>`,
+      )
+      .join('')}</ul></div>`;
+  const page = (body: string, end: string) =>
+    `<html><head><title>T</title></head><body><article class="page sans"><header><h1 class="page-title">T</h1></header><div class="page-body">${body}</div></article>${end}</body></html>`;
+  const read = (html: string) => markdownToDoc(htmlToMarkdown(html).markdown);
+  const comments = (html: string) =>
+    commentThreads(read(html)).map((thread) => ({
+      words: thread.block
+        .content!.filter((node) => node.marks?.some((mark) => mark.attrs?.id === thread.comments[0]!.id))
+        .map(inlineText)
+        .join(''),
+      says: thread.comments.map((comment) => docToPlainText({ type: 'doc', content: comment.body })),
+      time: thread.comments[0]!.time,
+    }));
+
+  it('go back on their words, and the list of them is gone', () => {
+    const html = page(
+      '<p>Call the <strong>den</strong>tist about Friday.</p><p>Bring the papers with you</p>',
+      notes(
+        entry(
+          'Call the <mark class="highlight-yellow_background">dentist</mark> about Friday.',
+          'Before <strong>noon</strong>',
+          'Done',
+        ),
+        entry('Bring the papers...', 'All of them?'),
+      ),
+    );
+    const time = new Date(2026, 11, 19, 11, 19).getTime();
+    expect(comments(html)).toEqual([
+      { words: 'dentist', says: ['Before noon', 'Done'], time },
+      { words: 'Bring the papers', says: ['All of them?'], time },
+    ]);
+    expect(docToPlainText(read(html))).toBe('Call the dentist about Friday.\nBring the papers with you');
+    expect(htmlToMarkdown(html).markdown).toContain('data-note="Before **noon**"');
+  });
+
+  it('are on the line they name when the words are there more than once', () => {
+    const html = page(
+      '<ul><li>Buy milk</li><li>Sell the milk</li></ul>',
+      notes(entry('Sell the <mark class="highlight-yellow_background">milk</mark>', 'Which?')),
+    );
+    expect(htmlToMarkdown(html).markdown).toMatch(/^- Buy milk\n- Sell the <span data-comment=/);
+  });
+
+  it('stay in the list when their words are nowhere', () => {
+    const { markdown } = htmlToMarkdown(
+      page('<p>One line</p>', notes(entry('One line', 'Found'), entry('Another page', 'Lost'))),
+    );
+    expect(markdown).toContain('data-note="Found">One line</span>');
+    expect(markdown).toContain('Inline comments');
+    expect(markdown).toContain('Lost');
+    expect(markdown.match(/Found/g)).toHaveLength(1);
+  });
+
+  it('come back from an export of morrow the way they were, with the page itself clean', () => {
+    const source =
+      'Call <span data-comment="a" data-time="2026-12-19T05:49:00.000Z" data-note="Before **noon**">the *dentist*</span> on Friday\n';
+    const doc = markdownToDoc(source);
+    const context = {
+      href: () => null,
+      assetPath: () => '',
+      titleOf: () => null,
+      renderMath: undefined,
+      toFile: true,
+    };
+    const body = docToHtml(doc, context);
+    expect(body).not.toContain('noon');
+    const html = standalonePage('T', body, { comments: commentsHtml(doc, context) });
+    expect(html).toContain(
+      '<b>Block text</b>: Call <mark class="highlight-yellow_background">the <em>dentist</em></mark> on Friday',
+    );
+    expect(htmlToMarkdown(html).markdown.replace(/data-comment="\w+"/g, 'data-comment="n0"')).toBe(
+      'Call <span data-comment="n0" data-time="2026-12-19T05:49:00.000Z" data-note="Before **noon**">the </span>*<span data-comment="n0" data-time="2026-12-19T05:49:00.000Z" data-note="Before **noon**">dentist</span>* on Friday\n',
+    );
+  });
+});
 
 describe('importing html', () => {
   it('turns a page into markdown, keeping its headings, lists, links, pictures and tables', () => {

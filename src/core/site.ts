@@ -1,6 +1,7 @@
 // turns pages into a small static website: plain html files, one stylesheet, no scripts and nothing loaded from elsewhere
 import { canvasFromDoc, inkColor, strokeShape } from './canvas';
 import type { CanvasData, CanvasNode } from './canvas';
+import { commentOf, commentThreads } from './comments';
 import { childrenIn, mindTree } from './mindmap';
 import { contactHref } from './contact';
 import { mapsUrl } from './place';
@@ -205,6 +206,8 @@ export function standalonePage(
     icon?: string | null;
     renderIcon?: (icon: string) => string | null;
     styles?: string;
+    // shown under the page, see commentsHtml
+    comments?: string;
   } = {},
 ): string {
   const drawn = iconHtml(options.icon, options.renderIcon);
@@ -223,7 +226,7 @@ export function standalonePage(
 <article class="page">
 <header><h1 class="page-title" dir="auto">${icon}${escape(title)}</h1></header>
 <div class="page-body">${body}</div>
-</article>
+</article>${options.comments ? `\n${options.comments}` : ''}
 </main>
 </body>
 </html>
@@ -287,6 +290,35 @@ function wrapMarks(html: string, marks: DocMark[] = []): string {
     }
   }
   return out;
+}
+
+// the comments on a page, listed under it the way notion's export has them: the line each is on with its
+// words marked, when it was written and what it says. only for a page saved as a file by whoever wrote it,
+// a published site leaves them out
+export function commentsHtml(doc: DocNode, context: RenderContext): string {
+  const threads = commentThreads(doc);
+  if (!threads.length) return '';
+  const time = (at: number | null) =>
+    at === null
+      ? ''
+      : `<time datetime="${new Date(at).toISOString()}" style="font-size:0.8em">${escape(
+          new Date(at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
+        )}</time>`;
+  const listed = threads.map(({ block, comments }) => {
+    const id = comments[0]!.id;
+    const words = (block.content ?? []).map((node) => {
+      const html = inline([node], context);
+      return node.marks?.some((mark) => commentOf(mark)?.id === id)
+        ? `<mark class="highlight-yellow_background">${html}</mark>`
+        : html;
+    });
+    const notes = comments.map(
+      (comment) =>
+        `<li><div><span>${time(comment.time)}</span></div><div style="padding:0.2em">${docToHtml({ type: 'doc', content: comment.body }, context)}</div><div style="padding:0.3em"></div></li>`,
+    );
+    return `<div><p style="padding:0.2em"><b>Block text</b>: ${words.join('').replace(/<\/mark><mark class="highlight-yellow_background">/g, '')}</p><ul class="toggle">${notes.join('')}</ul></div>`;
+  });
+  return `<span class="sans" style="font-size:14px;padding-top:2em"><details open="" style="padding-top:1em"><summary style="font-weight:600;font-size:1.25em;line-height:1.3;margin:0">Inline comments</summary><div class="indented">${listed.join('')}</div></details></span>`;
 }
 
 function formatDate(key: string): string {

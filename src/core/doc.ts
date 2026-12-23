@@ -1,5 +1,5 @@
 import { KNOWN_MARK_TYPES, KNOWN_NODE_TYPES, MAX_DOC_DEPTH, MAX_DOC_NODES } from './model';
-import type { DocNode } from './model';
+import type { DocMark, DocNode } from './model';
 import { fail, ok } from './result';
 import type { Result } from './result';
 
@@ -50,6 +50,39 @@ export function walk(doc: DocNode, visit: (node: DocNode, parent: DocNode | null
     const children = node.content ?? [];
     for (let i = children.length - 1; i >= 0; i--) stack.push({ node: children[i]!, parent: node });
   }
+}
+
+// a comment is a mark on the words it is about, holding what it says as blocks of its own
+const bodyOf = (mark: DocMark): DocNode[] | null =>
+  mark.type === 'comment' && Array.isArray(mark.attrs?.body) ? (mark.attrs.body as DocNode[]) : null;
+
+// like walk, and then what the comments on the page say, each of them once however many pieces its words
+// are in
+export function walkWithComments(doc: DocNode, visit: (node: DocNode) => boolean | void): void {
+  const seen = new Set<unknown>();
+  const bodies: DocNode[][] = [];
+  walk(doc, (node) => {
+    for (const mark of node.marks ?? []) {
+      const body = bodyOf(mark);
+      if (!body || seen.has(mark.attrs!.id)) continue;
+      seen.add(mark.attrs!.id);
+      bodies.push(body);
+    }
+    return visit(node);
+  });
+  for (const content of bodies) walk({ type: 'doc', content }, visit);
+}
+
+// changes every node of a page and of the comments on it, `change` goes on into a node by itself
+export function mapComments(node: DocNode, change: (node: DocNode) => DocNode): DocNode {
+  if (!node.marks?.some(bodyOf)) return node;
+  return {
+    ...node,
+    marks: node.marks.map((mark) => {
+      const body = bodyOf(mark);
+      return body ? { ...mark, attrs: { ...mark.attrs, body: body.map(change) } } : mark;
+    }),
+  };
 }
 
 // a date mention as people read it, like Oct 17, 2026
@@ -131,7 +164,7 @@ export function cloneDoc(doc: DocNode): DocNode {
 // every stored file a document points at, through images and attachments
 export function fileIdsInDoc(doc: DocNode): string[] {
   const ids = new Set<string>();
-  walk(doc, (node) => {
+  walkWithComments(doc, (node) => {
     if ((node.type === 'image' || node.type === 'fileAttachment') && typeof node.attrs?.fileId === 'string') {
       ids.add(node.attrs.fileId);
     }
@@ -143,7 +176,7 @@ export function fileIdsInDoc(doc: DocNode): string[] {
 export function remapFileIds(doc: DocNode, ids: ReadonlyMap<string, string>): DocNode {
   if (ids.size === 0) return doc;
   const visit = (node: DocNode): DocNode => {
-    let next = node;
+    let next = mapComments(node, visit);
     if ((node.type === 'image' || node.type === 'fileAttachment') && typeof node.attrs?.fileId === 'string') {
       const id = ids.get(node.attrs.fileId);
       if (id) next = { ...node, attrs: { ...node.attrs, fileId: id } };

@@ -24,6 +24,7 @@ import { ColumnResize } from './ColumnResize';
 import { CustomEmojiText } from './CustomEmojiText';
 import { PageLink } from './PageLink';
 import type { PageLinkOptions } from './PageLink';
+import { CommentMark } from './Comments';
 import { SlashCommand } from './SlashCommand';
 import type { SlashOptions } from './SlashCommand';
 import { Spelling } from './Spelling';
@@ -46,6 +47,8 @@ export interface ExtensionOptions extends PageLinkOptions {
   openChild?: (id: string) => void;
   openDate: (date: Date) => void;
   dateMenu?: (date: Date, anchor: HTMLElement, time: string | null) => void;
+  // what an empty editor says, when it is not a page
+  placeholder?: () => string;
 }
 
 // obsidian block ids live on paragraphs and are written back as " ^id". pressing enter at the end of one
@@ -342,6 +345,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     CodeBlock,
     Highlight,
     TextColor,
+    CommentMark,
     RawBlock,
     ...mathExtensions(),
     MathViewTracker,
@@ -366,6 +370,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
           return node.attrs.level
             ? t('editor.headingPlaceholder', { level: node.attrs.level })
             : t('editor.toggleTitlePlaceholder');
+        if (options.placeholder) return editor.isEmpty ? options.placeholder() : '';
         if (editor.isEmpty) return t('editor.placeholderEmpty');
         return t('editor.placeholder');
       },
