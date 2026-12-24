@@ -281,7 +281,6 @@ kbd,
   inset: 0 auto 0 0;
   width: 6px;
   z-index: 30;
-  -webkit-app-region: no-drag;
 }
 
 .sidebar-collapsed.sidebar-peeking .sidebar {
@@ -293,7 +292,6 @@ kbd,
   z-index: 35;
   box-shadow: var(--shadow-dialog);
   animation: sidebar-peek 160ms var(--ease);
-  -webkit-app-region: no-drag;
 }
 
 .sidebar-peeking .sidebar-resizer {
@@ -1994,34 +1992,6 @@ input[type='checkbox']:checked::after {
 
 .toast-close:hover {
   opacity: 1;
-}
-
-/* desktop window, the top bars double as the title bar */
-
-[data-desktop] .topbar,
-[data-desktop] .sidebar-header {
-  -webkit-app-region: drag;
-}
-
-[data-desktop] .topbar button,
-[data-desktop] .topbar a,
-[data-desktop] .topbar input,
-[data-desktop] .topbar-meta,
-[data-desktop] .sidebar-header button,
-[data-desktop] .sidebar-resizer,
-[data-desktop] .dialog-backdrop,
-[data-desktop] .peek-backdrop,
-[data-desktop] .peek .topbar,
-[data-desktop] .menu,
-[data-desktop] .popover,
-[data-desktop] .acp-floating-window {
-  -webkit-app-region: no-drag;
-}
-
-/* windows lays a title bar of its own over every part that drags. what floats over the bars is left out, the
-   window's own buttons first of all: under it they are pointed at one moment and not the next, and blink */
-[data-desktop] body > :not(#root) {
-  -webkit-app-region: no-drag;
 }
 
 /* windows and linux draw morrow's own window buttons, the same colours as the bar under them. they sit below

@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -117,5 +118,56 @@ describe('full screen', () => {
     await settle();
     press();
     expect(native.startDragging).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('moving the window by its bars', () => {
+  beforeEach(() => {
+    native.fullscreen = false;
+    native.startDragging.mockClear();
+    document.documentElement.removeAttribute('data-fullscreen');
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    delete window.__TAURI_INTERNALS__;
+    delete window.__MORROW_INFO__;
+  });
+
+  const drags = (html: string): boolean => {
+    const listeners = listenersOn('win32');
+    document.body.innerHTML = html;
+    native.startDragging.mockClear();
+    listeners.mousedown?.forEach((listener) => {
+      const event = new MouseEvent('mousedown', { button: 0, detail: 1 });
+      Object.defineProperty(event, 'target', { value: document.querySelector('[data-press]') });
+      listener(event);
+    });
+    return native.startDragging.mock.calls.length > 0;
+  };
+
+  it('moves it by the empty parts of every bar', () => {
+    for (const bar of ['topbar', 'sidebar-header', 'tab-bar', 'assistant-header'])
+      expect(drags(`<div class="${bar}"><span data-press></span></div>`), bar).toBe(true);
+  });
+
+  it('leaves buttons and the bars of what floats over the page alone', () => {
+    for (const html of [
+      '<div class="topbar"><button data-press></button></div>',
+      '<div class="peek"><div class="topbar" data-press></div></div>',
+      '<div class="acp-floating-window"><div class="assistant-header" data-press></div></div>',
+      '<div class="pane"><div class="assistant-header acp-header" data-press></div></div>',
+      '<div class="acp-embedded-chat"><div class="assistant-header acp-header" data-press></div></div>',
+      '<div class="sidebar-peeking"><div class="sidebar"><div class="sidebar-header" data-press></div></div></div>',
+    ])
+      expect(drags(html), html).toBe(false);
+  });
+
+  // windows moves windows of its own over the page for these, again on every change, which froze morrow
+  it('never marks the bars in the styles', () => {
+    const files = readdirSync('src/app/styles').filter((file) => file.endsWith('.css'));
+    expect(files).toContain('app.css');
+    for (const file of files)
+      expect(readFileSync(`src/app/styles/${file}`, 'utf8'), file).not.toContain('app-region');
   });
 });

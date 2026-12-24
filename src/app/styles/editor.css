@@ -1326,7 +1326,6 @@ html.is-resizing-columns * {
   flex-direction: column;
   background: rgba(15, 15, 15, 0.82);
   animation: lightbox-in 140ms var(--ease);
-  -webkit-app-region: no-drag;
 }
 @keyframes lightbox-in {
   from {

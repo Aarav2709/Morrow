@@ -423,10 +423,12 @@ export function tauriBridge(): DesktopBridge | null {
 }
 
 // the parts of the top bars that are not buttons move the window, and windows and linux get morrow's own
-// window buttons at the end of the tab bar. they sit under dialogs, so they dim with the rest of the window
+// window buttons at the end of the tab bar. they sit under dialogs, so they dim with the rest of the window.
+// this is done here and never with app-region in the styles: for that windows lays windows of its own over the
+// page and moves them each time the page changes, which froze morrow while typing
 const DRAG_AREAS = '.topbar, .sidebar-header, .tab-bar, .assistant-header';
 const NOT_DRAGGABLE =
-  'button, a, input, textarea, select, [contenteditable="true"], [draggable="true"], [role="tab"], .tab, .topbar-meta, .sidebar-resizer, .menu, .popover, .window-controls';
+  'button, a, input, textarea, select, [contenteditable="true"], [draggable="true"], [role="tab"], .tab, .topbar-meta, .sidebar-resizer, .menu, .popover, .window-controls, .peek, .lightbox, .acp-floating-window, .pane .acp-header, .acp-embedded-chat .acp-header, .sidebar-peeking .sidebar';
 
 function setupWindow(platform: string, run: (id: string) => Promise<unknown>): void {
   const current = getCurrentWindow();

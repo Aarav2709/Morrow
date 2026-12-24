@@ -2844,10 +2844,6 @@ span.prop-place-cell {
   padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--border);
   color: var(--text);
-  -webkit-app-region: drag;
-}
-.assistant-header button {
-  -webkit-app-region: no-drag;
 }
 /* the window's own buttons sit at the end of this row while the panel is open */
 [data-desktop] .assistant-header {
@@ -4390,7 +4386,6 @@ span.prop-place-cell {
   color: var(--text-muted);
   font-size: var(--text-sm);
   user-select: none;
-  -webkit-app-region: drag;
 }
 .quick-capture-head .logo {
   color: var(--accent);
@@ -5127,7 +5122,6 @@ button.calendar-chip {
 .acp-floating-window .acp-header,
 .acp-embedded-chat .acp-header {
   padding-right: 10px;
-  -webkit-app-region: no-drag;
 }
 .acp-header-select {
   max-width: 148px;

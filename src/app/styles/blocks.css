@@ -690,7 +690,6 @@
   height: 46px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-sidebar);
-  -webkit-app-region: drag;
 }
 /* reaches over the bar's bottom border, so the active tab can cover it */
 .tab-strip {
@@ -703,9 +702,6 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-}
-.tab-strip > * {
-  -webkit-app-region: no-drag;
 }
 .tab {
   display: flex;
@@ -778,7 +774,6 @@
 /* sits on the same line as the middle of the tabs, outside the strip so it stays in view */
 .tab-new {
   flex: none;
-  -webkit-app-region: no-drag;
   align-self: flex-end;
   margin: 0 0 2px 2px;
 }
