@@ -3,6 +3,7 @@ import { canvasFromDoc } from '../core/canvas';
 import type { Command } from '../core/commands';
 import type { DocNode, PageId } from '../core/model';
 import { sampleCommands } from '../core/sample';
+import { childrenOf } from '../core/tree';
 import { MemoryVault } from './memoryVault';
 import { WorkspaceSession } from './session';
 import { VaultRepository } from './vaultRepository';
@@ -157,6 +158,25 @@ describe('opening a folder of markdown files', () => {
     const reopened = await open(vault);
     expect(reopened.getState().pages[ideas]).toMatchObject({ favorite: true, order: 0 });
     await reopened.close();
+    await session.close();
+  });
+
+  it('opens folders above loose pages whatever order the registry remembered', async () => {
+    const vault = new MemoryVault({
+      'Loose.md': 'loose\n',
+      'Folder.md': 'folder\n',
+      'Folder/Child.md': 'child\n',
+      '.morrow/workspace.json': JSON.stringify({
+        version: 1,
+        pages: {
+          'Loose.md': { id: 'loose', created: 1, order: 0 },
+          'Folder.md': { id: 'folder', created: 2, order: 1 },
+          'Folder/Child.md': { id: 'child', created: 3, order: 0 },
+        },
+      }),
+    });
+    const session = await open(vault);
+    expect(childrenOf(session.getState().pages, null).map((page) => page.title)).toEqual(['Folder', 'Loose']);
     await session.close();
   });
 

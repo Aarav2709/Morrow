@@ -46,7 +46,20 @@ describe('page creation and hierarchy', () => {
     expect(applyCommand(state, { type: 'page.move', id: 'a', parentId: 'a' }).ok).toBe(false);
     expect(applyCommand(state, { type: 'page.move', id: 'a', parentId: 'c' }).ok).toBe(false);
     const moved = run(state, { type: 'page.move', id: 'c', parentId: null, index: 0 });
-    expect(childrenOf(moved.pages, null).map((p) => p.id)).toEqual(['c', 'a']);
+    expect(childrenOf(moved.pages, null).map((p) => p.id)).toEqual(['a', 'c']);
+  });
+
+  it('shows folders above loose pages and keeps the order inside each group', () => {
+    const state = run(
+      emptyWorkspace(),
+      create('loose'),
+      create('folder'),
+      create('other'),
+      create('child', 'folder'),
+    );
+    expect(childrenOf(state.pages, null).map((p) => p.id)).toEqual(['folder', 'loose', 'other']);
+    const moved = run(state, { type: 'page.move', id: 'other', parentId: null, index: 0 });
+    expect(childrenOf(moved.pages, null).map((p) => p.id)).toEqual(['folder', 'other', 'loose']);
   });
 
   it('reorders siblings without touching unrelated pages', () => {

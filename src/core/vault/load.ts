@@ -7,7 +7,7 @@ import type { ParseOptions } from '../markdown/parse';
 import { MAX_ICON_LENGTH, newPageMeta } from '../model';
 import type { DocNode, PageId, PageMeta, WorkspaceState } from '../model';
 import { foldText } from '../search';
-import { compareSiblings } from '../tree';
+import { compareSiblings, foldersOf } from '../tree';
 import type { Layout, Placement } from './layout';
 import { readPageText, takeProperties } from './pageFile';
 import type { PageSource } from './pageFile';
@@ -294,7 +294,10 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
       takeProperties(parent.database, page.extra, page.properties, newId);
   }
 
-  // siblings keep the order the registry remembers, the rest follow by name, newest first in the journal
+  // folders come before loose pages, siblings keep the order the registry remembers inside each group,
+  // the rest follow by name, newest first in the journal
+  const allPages = Object.fromEntries(pages);
+  const folders = foldersOf(allPages);
   const byParent = new Map<PageId | null, PageMeta[]>();
   for (const page of pages.values()) {
     const key = page.parentId && pages.has(page.parentId) ? page.parentId : null;
@@ -304,6 +307,7 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
     const journal = parentId !== null && pages.get(parentId)?.kind === 'journal';
     siblings.sort(
       (a, b) =>
+        Number(!folders.has(a.id)) - Number(!folders.has(b.id)) ||
         a.order - b.order ||
         (journal ? (b.dailyDate ?? '').localeCompare(a.dailyDate ?? '') : 0) ||
         a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }),
@@ -311,7 +315,7 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
     siblings.forEach((page, index) => (page.order = index));
   }
 
-  const state: WorkspaceState = { pages: Object.fromEntries(pages), docs: {} };
+  const state: WorkspaceState = { pages: allPages, docs: {} };
   const otherIndex = new Map<string, string>();
   const otherNames = new Map<string, string[]>();
   for (const path of scan.others) {
