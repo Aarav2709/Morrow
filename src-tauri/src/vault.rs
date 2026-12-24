@@ -1591,7 +1591,7 @@ mod tests {
     #[test]
     fn makes_a_vault_with_the_name_it_is_given() {
         let place = std::env::temp_dir().join(format!("morrow-new-vault-{}", std::process::id()));
-        let made = |name: &str| create(name, &place).map(|path| PathBuf::from(path));
+        let made = |name: &str| create(name, &place).map(PathBuf::from);
         assert_eq!(made("Work").unwrap(), place.join("Work"));
         // an empty folder of that name is as good as a new one, one with files in it is left alone
         assert_eq!(made("Work").unwrap(), place.join("Work"));
