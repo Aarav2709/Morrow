@@ -7,6 +7,21 @@ export function compareSiblings(a: PageMeta, b: PageMeta): number {
   return a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
 }
 
+// pages with subpages show as folders. they come before loose pages, each group in its own order
+export function foldersOf(pages: Pages, includeTrashed = false): Set<PageId> {
+  const folders = new Set<PageId>();
+  for (const page of Object.values(pages)) {
+    if (!includeTrashed && page.trashedAt !== null) continue;
+    const parent = effectiveParent(pages, page);
+    if (parent !== null) folders.add(parent);
+  }
+  return folders;
+}
+
+export function compareFolders(folders: ReadonlySet<PageId>, a: PageMeta, b: PageMeta): number {
+  return Number(!folders.has(a.id)) - Number(!folders.has(b.id)) || compareSiblings(a, b);
+}
+
 // built once per pages object so large trees stay fast, pages objects are never mutated
 const liveIndex = new WeakMap<Pages, Map<PageId | null, PageMeta[]>>();
 
@@ -26,7 +41,8 @@ export function childrenOf(pages: Pages, parentId: PageId | null, includeTrashed
       result.push(page);
     }
   }
-  return result.sort(compareSiblings);
+  const folders = foldersOf(pages, true);
+  return result.sort((a, b) => compareFolders(folders, a, b));
 }
 
 // a page with a missing parent shows at the top level instead of vanishing
@@ -147,6 +163,7 @@ export function flattenTree(pages: Pages): Array<{ page: PageMeta; depth: number
 
 function groupByParent(pages: Pages, includeTrashed = true): Map<PageId | null, PageMeta[]> {
   const map = new Map<PageId | null, PageMeta[]>();
+  const folders = foldersOf(pages, includeTrashed);
   for (const page of Object.values(pages)) {
     if (!includeTrashed && page.trashedAt !== null) continue;
     const parent = effectiveParent(pages, page);
@@ -154,6 +171,6 @@ function groupByParent(pages: Pages, includeTrashed = true): Map<PageId | null, 
     if (list) list.push(page);
     else map.set(parent, [page]);
   }
-  for (const list of map.values()) list.sort(compareSiblings);
+  for (const list of map.values()) list.sort((a, b) => compareFolders(folders, a, b));
   return map;
 }
