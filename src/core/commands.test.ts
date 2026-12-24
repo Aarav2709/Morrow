@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from './commands';
 import type { Command } from './commands';
-import { emptyWorkspace } from './model';
-import type { DocNode, WorkspaceState } from './model';
+import { emptyWorkspace, newPageMeta } from './model';
+import type { DocNode, PageMeta, WorkspaceState } from './model';
 import { archivedPages, childrenOf, isEffectivelyTrashed, livePages } from './tree';
 
 function run(state: WorkspaceState, ...commands: Command[]): WorkspaceState {
@@ -47,6 +47,24 @@ describe('page creation and hierarchy', () => {
     expect(applyCommand(state, { type: 'page.move', id: 'a', parentId: 'c' }).ok).toBe(false);
     const moved = run(state, { type: 'page.move', id: 'c', parentId: null, index: 0 });
     expect(childrenOf(moved.pages, null).map((p) => p.id)).toEqual(['a', 'c']);
+  });
+
+  it('counts an empty folder as one, and leaves the rows of a database and the journal in order', () => {
+    const page = (id: string, order: number, kind: PageMeta['kind'], parentId: string | null = null) =>
+      ({ ...newPageMeta({ id, parentId, title: id, createdAt: 1, order }), kind }) as PageMeta;
+    for (const kind of ['database', 'journal'] as const) {
+      const list = [
+        page('loose', 0, 'page'),
+        page('empty', 1, 'folder'),
+        page('home', 2, kind),
+        page('one', 0, 'page', 'home'),
+        page('two', 1, 'page', 'home'),
+        page('sub', 0, 'page', 'two'),
+      ];
+      const pages = Object.fromEntries(list.map((item) => [item.id, item]));
+      expect(childrenOf(pages, null).map((p) => p.id)).toEqual(['empty', 'home', 'loose']);
+      expect(childrenOf(pages, 'home').map((p) => p.id)).toEqual(['one', 'two']);
+    }
   });
 
   it('shows folders above loose pages and keeps the order inside each group', () => {

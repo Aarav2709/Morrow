@@ -7,13 +7,20 @@ export function compareSiblings(a: PageMeta, b: PageMeta): number {
   return a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
 }
 
-// pages with subpages show as folders. they come before loose pages, each group in its own order
+// folders and pages with subpages show as folders. they come before loose pages, each group in its own order.
+// the rows of a database and the days of the journal keep the order they have
 export function foldersOf(pages: Pages, includeTrashed = false): Set<PageId> {
   const folders = new Set<PageId>();
+  const add = (page: PageMeta) => {
+    const parent = effectiveParent(pages, page);
+    const kind = parent === null ? null : pages[parent]!.kind;
+    if (kind !== 'database' && kind !== 'journal') folders.add(page.id);
+  };
   for (const page of Object.values(pages)) {
     if (!includeTrashed && page.trashedAt !== null) continue;
+    if (page.kind === 'folder') add(page);
     const parent = effectiveParent(pages, page);
-    if (parent !== null) folders.add(parent);
+    if (parent !== null) add(pages[parent]!);
   }
   return folders;
 }
