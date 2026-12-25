@@ -512,7 +512,7 @@ export const ru: TranslationSchema = {
       mcpWhere: {
         json: 'Вставляется в файл настроек MCP приложения, например claude_desktop_config.json или .cursor/mcp.json.',
         opencode:
-          'Вставляется в opencode.json в проекте или в ~/.config/opencode/opencode.json для всех проектов.',
+          'Вставляется в opencode.json или opencode.jsonc в проекте или в ~/.config/opencode/opencode.json или opencode.jsonc для всех проектов.',
         claudeCode: 'Выполните это один раз в терминале.',
         codex: 'Вставляется в ~/.codex/config.toml.',
       },
