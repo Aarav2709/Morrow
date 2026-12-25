@@ -506,7 +506,7 @@ export const en = {
       mcpWhere: {
         json: "Goes in the app's MCP settings file, such as claude_desktop_config.json or .cursor/mcp.json.",
         opencode:
-          'Goes in opencode.json in your project, or in ~/.config/opencode/opencode.json for every project.',
+          'Goes in opencode.json or opencode.jsonc in your project, or in ~/.config/opencode/opencode.json or opencode.jsonc for every project.',
         claudeCode: 'Run this once in a terminal.',
         codex: 'Goes in ~/.codex/config.toml.',
       },
