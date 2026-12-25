@@ -510,7 +510,8 @@ export const es: TranslationSchema = {
       mcpAgent: 'Agente',
       mcpWhere: {
         json: 'Va en el archivo de ajustes MCP de la app, como claude_desktop_config.json o .cursor/mcp.json.',
-        opencode: 'Va en opencode.json en tu proyecto, o en ~/.config/opencode/opencode.json para todos.',
+        opencode:
+          'Va en opencode.json u opencode.jsonc en tu proyecto, o en ~/.config/opencode/opencode.json u opencode.jsonc para todos.',
         claudeCode: 'Ejecútalo una vez en una terminal.',
         codex: 'Va en ~/.codex/config.toml.',
       },

@@ -16,6 +16,8 @@ import type {
 } from '../platform/desktop';
 import { setPreferences, usePreferences } from '../platform/preferences';
 import { AcpSettings } from './AcpSettings';
+import { AGENT_KINDS, mcpConfigFor } from './mcpConfig';
+import type { AgentKind } from './mcpConfig';
 
 // the open panel listens for this to show the provider and model that were just picked
 export const SETTINGS_CHANGED = 'morrow:assistant-settings';
@@ -49,13 +51,6 @@ type Connection =
   | { state: 'error'; message: string };
 
 // the assistant section of settings: off by default, nothing is sent anywhere until you turn it on
-type AgentKind = 'json' | 'opencode' | 'claudeCode' | 'codex';
-const AGENT_KINDS: Array<[AgentKind, string]> = [
-  ['json', 'Claude Desktop, Cursor'],
-  ['opencode', 'Opencode'],
-  ['claudeCode', 'Claude Code'],
-  ['codex', 'Codex'],
-];
 
 export function AssistantSettings() {
   const { t, tp } = useTranslation();
@@ -135,33 +130,8 @@ export function AssistantSettings() {
     ...models,
   ];
 
-  // the same server set up the way each kind of agent reads it: the mcpServers json most apps share,
-  // opencode's own config, a command for claude code, and codex's toml
   const command = mcpLaunch?.available ? [mcpLaunch.command, mcpLaunch.script] : ['morrow-mcp'];
-  const quote = (part: string) => (/[\s"']/.test(part) ? JSON.stringify(part) : part);
-  const mcpJson =
-    agent === 'opencode'
-      ? JSON.stringify(
-          {
-            $schema: 'https://opencode.ai/config.json',
-            mcp: { morrow: { type: 'local', command, enabled: true } },
-          },
-          null,
-          2,
-        )
-      : agent === 'claudeCode'
-        ? `claude mcp add morrow -- ${command.map(quote).join(' ')}`
-        : agent === 'codex'
-          ? `[mcp_servers.morrow]\ncommand = ${JSON.stringify(command[0])}\nargs = ${JSON.stringify(command.slice(1))}`
-          : JSON.stringify(
-              {
-                mcpServers: {
-                  morrow: { command: command[0], ...(command.length > 1 ? { args: command.slice(1) } : {}) },
-                },
-              },
-              null,
-              2,
-            );
+  const mcpJson = mcpConfigFor(agent, command);
 
   const handleCopy = async () => {
     const success = await copyText(mcpJson);
