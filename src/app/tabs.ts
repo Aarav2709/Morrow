@@ -288,6 +288,14 @@ export function closeSide(): void {
   updateActive((item) => ({ ...item, side: null }), { pane: 'main' });
 }
 
+// closes the first side of a split, the second one takes its place with the history it had
+export function closeMain(): void {
+  const { side } = activeTab();
+  if (!side) return;
+  updateActive((item) => ({ ...item, ...side, side: null }), { pane: 'main' });
+  go(side.hash);
+}
+
 export function swapSides(): void {
   const tab = activeTab();
   if (!tab.side) return;

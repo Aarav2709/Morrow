@@ -84,7 +84,6 @@ export const en = {
     goBack: 'Go back',
     goForward: 'Go forward',
     openSplit: 'Split mode',
-    closeSplit: 'Close split',
     swapSplit: 'Swap sides',
     saving: 'Saving…',
     saved: 'Saved',

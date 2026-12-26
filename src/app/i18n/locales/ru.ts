@@ -87,7 +87,6 @@ export const ru: TranslationSchema = {
     goBack: 'Назад',
     goForward: 'Вперёд',
     openSplit: 'Разделённый режим',
-    closeSplit: 'Закрыть разделение',
     swapSplit: 'Поменять стороны',
     saving: 'Сохранение…',
     saved: 'Сохранено',

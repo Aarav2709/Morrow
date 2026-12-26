@@ -87,7 +87,6 @@ export const es: TranslationSchema = {
     goBack: 'Ir atrás',
     goForward: 'Ir adelante',
     openSplit: 'Modo dividido',
-    closeSplit: 'Cerrar división',
     swapSplit: 'Intercambiar lados',
     saving: 'Guardando…',
     saved: 'Guardado',

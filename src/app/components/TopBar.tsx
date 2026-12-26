@@ -24,7 +24,17 @@ import { ACTION_SHORTCUTS, formatShortcut, runAction } from '../actions';
 import { toggleFavorite } from '../operations';
 import { usePreferences } from '../platform/preferences';
 import { openPage } from '../router';
-import { canGo, closePeek, closeSide, goBack, goForward, swapSides, usePane, useTabs } from '../tabs';
+import {
+  canGo,
+  closeMain,
+  closePeek,
+  closeSide,
+  goBack,
+  goForward,
+  swapSides,
+  usePane,
+  useTabs,
+} from '../tabs';
 import { setUi } from '../ui';
 import { getSession, useSaveStatus, useWorkspace } from '../workspace';
 import { Menu } from './Menu';
@@ -113,7 +123,7 @@ function HistoryButtons() {
   );
 }
 
-// opening a split from the first side, closing or swapping it from the second
+// opening a split, and once there is one, closing either side of it. the second one swaps them too
 function SplitButtons() {
   const { t } = useTranslation();
   const pane = usePane();
@@ -131,30 +141,31 @@ function SplitButtons() {
         <X size={16} strokeWidth={1.75} />
       </button>
     );
-  if (pane === 'side')
+  if (split)
     return (
       <>
+        {pane === 'side' && (
+          <button
+            type="button"
+            className="icon-button desktop-only"
+            aria-label={t('topBar.swapSplit')}
+            title={t('topBar.swapTheTwoSides')}
+            onClick={swapSides}
+          >
+            <ArrowRightLeft size={15} strokeWidth={1.75} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-button desktop-only"
-          aria-label={t('topBar.swapSplit')}
-          title={t('topBar.swapTheTwoSides')}
-          onClick={swapSides}
-        >
-          <ArrowRightLeft size={15} strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          className="icon-button desktop-only"
-          aria-label={t('topBar.closeSplit')}
+          aria-label={t('topBar.closeThisSide')}
           title={t('topBar.closeThisSide')}
-          onClick={closeSide}
+          onClick={pane === 'side' ? closeSide : closeMain}
         >
           <X size={16} strokeWidth={1.75} />
         </button>
       </>
     );
-  if (split) return null;
   return (
     <button
       type="button"
