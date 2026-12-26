@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readCanvas, writeCanvas } from './canvas';
+import { copyCards, readCanvas, writeCanvas } from './canvas';
+import type { CanvasData } from './canvas';
 
 describe('canvas drawings', () => {
   it('keeps freehand strokes through a save and load', () => {
@@ -50,5 +51,38 @@ describe('canvas drawings', () => {
     expect(data.nodes.map((node) => node.id)).toEqual(['b']);
     const node = data.nodes[0]!;
     expect(node.type === 'drawing' && node.strokes[0]).toEqual({ points: [1, 2], width: 3 });
+  });
+});
+
+describe('copying cards', () => {
+  const card = (id: string, x: number) => ({
+    id,
+    type: 'text' as const,
+    text: id,
+    x,
+    y: 0,
+    width: 100,
+    height: 60,
+  });
+  const data: CanvasData = {
+    nodes: [card('a', 0), card('b', 200), card('c', 400)],
+    edges: [
+      { id: 'ab', fromNode: 'a', toNode: 'b', label: 'next' },
+      { id: 'bc', fromNode: 'b', toNode: 'c' },
+    ],
+  };
+
+  it('copies the cards picked and the lines between them, and picks the copies', () => {
+    let made = 0;
+    const { data: next, copied } = copyCards(data, new Set(['a', 'b']), () => `new${++made}`);
+    expect(next.nodes).toHaveLength(5);
+    expect(next.nodes.slice(0, 3)).toEqual(data.nodes);
+    expect([...copied]).toEqual(['new1', 'new2']);
+    expect(next.nodes[3]).toEqual({ ...card('new1', 32), text: 'a', y: 32 });
+    // the line to a card that was not copied stays with the card it was on
+    expect(next.edges).toEqual([
+      ...data.edges,
+      { id: 'new3', fromNode: 'new1', toNode: 'new2', label: 'next' },
+    ]);
   });
 });

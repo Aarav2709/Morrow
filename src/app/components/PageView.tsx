@@ -788,7 +788,12 @@ function Subpages({ parentId, folded: startFolded }: { parentId: PageId; folded:
           {children.map((child) => {
             return (
               <li key={child.id}>
-                <button type="button" className="link-row" onClick={() => openPage(child.id)}>
+                <button
+                  type="button"
+                  className="link-row"
+                  data-page-id={child.id}
+                  onClick={() => openPage(child.id)}
+                >
                   <span className="tree-icon">
                     <PageIcon page={child} />
                   </span>
@@ -844,6 +849,7 @@ function Backlinks({
                 <button
                   type="button"
                   className="link-row backlink"
+                  data-page-id={source.id}
                   onClick={() => openPage(source.id, title)}
                 >
                   <span className="link-row-title">
@@ -870,7 +876,12 @@ function Backlinks({
           <ul className="link-list">
             {linked.shown.map(({ source, contexts }) => (
               <li key={source.id}>
-                <button type="button" className="link-row backlink" onClick={() => openPage(source.id)}>
+                <button
+                  type="button"
+                  className="link-row backlink"
+                  data-page-id={source.id}
+                  onClick={() => openPage(source.id)}
+                >
                   <span className="link-row-title">
                     {displayTitle(source)} <ArrowUpRight size={13} />
                   </span>

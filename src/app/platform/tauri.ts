@@ -253,6 +253,9 @@ export function tauriBridge(): DesktopBridge | null {
       : {}),
     copyText: (text) => invoke<boolean>('copy_text', { text }),
     copyRich: (text, html) => invoke<boolean>('copy_rich', { text, html }),
+    ...(info.platform === 'win32' || info.platform === 'linux'
+      ? { paste: () => invoke<void>('paste_here') }
+      : {}),
     // a pdf, picture or other file shared from another app comes with the words, read once from the cache
     async takeShared() {
       const shared = await invoke<{ text: string | null; files: string[] }>('take_shared').catch(() => null);

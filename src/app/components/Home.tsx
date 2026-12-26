@@ -59,7 +59,7 @@ function PageCard({ page }: { page: PageMeta }) {
   const { className, image } = useCover(page.cover);
   const path = ancestorsOf(state.pages, page.id).reverse().map(displayTitle).join(' / ');
   return (
-    <button type="button" className="home-card" onClick={() => openPage(page.id)}>
+    <button type="button" className="home-card" data-page-id={page.id} onClick={() => openPage(page.id)}>
       <span
         className={`home-card-cover ${page.cover ? className : cardGradient(page)}`}
         style={image ? { backgroundImage: `url("${image}")` } : undefined}
@@ -268,7 +268,12 @@ export function HomeView() {
                   <ul className="link-list">
                     {memories.map((page) => (
                       <li key={page.id}>
-                        <button type="button" className="link-row" onClick={() => openPage(page.id)}>
+                        <button
+                          type="button"
+                          className="link-row"
+                          data-page-id={page.id}
+                          onClick={() => openPage(page.id)}
+                        >
                           <span className="link-row-title">{displayTitle(page)}</span>
                         </button>
                       </li>
@@ -281,7 +286,12 @@ export function HomeView() {
                   <h2 id="again-heading" className="section-label">
                     <Shuffle size={12} /> {t('home.rediscover')}
                   </h2>
-                  <button type="button" className="rediscover" onClick={() => openPage(again.id)}>
+                  <button
+                    type="button"
+                    className="rediscover"
+                    data-page-id={again.id}
+                    onClick={() => openPage(again.id)}
+                  >
                     <strong>{displayTitle(again)}</strong>
                     <span>{docToPlainText(state.docs[again.id] ?? { type: 'doc' }).slice(0, 180)}…</span>
                   </button>

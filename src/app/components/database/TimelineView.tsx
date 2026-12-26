@@ -424,6 +424,7 @@ export function TimelineView({
                 key={row.id}
                 className={`db-timeline-row${linking?.from === row.id ? ' is-linking' : ''}`}
                 data-timeline-row={row.id}
+                data-row-id={row.id}
               >
                 <div
                   className="db-timeline-title"
@@ -437,7 +438,12 @@ export function TimelineView({
                       onToggle={() => nesting.toggle(row.id)}
                     />
                   )}
-                  <button type="button" className="db-timeline-name" onClick={() => openRow(row.id)}>
+                  <button
+                    type="button"
+                    className="db-timeline-name"
+                    data-page-id={row.id}
+                    onClick={() => openRow(row.id)}
+                  >
                     {title}
                   </button>
                 </div>

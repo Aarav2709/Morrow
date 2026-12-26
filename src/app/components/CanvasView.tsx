@@ -12,19 +12,21 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { canvasMode, CANVAS_COLORS, CANVAS_PAPERS, inkColor } from '../../core/canvas';
+import { canvasMode, CANVAS_COLORS, CANVAS_PAPERS, copyCards, inkColor } from '../../core/canvas';
 import type { CanvasEdge, CanvasNode, CanvasSide, CanvasStroke } from '../../core/canvas';
 import { docToPlainText } from '../../core/doc';
 import { displayTitle } from '../../core/model';
 import type { DocNode, PageId } from '../../core/model';
 import { isImagePath } from '../../core/vault/paths';
+import { pointerPlace, showContextMenu } from '../contextMenu';
 import { fileUrl } from '../platform/attachments';
-import { openExternal } from '../platform/desktop';
+import { isMobile, openExternal } from '../platform/desktop';
 import { newId } from '../platform/files';
 import { openPage } from '../router';
 import { openDialog } from '../ui';
 import { useWorkspace } from '../workspace';
 import { DrawingCard, InkStroke, PagePicker, TextCard, ZoomTools } from './CanvasParts';
+import { canvasEntries, cardEntries, lineEntries } from './canvasMenu';
 import { anchor, colorStyle, edgePath, facing } from './canvasShapes';
 import {
   clampZoom,
@@ -66,6 +68,8 @@ type Interaction =
 // some styluses do not say how hard they press, theirs is an even line
 const penForce = (pressure: number) => (pressure > 0 ? Math.round(pressure * 100) / 100 : 0.5);
 
+const newNodeId = () => newId().replace(/-/g, '').slice(0, 16);
+
 type Tool = 'select' | 'pen' | 'highlighter' | 'eraser';
 const INK_WIDTHS = [2, 4, 8];
 // lines drawn close together are one drawing, up to this many: only the one being added to is drawn again
@@ -98,7 +102,11 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [pageAnchor, setPageAnchor] = useState<HTMLElement | null>(null);
+  // where the list of pages opens from, and where on the canvas the picked one goes when that was a right click
+  const [pageAnchor, setPageAnchor] = useState<{
+    from: HTMLElement | DOMRect;
+    at?: { x: number; y: number };
+  } | null>(null);
   // the edge being drawn from a card's handle
   const [tool, setTool] = useState<Tool>(() =>
     editable && canvasMode(doc) === 'handwriting' ? 'pen' : 'select',
@@ -136,7 +144,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
   };
 
   const addNode = (node: Omit<CanvasNode, 'id'>, edit = false) => {
-    const created = { ...node, id: newId().replace(/-/g, '').slice(0, 16) } as CanvasNode;
+    const created = { ...node, id: newNodeId() } as CanvasNode;
     commit({ ...data, nodes: node.type === 'group' ? [created, ...data.nodes] : [...data.nodes, created] });
     setSelected(new Set([created.id]));
     if (edit) setEditing(created.id);
@@ -154,20 +162,48 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
       record,
     );
 
-  const removeSelection = () => {
-    if (selectedEdge) {
-      commit({ ...data, edges: data.edges.filter((edge) => edge.id !== selectedEdge) });
-      setSelectedEdge(null);
-      return;
-    }
-    if (selected.size === 0) return;
+  const removeEdge = (id: string) => {
+    commit({ ...data, edges: data.edges.filter((edge) => edge.id !== id) });
+    setSelectedEdge(null);
+  };
+  const removeNodes = (ids: ReadonlySet<string>) => {
+    if (ids.size === 0) return;
     commit({
       ...data,
-      nodes: data.nodes.filter((node) => !selected.has(node.id)),
-      edges: data.edges.filter((edge) => !selected.has(edge.fromNode) && !selected.has(edge.toNode)),
+      nodes: data.nodes.filter((node) => !ids.has(node.id)),
+      edges: data.edges.filter((edge) => !ids.has(edge.fromNode) && !ids.has(edge.toNode)),
     });
     setSelected(new Set());
   };
+  const removeSelection = () => (selectedEdge ? removeEdge(selectedEdge) : removeNodes(selected));
+
+  const colourEdge = (id: string, color: string | undefined) =>
+    commit({ ...data, edges: data.edges.map((edge) => (edge.id === id ? { ...edge, color } : edge)) });
+  const colourNodes = (ids: ReadonlySet<string>, color: string | undefined) =>
+    commit({ ...data, nodes: data.nodes.map((node) => (ids.has(node.id) ? { ...node, color } : node)) });
+
+  const nameGroup = (node: CanvasNode & { type: 'group' }) =>
+    openDialog({
+      kind: 'source',
+      title: t('canvas.groupName'),
+      value: node.label ?? '',
+      language: 'markdown',
+      onSave: (label) => updateNode(node.id, { label: label.trim() || undefined } as Partial<CanvasNode>),
+    });
+  const nameEdge = (edge: CanvasEdge) =>
+    openDialog({
+      kind: 'source',
+      title: t('canvas.label'),
+      value: edge.label ?? '',
+      language: 'markdown',
+      onSave: (label) =>
+        commit({
+          ...dataRef.current,
+          edges: dataRef.current.edges.map((item) =>
+            item.id === edge.id ? { ...item, label: label.trim() || undefined } : item,
+          ),
+        }),
+    });
 
   const { capturing, saveImage } = useCanvasPicture({
     pageId,
@@ -231,7 +267,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
     const x = Math.floor(bounds.left - pad);
     const y = Math.floor(bounds.top - pad);
     const node: CanvasNode = {
-      id: near?.id ?? newId().replace(/-/g, '').slice(0, 16),
+      id: near?.id ?? newNodeId(),
       type: 'drawing',
       x,
       y,
@@ -560,7 +596,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
           );
       if (target) {
         const edge: CanvasEdge = {
-          id: newId().replace(/-/g, '').slice(0, 16),
+          id: newNodeId(),
           fromNode: current.from,
           toNode: target.id,
           fromSide: current.side,
@@ -577,7 +613,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
           width: 250,
           height: 60,
         };
-        const id = newId().replace(/-/g, '').slice(0, 16);
+        const id = newNodeId();
         const node = { ...card, id } as CanvasNode;
         commit({
           ...data,
@@ -621,18 +657,14 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
       if (node?.type === 'text') setEditing(node.id);
       else if (node?.type === 'page') openPage(node.pageId);
       else if (node?.type === 'link') openExternal(node.url);
-      else if (node?.type === 'group')
-        openDialog({
-          kind: 'source',
-          title: t('canvas.groupName'),
-          value: node.label ?? '',
-          language: 'markdown',
-          onSave: (label) => updateNode(node.id, { label: label.trim() || undefined } as Partial<CanvasNode>),
-        });
+      else if (node?.type === 'group') nameGroup(node);
       return;
     }
     if (target.closest('.canvas-toolbar')) return;
-    const point = toWorld(event.clientX, event.clientY);
+    addCardAt(toWorld(event.clientX, event.clientY));
+  };
+
+  const addCardAt = (point: { x: number; y: number }) =>
     addNode(
       {
         type: 'text',
@@ -644,6 +676,75 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
       } as Omit<CanvasNode, 'id'>,
       true,
     );
+  const addGroupAt = (point: { x: number; y: number }) =>
+    addNode({
+      type: 'group',
+      label: t('canvas.group'),
+      x: Math.round(point.x),
+      y: Math.round(point.y),
+      width: 400,
+      height: 300,
+    } as Omit<CanvasNode, 'id'>);
+
+  // the menu is for what is under the pointer. a card that was not picked becomes the picked one, so what the menu
+  // does is seen on it
+  const onContextMenu = (event: React.MouseEvent) => {
+    const target = event.target as HTMLElement;
+    if (isMobile || event.defaultPrevented || target.closest('.canvas-toolbar, textarea, input')) return;
+    const point = toWorld(event.clientX, event.clientY);
+    const node = data.nodes.find(
+      (item) => item.id === target.closest<HTMLElement>('[data-node]')?.dataset.node,
+    );
+    const edge = data.edges.find(
+      (item) => item.id === target.closest<SVGElement>('[data-edge]')?.dataset.edge,
+    );
+    if (node) {
+      const picked = selected.has(node.id) ? selected : new Set([node.id]);
+      setSelected(picked);
+      setSelectedEdge(null);
+      showContextMenu(
+        event,
+        t('canvas.cardOptions'),
+        cardEntries(node, picked.size > 1, editable, {
+          write: () => (node.type === 'group' ? nameGroup(node) : setEditing(node.id)),
+          colour: (color) => colourNodes(picked, color),
+          duplicate: () => {
+            const copy = copyCards(data, picked, newNodeId);
+            commit(copy.data);
+            setSelected(copy.copied);
+          },
+          remove: () => removeNodes(picked),
+        }),
+      );
+    } else if (edge && editable) {
+      setSelected(new Set());
+      setSelectedEdge(edge.id);
+      showContextMenu(
+        event,
+        t('canvas.cardOptions'),
+        lineEntries(edge.color, {
+          write: () => nameEdge(edge),
+          colour: (color) => colourEdge(edge.id, color),
+          remove: () => removeEdge(edge.id),
+        }),
+      );
+    } else {
+      setSelected(new Set());
+      setSelectedEdge(null);
+      const from = pointerPlace(event);
+      showContextMenu(
+        event,
+        t('canvas.canvasTools'),
+        canvasEntries(editable, handwriting, data.nodes.length === 0, {
+          card: () => addCardAt(point),
+          page: () => setPageAnchor({ from, at: { x: Math.round(point.x), y: Math.round(point.y) } }),
+          group: () => addGroupAt(point),
+          pickAll: () => setSelected(new Set(data.nodes.map((item) => item.id))),
+          fit,
+          saveImage: () => void saveImage(),
+        }),
+      );
+    }
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -729,6 +830,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
       onKeyDown={onKeyDown}
       style={
         {
@@ -777,6 +879,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
                 <path
                   d={path}
                   className="canvas-edge-hit"
+                  data-edge={edge.id}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     setSelectedEdge(edge.id);
@@ -784,20 +887,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
                   }}
                   onDoubleClick={(event) => {
                     event.stopPropagation();
-                    if (!editable) return;
-                    openDialog({
-                      kind: 'source',
-                      title: t('canvas.label'),
-                      value: edge.label ?? '',
-                      language: 'markdown',
-                      onSave: (label) =>
-                        commit({
-                          ...dataRef.current,
-                          edges: dataRef.current.edges.map((item) =>
-                            item.id === edge.id ? { ...item, label: label.trim() || undefined } : item,
-                          ),
-                        }),
-                    });
+                    if (editable) nameEdge(edge);
                   }}
                 />
                 <path
@@ -938,7 +1028,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
                   className="icon-button"
                   title={t('canvas.addAPage')}
                   aria-label={t('canvas.addAPage')}
-                  onClick={(event) => setPageAnchor(event.currentTarget)}
+                  onClick={(event) => setPageAnchor({ from: event.currentTarget })}
                 >
                   <FileText size={16} />
                 </button>
@@ -949,14 +1039,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
                   aria-label={t('canvas.addAGroup')}
                   onClick={() => {
                     const point = center();
-                    addNode({
-                      type: 'group',
-                      label: t('canvas.group'),
-                      x: Math.round(point.x - 200),
-                      y: Math.round(point.y - 150),
-                      width: 400,
-                      height: 300,
-                    } as Omit<CanvasNode, 'id'>);
+                    addGroupAt({ x: point.x - 200, y: point.y - 150 });
                   }}
                 >
                   <Group size={16} />
@@ -995,18 +1078,9 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
                 type="button"
                 className={`canvas-swatch${color ? ` canvas-color-${color}` : ''}`}
                 aria-label={color ? t('canvas.colour', { color }) : t('canvas.noColour')}
-                onClick={() => {
-                  if (selectedEdge)
-                    commit({
-                      ...data,
-                      edges: data.edges.map((edge) => (edge.id === selectedEdge ? { ...edge, color } : edge)),
-                    });
-                  else
-                    commit({
-                      ...data,
-                      nodes: data.nodes.map((node) => (selected.has(node.id) ? { ...node, color } : node)),
-                    });
-                }}
+                onClick={() =>
+                  selectedEdge ? colourEdge(selectedEdge, color) : colourNodes(selected, color)
+                }
               />
             ))}
             <button
@@ -1026,14 +1100,17 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
       )}
       {pageAnchor && (
         <PagePicker
-          anchor={pageAnchor}
+          anchor={pageAnchor.from}
           exclude={pageId}
           onClose={() => setPageAnchor(null)}
           onPick={(id) => {
-            addNode({ type: 'page', pageId: id, ...freeSpot(400, 240), width: 400, height: 240 } as Omit<
-              CanvasNode,
-              'id'
-            >);
+            addNode({
+              type: 'page',
+              pageId: id,
+              ...(pageAnchor.at ?? freeSpot(400, 240)),
+              width: 400,
+              height: 240,
+            } as Omit<CanvasNode, 'id'>);
             setPageAnchor(null);
           }}
         />

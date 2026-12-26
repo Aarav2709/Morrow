@@ -120,7 +120,12 @@ export function TaskList({
     <div className="task-groups">
       {pages.shown.map(([pageId, items]) => (
         <section key={pageId} className="task-group">
-          <button type="button" className="task-group-title" onClick={() => openPage(pageId)}>
+          <button
+            type="button"
+            className="task-group-title"
+            data-page-id={pageId}
+            onClick={() => openPage(pageId)}
+          >
             {displayTitle(state.pages[pageId])}
           </button>
           <ul className="task-list">{items.map((task) => row(task, false))}</ul>
@@ -405,7 +410,12 @@ export function ArchiveView() {
                   const path = pathOf(state, page.id);
                   return (
                     <li key={page.id} className="trash-row">
-                      <button type="button" className="link-row" onClick={() => openPage(page.id)}>
+                      <button
+                        type="button"
+                        className="link-row"
+                        data-page-id={page.id}
+                        onClick={() => openPage(page.id)}
+                      >
                         <span className="tree-icon">
                           <PageIcon page={page} />
                         </span>
@@ -472,7 +482,12 @@ export function TrashView() {
                   const path = pathOf(state, page.id);
                   return (
                     <li key={page.id} className="trash-row">
-                      <button type="button" className="link-row" onClick={() => openPage(page.id)}>
+                      <button
+                        type="button"
+                        className="link-row"
+                        data-page-id={page.id}
+                        onClick={() => openPage(page.id)}
+                      >
                         <span className="tree-icon">
                           <PageIcon page={page} />
                         </span>

@@ -96,6 +96,8 @@ export interface CanvasData {
 }
 
 const MAX_NODES = 5000;
+// how far from a card its copy is put, right and down
+const COPY_STEP = 32;
 const MAX_COORD = 1e7;
 
 export function emptyCanvas(): CanvasData {
@@ -116,6 +118,31 @@ export function canvasDoc(data: CanvasData): DocNode {
         },
       },
     ],
+  };
+}
+
+// a copy of some of the cards beside them, with the lines between the ones copied
+export function copyCards(
+  data: CanvasData,
+  ids: ReadonlySet<string>,
+  makeId: () => string,
+): { data: CanvasData; copied: Set<string> } {
+  const names = new Map<string, string>();
+  const nodes = data.nodes
+    .filter((node) => ids.has(node.id))
+    .map((node) => {
+      const id = makeId();
+      names.set(node.id, id);
+      return { ...node, id, x: node.x + COPY_STEP, y: node.y + COPY_STEP };
+    });
+  const edges = data.edges.flatMap((edge) => {
+    const fromNode = names.get(edge.fromNode);
+    const toNode = names.get(edge.toNode);
+    return fromNode && toNode ? [{ ...edge, id: makeId(), fromNode, toNode }] : [];
+  });
+  return {
+    data: { ...data, nodes: [...data.nodes, ...nodes], edges: [...data.edges, ...edges] },
+    copied: new Set(names.values()),
   };
 }
 

@@ -61,7 +61,12 @@ export function EmbeddedCanvas({ pageId, editable }: { pageId: PageId; editable:
   return (
     <div className="inline-canvas" style={size?.width ? { width: `min(100%, ${size.width}px)` } : undefined}>
       <div className="inline-database-head">
-        <button type="button" className="inline-database-title" onClick={() => openPage(page.id)}>
+        <button
+          type="button"
+          className="inline-database-title"
+          data-page-id={page.id}
+          onClick={() => openPage(page.id)}
+        >
           <PageIcon page={page} />
           <span>{displayTitle(page)}</span>
         </button>

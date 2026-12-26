@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { isMobile } from '../platform/desktop';
 import { Emoji } from './Emoji';
 
 export type MenuEntry =
@@ -23,23 +24,38 @@ export type MenuEntry =
   | { separator: true }
   | { heading: string; title?: string };
 
+// what a menu opens from, a button or a place such as where the pointer was
+export type MenuAnchor = HTMLElement | DOMRect;
+
 interface MenuProps {
-  anchor: HTMLElement | DOMRect;
+  anchor: MenuAnchor;
   entries: MenuEntry[];
   onClose: () => void;
   placement?: Placement;
   label: string;
   // set on a submenu: picking in it closes the whole menu, not only the submenu
   onPicked?: () => void;
+  // whether the keys go to the menu. a submenu opened by hovering leaves them with the row it belongs to, and the
+  // menu of a block with the page, where they still delete or move the block
+  takesFocus?: boolean;
 }
 
 // menus open now, the last one on top. escape closes the top one wherever the focus is, as a menu opened
 // from the page can leave the keys going to the page
 const openMenus: Array<() => void> = [];
 
-export function Menu({ anchor, entries, onClose, placement = 'bottom-start', label, onPicked }: MenuProps) {
+export function Menu({
+  anchor,
+  entries,
+  onClose,
+  placement = 'bottom-start',
+  label,
+  onPicked,
+  takesFocus = true,
+}: MenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const isSubmenu = onPicked !== undefined;
+  const before = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState<{ index: number; button: HTMLButtonElement; focus: boolean } | null>(null);
   const closeRef = useRef(onClose);
   useEffect(() => {
@@ -50,21 +66,45 @@ export function Menu({ anchor, entries, onClose, placement = 'bottom-start', lab
     const element = ref.current;
     if (!element) return;
     const reference = anchor instanceof HTMLElement ? anchor : { getBoundingClientRect: () => anchor };
-    void computePosition(reference, element, {
-      placement,
-      strategy: 'fixed',
-      // shifted on both axes, so a tall menu opened near an edge is moved back in rather than cut off
-      middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true })],
-    }).then(({ x, y }) => {
-      element.style.left = `${x}px`;
-      element.style.top = `${y}px`;
-      element.style.visibility = 'visible';
-    });
-    element.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  }, [anchor, placement]);
+    // opened by a right click its corner is right at the pointer, whichever corner has the room
+    const atPointer = !(anchor instanceof HTMLElement) && anchor.width === 0 && anchor.height === 0;
+    // on a phone the focus given back afterwards would bring the keyboard up again
+    if (!isMobile && !element.contains(document.activeElement))
+      before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // the first row takes the keys once the menu is placed and shown, a hidden element can not have the focus
+    let focused = false;
+    const place = () =>
+      void computePosition(reference, element, {
+        placement,
+        strategy: 'fixed',
+        // shifted on both axes, so a tall menu opened near an edge is moved back in rather than cut off
+        middleware: [
+          offset(atPointer ? 0 : 4),
+          flip({
+            padding: 8,
+            ...(atPointer ? { fallbackPlacements: ['bottom-end', 'top-start', 'top-end'] } : {}),
+          }),
+          shift({ padding: 8, crossAxis: true }),
+        ],
+      }).then(({ x, y }) => {
+        element.style.left = `${x}px`;
+        element.style.top = `${y}px`;
+        element.style.visibility = 'visible';
+        if (focused) return;
+        focused = true;
+        if (takesFocus) element.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+        else if (isSubmenu && anchor instanceof HTMLElement) anchor.focus({ preventScroll: true });
+      });
+    place();
+    // rows can come in while it is open, such as the words a misspelled one might have meant
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [anchor, placement, takesFocus, isSubmenu]);
 
   useEffect(() => {
     const trigger = anchor instanceof HTMLElement ? anchor : null;
+    const back = trigger ?? before.current;
     const onPointer = (event: PointerEvent) => {
       if (ref.current?.contains(event.target as Node)) return;
       // a submenu opened from this one is part of it
@@ -92,9 +132,8 @@ export function Menu({ anchor, entries, onClose, placement = 'bottom-start', lab
       document.removeEventListener('pointerdown', onPointer, true);
       window.removeEventListener('blur', onBlurWindow);
       window.removeEventListener('resize', onBlurWindow);
-      // give focus back to whatever opened the menu
-      if (trigger?.isConnected && document.activeElement === document.body)
-        trigger.focus({ preventScroll: true });
+      // give focus back to whatever opened the menu, or had it before a right click did
+      if (back?.isConnected && document.activeElement === document.body) back.focus({ preventScroll: true });
     };
   }, [anchor, isSubmenu]);
 
@@ -196,12 +235,13 @@ export function Menu({ anchor, entries, onClose, placement = 'bottom-start', lab
         );
       })}
       {open && 'submenu' in (entries[open.index] ?? {}) && (
-        <Submenu
-          key={open.index}
+        <Menu
+          key={`${open.index}${open.focus}`}
           anchor={open.button}
           entries={(entries[open.index] as { submenu: MenuEntry[] }).submenu}
           label={(entries[open.index] as { label: string }).label}
-          focus={open.focus}
+          placement="right-start"
+          takesFocus={open.focus}
           onClose={() => {
             setOpen(null);
             open.button.focus({ preventScroll: true });
@@ -223,15 +263,4 @@ function MenuIcon({ entry }: { entry: { icon?: LucideIcon; emoji?: string | null
       {entry.emoji ? <Emoji emoji={entry.emoji} /> : Icon && <Icon size={15} strokeWidth={1.75} />}
     </span>
   );
-}
-
-// a submenu takes focus only when opened from the keyboard or a click, hovering leaves it on the row
-function Submenu({
-  focus,
-  ...props
-}: Omit<MenuProps, 'placement'> & { anchor: HTMLElement; focus: boolean; onPicked: () => void }) {
-  useLayoutEffect(() => {
-    if (!focus) props.anchor.focus({ preventScroll: true });
-  }, [focus, props.anchor]);
-  return <Menu {...props} placement="right-start" />;
 }

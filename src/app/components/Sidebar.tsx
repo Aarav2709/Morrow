@@ -57,6 +57,7 @@ import {
   leaveSections,
   placeInSection,
   togglePageInSection,
+  updateSection,
   useSidebarSections,
 } from '../sidebarSections';
 import { useReviewLog } from '../review';
@@ -72,10 +73,14 @@ import { createPage, expandPage, movePage, toggleFavorite, trashPage } from '../
 import { getPreferences, setPreferences, SIDEBAR_GROUPS, usePreferences } from '../platform/preferences';
 import type { SidebarItem, SidebarModule } from '../platform/preferences';
 import { navigate, openPage, useActiveRoute } from '../router';
+import type { Route } from '../router';
+import { pointerPlace, showContextMenu } from '../contextMenu';
 import { openDialog, setUi, useUi } from '../ui';
 import { getSession, getState, run, useWorkspace } from '../workspace';
 import { Menu } from './Menu';
-import { pageMenuEntries } from './pageMenu';
+import type { MenuAnchor, MenuEntry } from './Menu';
+import { newPageEntries, treePageEntries } from './pageMenu';
+import { favoritesEntries, navItemEntries, pagesEntries, sectionEntries } from './sidebarMenus';
 import { Emoji } from './Emoji';
 import { Logo } from './primitives';
 import { PAGE_DRAG_TYPE } from '../editor/PageLink';
@@ -127,56 +132,24 @@ export function PageIcon({ page, open }: { page: PageMeta; open?: boolean }) {
   return <FileText {...props} />;
 }
 
-// the kinds of page a person can make from the sidebar or a page's menu
-export function newPageEntries(parentId: PageId | null) {
-  return [
-    { label: t('sidebar.page'), icon: FileText, onSelect: () => createPage({ parentId }) },
-    {
-      label: t('sidebar.folder'),
-      icon: Folder,
-      onSelect: () => createPage({ parentId, kind: 'folder' }),
-    },
-    {
-      label: t('sidebar.database'),
-      icon: Table2,
-      onSelect: () => createPage({ parentId, kind: 'database' }),
-    },
-    {
-      label: t('sidebar.canvas'),
-      icon: LayoutDashboard,
-      onSelect: () => createPage({ parentId, kind: 'canvas' }),
-    },
-    {
-      label: t('sidebar.mindMap'),
-      icon: Waypoints,
-      onSelect: () => createPage({ parentId, kind: 'mindmap' }),
-    },
-    {
-      label: t('sidebar.handwriting'),
-      icon: PenLine,
-      onSelect: () => createPage({ parentId, kind: 'handwriting' }),
-    },
-    {
-      label: t('sidebar.fromTemplate'),
-      icon: LayoutTemplate,
-      onSelect: () => openDialog({ kind: 'template', parentId }),
-    },
-  ];
-}
-
 function NavItem({
+  item,
   icon: Icon,
   label,
   active,
   onClick,
+  route,
   hint,
   count,
   badge,
 }: {
+  item: SidebarItem;
   icon: LucideIcon;
   label: string;
   active?: boolean;
   onClick: () => void;
+  // the view it opens, which its menu can open elsewhere
+  route?: Route;
   hint?: string;
   count?: number;
   // a count that asks to be looked at, such as unread notifications, in the accent rather than muted
@@ -188,6 +161,7 @@ function NavItem({
       className={`nav-item${active ? ' is-active' : ''}`}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
+      onContextMenu={(event) => showContextMenu(event, label, navItemEntries(item, label, route))}
     >
       <Icon size={16} strokeWidth={1.75} />
       <span className="nav-label">{label}</span>
@@ -202,11 +176,36 @@ function NavItem({
   );
 }
 
-// a section's name, which folds the section away and opens it again
-function SectionHeading({ name, open, onToggle }: { name: string; open: boolean; onToggle: () => void }) {
+// a section's name, which folds the section away and opens it again. a section of your own is renamed right here
+function SectionHeading({
+  name,
+  open,
+  onToggle,
+  menu,
+  onRename,
+}: {
+  name: string;
+  open: boolean;
+  onToggle: () => void;
+  menu: () => MenuEntry[];
+  // set while it is being renamed, called with nothing when that is given up
+  onRename?: (name: string | null) => void;
+}) {
+  if (onRename)
+    return (
+      <h2 className="sidebar-heading">
+        <NameInput label={t('settings.sidebar.sectionName')} value={name} onDone={onRename} />
+      </h2>
+    );
   return (
     <h2 className="sidebar-heading">
-      <button type="button" className="sidebar-fold" aria-expanded={open} onClick={onToggle}>
+      <button
+        type="button"
+        className="sidebar-fold"
+        aria-expanded={open}
+        onClick={onToggle}
+        onContextMenu={(event) => showContextMenu(event, name, menu())}
+      >
         <span className="sidebar-fold-name">{name}</span>
         <ChevronRight size={12} strokeWidth={2} className={open ? 'is-open' : ''} aria-hidden="true" />
       </button>
@@ -245,10 +244,20 @@ export function Sidebar() {
   // a page is renamed in its row, so every section is open while that goes on
   const renaming = useUi().renaming !== null;
   const isOpen = (section: string) => renaming || !prefs.foldedSections.includes(section);
-  const heading = (section: string, name: string) => (
+  const [renamingSection, setRenamingSection] = useState<string | null>(null);
+  const heading = (section: string, name: string, menu: () => MenuEntry[]) => (
     <SectionHeading
       name={name}
       open={isOpen(section)}
+      menu={menu}
+      {...(renamingSection === section
+        ? {
+            onRename: (next: string | null) => {
+              setRenamingSection(null);
+              if (next?.trim() && next.trim() !== name) void updateSection(section, { name: next.trim() });
+            },
+          }
+        : {})}
       onToggle={() => {
         const folded = getPreferences().foldedSections;
         setPreferences({
@@ -259,7 +268,7 @@ export function Sidebar() {
       }}
     />
   );
-  const [favoriteMenu, setFavoriteMenu] = useState<{ id: PageId; anchor: HTMLElement } | null>(null);
+  const [favoriteMenu, setFavoriteMenu] = useState<{ id: PageId; anchor: MenuAnchor } | null>(null);
   // templates have a section of their own rather than sitting among the pages
   const templatesPage = useMemo(() => findTemplatesPage(state), [state]);
   const templateCount = useMemo(() => listTemplates(state).length, [state]);
@@ -273,10 +282,12 @@ export function Sidebar() {
   const unread = useUnreadCount();
   const [newMenu, setNewMenu] = useState<HTMLElement | null>(null);
   const [vaultMenu, setVaultMenu] = useState<{
-    anchor: HTMLElement;
+    anchor: MenuAnchor;
     recent: Array<{ path: string; name: string; icon?: string | null; exists: boolean }>;
   } | null>(null);
   const location = getSession().location;
+  const openVaultMenu = (anchor: MenuAnchor) =>
+    void desktop?.vault?.state().then((vaults) => setVaultMenu({ anchor, recent: vaults.recent }));
   const { name: shownVaultName, icon: shownVaultIcon } = useVaultLook(location);
   // the journal is lit for its own view and for any daily note open
   const inJournal =
@@ -314,6 +325,7 @@ export function Sidebar() {
   const topItems: Record<TopItem, React.ReactNode> = {
     search: shown('search') && (
       <NavItem
+        item="search"
         icon={Search}
         label={t('common.search')}
         hint={shortcutOf('search')}
@@ -322,6 +334,8 @@ export function Sidebar() {
     ),
     home: (
       <NavItem
+        item="home"
+        route={{ name: 'home' }}
         icon={Home}
         label={t('settings.general.startPages.home')}
         active={route.name === 'home'}
@@ -331,6 +345,8 @@ export function Sidebar() {
     // daily notes live in a view of their own, which writes today's note with one click
     daily: shown('daily') && (
       <NavItem
+        item="daily"
+        route={{ name: 'journal' }}
         icon={BookOpen}
         label={t('journal.title')}
         active={inJournal}
@@ -339,6 +355,8 @@ export function Sidebar() {
     ),
     tasks: shown('tasks') && (
       <NavItem
+        item="tasks"
+        route={{ name: 'tasks' }}
         icon={CheckSquare}
         label={t('sidebar.tasks')}
         active={route.name === 'tasks'}
@@ -349,6 +367,8 @@ export function Sidebar() {
     // templates open a view of their own with a search, so dozens of them never crowd the sidebar
     templates: shown('templates') && (
       <NavItem
+        item="templates"
+        route={{ name: 'templates' }}
         icon={LayoutTemplate}
         label={t('dialogs.templates')}
         active={route.name === 'templates' || (!!templatesPage && activeId === templatesPage.id)}
@@ -358,6 +378,8 @@ export function Sidebar() {
     ),
     tags: shown('tags') && (
       <NavItem
+        item="tags"
+        route={{ name: 'tags' }}
         icon={Hash}
         label={t('sidebar.tags')}
         active={route.name === 'tags' || route.name === 'tag'}
@@ -367,6 +389,8 @@ export function Sidebar() {
     ),
     review: shown('review') && (
       <NavItem
+        item="review"
+        route={{ name: 'review' }}
         icon={GraduationCap}
         label={t('sidebar.review')}
         active={route.name === 'review'}
@@ -376,6 +400,8 @@ export function Sidebar() {
     ),
     graph: shown('graph') && (
       <NavItem
+        item="graph"
+        route={{ name: 'graph', focus: null }}
         icon={Network}
         label={t('sidebar.graph')}
         active={route.name === 'graph'}
@@ -384,6 +410,8 @@ export function Sidebar() {
     ),
     files: shown('files') && (
       <NavItem
+        item="files"
+        route={{ name: 'files' }}
         icon={Paperclip}
         label={t('files.title')}
         active={route.name === 'files'}
@@ -392,6 +420,7 @@ export function Sidebar() {
     ),
     assistant: prefs.assistant && (desktop?.assistant || desktop?.acp) && (
       <NavItem
+        item="assistant"
         icon={Sparkles}
         label={t('settings.sections.assistant')}
         active={prefs.assistantOpen || route.name === 'agent'}
@@ -409,7 +438,7 @@ export function Sidebar() {
   const sectionItems: Record<SectionItem, React.ReactNode> = {
     favorites: shown('favorites') && favorites.length > 0 && (
       <section className="sidebar-section" aria-label={t('sidebar.favorites')}>
-        {heading('favorites', t('sidebar.favorites'))}
+        {heading('favorites', t('sidebar.favorites'), favoritesEntries)}
         <ul className="flat-list" hidden={!isOpen('favorites')}>
           {favorites.map((page) => {
             return (
@@ -417,7 +446,7 @@ export function Sidebar() {
                 <button
                   type="button"
                   data-page-id={page.id}
-                  className={`tree-row flat${activeId === page.id ? ' is-active' : ''}${favoriteDrop?.id === page.id ? ` drop-${favoriteDrop.zone}` : ''}`}
+                  className={`tree-row flat${activeId === page.id ? ' is-active' : ''}${favoriteMenu?.id === page.id ? ' is-menu-open' : ''}${favoriteDrop?.id === page.id ? ` drop-${favoriteDrop.zone}` : ''}`}
                   onClick={go(() => openPage(page.id))}
                   draggable
                   onDragStart={(event) => {
@@ -453,7 +482,7 @@ export function Sidebar() {
                   // a favourite has the same menu as the page in the tree
                   onContextMenu={(event) => {
                     event.preventDefault();
-                    setFavoriteMenu({ id: page.id, anchor: event.currentTarget });
+                    setFavoriteMenu({ id: page.id, anchor: pointerPlace(event) });
                   }}
                 >
                   <span className="tree-icon">
@@ -514,7 +543,9 @@ export function Sidebar() {
               void addPageToSection(section.id, id);
             }}
           >
-            {heading(section.id, section.name)}
+            {heading(section.id, section.name, () =>
+              sectionEntries(section, () => setRenamingSection(section.id)),
+            )}
             {isOpen(section.id) && pages.length === 0 && (
               <p className="sidebar-section-hint">{t('sidebar.sectionEmpty')}</p>
             )}
@@ -558,7 +589,7 @@ export function Sidebar() {
         }}
       >
         <div className="sidebar-heading-row">
-          {heading('pages', t('sidebar.pagesHeading'))}
+          {heading('pages', t('sidebar.pagesHeading'), pagesEntries)}
           <button
             type="button"
             className="icon-button small"
@@ -585,10 +616,17 @@ export function Sidebar() {
   };
   const bottomItems: Record<BottomItem, React.ReactNode> = {
     import: shown('import') && (
-      <NavItem icon={FileUp} label={t('sidebar.import')} onClick={() => void importMarkdown()} />
+      <NavItem
+        item="import"
+        icon={FileUp}
+        label={t('sidebar.import')}
+        onClick={() => void importMarkdown()}
+      />
     ),
     archive: shown('archive') && (archiveCount > 0 || route.name === 'archive') && (
       <NavItem
+        item="archive"
+        route={{ name: 'archive' }}
         icon={Archive}
         label={t('sidebar.archive')}
         active={route.name === 'archive'}
@@ -599,6 +637,8 @@ export function Sidebar() {
     // the trash shows once something is in it
     trash: shown('trash') && (trashCount > 0 || route.name === 'trash') && (
       <NavItem
+        item="trash"
+        route={{ name: 'trash' }}
         icon={Trash2}
         label={t('sidebar.trash')}
         active={route.name === 'trash'}
@@ -608,6 +648,8 @@ export function Sidebar() {
     ),
     notifications: shown('notifications') && (
       <NavItem
+        item="notifications"
+        route={{ name: 'notifications' }}
         icon={Bell}
         label={t('sidebar.notifications')}
         active={route.name === 'notifications'}
@@ -616,7 +658,12 @@ export function Sidebar() {
       />
     ),
     settings: (
-      <NavItem icon={Settings} label={t('settings.title')} onClick={() => openDialog({ kind: 'settings' })} />
+      <NavItem
+        item="settings"
+        icon={Settings}
+        label={t('settings.title')}
+        onClick={() => openDialog({ kind: 'settings' })}
+      />
     ),
   };
 
@@ -633,9 +680,10 @@ export function Sidebar() {
             className="brand"
             aria-label={t('sidebar.switchVaultAria', { name: shownVaultName })}
             title={location}
-            onClick={(event) => {
-              const anchor = event.currentTarget;
-              void desktop?.vault?.state().then((vaults) => setVaultMenu({ anchor, recent: vaults.recent }));
+            onClick={(event) => openVaultMenu(event.currentTarget)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              openVaultMenu(pointerPlace(event));
             }}
           >
             {shownVaultIcon ? (
@@ -686,7 +734,13 @@ export function Sidebar() {
           ))}
       </nav>
 
-      <div className="sidebar-scroll">
+      <div
+        className="sidebar-scroll"
+        // the space around the pages is for the pages as a whole, a page or a heading took the click already
+        onContextMenu={(event) => {
+          if (!event.defaultPrevented) showContextMenu(event, t('sidebar.pagesHeading'), pagesEntries());
+        }}
+      >
         {order
           .filter((item) => inGroup('sections', item))
           .map((item) => (
@@ -705,7 +759,7 @@ export function Sidebar() {
         <Menu
           anchor={favoriteMenu.anchor}
           label={t('pageMenu.pageOptions')}
-          entries={pageMenuEntries(favoriteMenu.id, () => {
+          entries={treePageEntries(favoriteMenu.id, () => {
             // renaming happens in the tree, where the page is opened to it
             openPage(favoriteMenu.id);
             setUi({ renaming: favoriteMenu.id });
@@ -815,7 +869,7 @@ const PageTree = memo(function PageTree({
 }: TreeProps) {
   const ui = useUi();
   const [drop, setDrop] = useState<{ id: PageId; zone: DropZone } | null>(null);
-  const [menu, setMenu] = useState<{ id: PageId; anchor: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ id: PageId; anchor: MenuAnchor } | null>(null);
   const tree = useId();
   const treeRef = useRef<HTMLUListElement>(null);
   // how many subpages each folder shows, a journal of years opens with its latest days and the rest on request
@@ -1038,7 +1092,7 @@ const PageTree = memo(function PageTree({
         <Menu
           anchor={menu.anchor}
           label={t('pageMenu.pageOptions')}
-          entries={pageMenuEntries(menu.id, () => setUi({ renaming: menu.id }))}
+          entries={treePageEntries(menu.id, () => setUi({ renaming: menu.id }))}
           onClose={() => setMenu(null)}
         />
       )}
@@ -1057,7 +1111,7 @@ interface RowProps {
   dropZone: DropZone | null;
   menuOpen: boolean;
   onToggle: (id: PageId) => void;
-  onMenu: (anchor: HTMLElement) => void;
+  onMenu: (anchor: MenuAnchor) => void;
   onDragStart: () => void;
   onDragOverZone: (zone: DropZone) => boolean;
   onDragLeave: () => void;
@@ -1101,7 +1155,7 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
       }}
       onContextMenu={(event) => {
         event.preventDefault();
-        props.onMenu(event.currentTarget as HTMLElement);
+        props.onMenu(pointerPlace(event));
       }}
       onDragStart={(event) => {
         event.dataTransfer.setData(PAGE_DRAG_TYPE, page.id);
@@ -1187,20 +1241,41 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
 });
 
 function RenameInput({ page }: { page: PageMeta }) {
-  const [value, setValue] = useState(page.title);
+  return (
+    <NameInput
+      label={t('page.titleAria')}
+      value={page.title}
+      onDone={(title) => {
+        if (title !== null && title !== page.title)
+          run({ type: 'page.rename', id: page.id, title, now: Date.now() });
+        setUi({ renaming: null });
+        document.querySelector<HTMLElement>(`[role="treeitem"][data-page-id="${page.id}"]`)?.focus();
+      }}
+    />
+  );
+}
+
+// a name being changed where it shows, enter or leaving it keeps the new one and escape the old one
+function NameInput({
+  label,
+  value: before,
+  onDone,
+}: {
+  label: string;
+  value: string;
+  onDone: (name: string | null) => void;
+}) {
+  const [value, setValue] = useState(before);
   const done = useRef(false);
   const finish = (save: boolean) => {
     if (done.current) return;
     done.current = true;
-    if (save && value !== page.title)
-      run({ type: 'page.rename', id: page.id, title: value, now: Date.now() });
-    setUi({ renaming: null });
-    document.querySelector<HTMLElement>(`[role="treeitem"][data-page-id="${page.id}"]`)?.focus();
+    onDone(save ? value : null);
   };
   return (
     <input
       className="tree-rename"
-      aria-label={t('page.titleAria')}
+      aria-label={label}
       value={value}
       autoFocus
       onFocus={(event) => event.currentTarget.select()}

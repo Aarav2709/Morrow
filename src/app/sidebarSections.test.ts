@@ -6,6 +6,7 @@ import {
   leaveSections,
   placeInSection,
   removeSection,
+  restoreSection,
 } from './sidebarSections';
 
 const pagesOf = (name: string) => getSidebarSections().find((section) => section.name === name)!.pages;
@@ -32,5 +33,24 @@ describe('pages dragged between sections and Pages', () => {
     await leaveSections('plan');
     expect(pagesOf('Work')).toEqual(['notes']);
     expect(pagesOf('Home')).toEqual(['garden']);
+  });
+});
+
+describe('a deleted section', () => {
+  it('comes back in its place with its pages', async () => {
+    for (const section of getSidebarSections()) await removeSection(section.id);
+    await addSection('Reading', 'book');
+    await addSection('Work');
+    await addSection('Home');
+    const [reading, work] = getSidebarSections();
+    await removeSection(work!.id);
+    await removeSection(reading!.id);
+    expect(getSidebarSections().map((section) => section.name)).toEqual(['Home']);
+    await restoreSection(reading!, 0);
+    await restoreSection(work!, 1);
+    // asked for twice, it is still there once
+    await restoreSection(work!, 1);
+    expect(getSidebarSections().map((section) => section.name)).toEqual(['Reading', 'Work', 'Home']);
+    expect(pagesOf('Reading')).toEqual(['book']);
   });
 });

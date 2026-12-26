@@ -471,26 +471,16 @@ fn windows_languages() -> Vec<String> {
     languages
 }
 
+// asks chromium for something only its developer tools offer, and gives back its answer as json
 #[cfg(windows)]
-pub async fn print_to_pdf<R: Runtime>(window: &WebviewWindow<R>, path: &Path) -> Res<()> {
-    use base64::Engine;
+async fn devtools<R: Runtime>(
+    window: &WebviewWindow<R>,
+    method: &'static str,
+    params: serde_json::Value,
+) -> Res<String> {
     use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
     use windows_core::HSTRING;
-    // chromium's own printing, which also writes the page's headings as the pdf's bookmarks. a4 in inches,
-    // with the same margins as before, and backgrounds such as table headers
-    let params = serde_json::json!({
-        "paperWidth": 8.27,
-        "paperHeight": 11.69,
-        "marginTop": 0.6,
-        "marginBottom": 0.6,
-        "marginLeft": 0.6,
-        "marginRight": 0.6,
-        "printBackground": true,
-        "displayHeaderFooter": false,
-        "generateDocumentOutline": true,
-        "generateTaggedPDF": true,
-    })
-    .to_string();
+    let params = params.to_string();
     let (done, receive) = once::<Res<String>>();
     window
         .with_webview(move |webview| {
@@ -509,7 +499,7 @@ pub async fn print_to_pdf<R: Runtime>(window: &WebviewWindow<R>, path: &Path) ->
                 ));
                 unsafe {
                     core.CallDevToolsProtocolMethod(
-                        &HSTRING::from("Page.printToPDF"),
+                        &HSTRING::from(method),
                         &HSTRING::from(params.as_str()),
                         &handler,
                     )
@@ -520,7 +510,51 @@ pub async fn print_to_pdf<R: Runtime>(window: &WebviewWindow<R>, path: &Path) ->
             }
         })
         .map_err(|error| error.to_string())?;
-    let json = receive.await.map_err(|error| error.to_string())??;
+    receive.await.map_err(|error| error.to_string())?
+}
+
+// a paste where the cursor is, the way ctrl+v makes one. a page may not read the clipboard by itself, so the menu
+// of a right click asks for it here
+#[cfg(windows)]
+pub async fn paste<R: Runtime>(window: &WebviewWindow<R>) -> Res<()> {
+    let key = serde_json::json!({
+        "type": "rawKeyDown",
+        "key": "Unidentified",
+        "commands": ["Paste"],
+    });
+    devtools(window, "Input.dispatchKeyEvent", key)
+        .await
+        .map(|_| ())
+}
+
+#[cfg(target_os = "linux")]
+pub async fn paste<R: Runtime>(window: &WebviewWindow<R>) -> Res<()> {
+    window
+        .with_webview(|webview| {
+            use webkit2gtk::WebViewExt;
+            webview.inner().execute_editing_command("Paste");
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(windows)]
+pub async fn print_to_pdf<R: Runtime>(window: &WebviewWindow<R>, path: &Path) -> Res<()> {
+    use base64::Engine;
+    // chromium's own printing, which also writes the page's headings as the pdf's bookmarks. a4 in inches,
+    // with the same margins as before, and backgrounds such as table headers
+    let params = serde_json::json!({
+        "paperWidth": 8.27,
+        "paperHeight": 11.69,
+        "marginTop": 0.6,
+        "marginBottom": 0.6,
+        "marginLeft": 0.6,
+        "marginRight": 0.6,
+        "printBackground": true,
+        "displayHeaderFooter": false,
+        "generateDocumentOutline": true,
+        "generateTaggedPDF": true,
+    });
+    let json = devtools(window, "Page.printToPDF", params).await?;
     let reply: serde_json::Value =
         serde_json::from_str(&json).map_err(|error| error.to_string())?;
     let data = reply["data"]
@@ -587,6 +621,12 @@ pub async fn capture<R: Runtime>(
 // macos, android and ios: the system's own print dialog, which saves as pdf too
 #[cfg(not(any(target_os = "linux", windows)))]
 pub fn setup_webview<R: Runtime>(_window: &WebviewWindow<R>) {}
+
+// there the web view asks the person itself when a page wants to paste
+#[cfg(not(any(target_os = "linux", windows)))]
+pub async fn paste<R: Runtime>(_window: &WebviewWindow<R>) -> Res<()> {
+    Err("Pasting from a menu is not available on this system.".into())
+}
 
 #[cfg(not(any(target_os = "linux", windows)))]
 pub async fn print_to_pdf<R: Runtime>(_window: &WebviewWindow<R>, _path: &Path) -> Res<()> {

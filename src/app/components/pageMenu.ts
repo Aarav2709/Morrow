@@ -2,11 +2,14 @@ import {
   Archive,
   ArchiveRestore,
   ArrowRightLeft,
+  Columns2,
   Copy,
   Database,
   Eye,
   Folder,
   FolderOpen,
+  FolderPlus,
+  LayoutDashboard,
   Lock,
   LockOpen,
   Globe,
@@ -23,9 +26,12 @@ import {
   ListChecks,
   ListX,
   MoveHorizontal,
+  PanelTop,
   Pencil,
+  PenLine,
   Plus,
   Repeat2,
+  RotateCcw,
   Smile,
   Star,
   StarOff,
@@ -33,12 +39,16 @@ import {
   ListTree,
   ListPlus,
   Sheet,
+  SquareArrowOutUpRight,
+  Table2,
+  Waypoints,
 } from 'lucide-react';
 import { cardsInDeck, collectCards } from '../../core/flashcards';
 import { canBeFolder } from '../../core/commands';
 import type { PageId } from '../../core/model';
 import {
   createPage,
+  deleteForever,
   duplicatePage,
   exportPageDocx,
   exportPageHtml,
@@ -46,6 +56,7 @@ import {
   exportPagePdf,
   importCsvIntoDatabase,
   publishSite,
+  restorePage,
   revealPage,
   saveAsTemplate,
   setArchived,
@@ -63,9 +74,11 @@ import {
   setPreferences,
   toggleOutline,
 } from '../platform/preferences';
-import { navigate, openPage } from '../router';
+import { navigate, openPage, routeHash } from '../router';
+import { hasRoomBeside, openBeside, openTab } from '../tabs';
 import { getUi, openDialog, setUi } from '../ui';
-import { childrenOf } from '../../core/tree';
+import { childrenOf, isEffectivelyTrashed } from '../../core/tree';
+import { openRow } from '../openRow';
 import { requestCanvasImage } from '../canvasImage';
 import { getSession, getState, run } from '../workspace';
 import { t } from '../i18n';
@@ -73,13 +86,134 @@ import type { MenuEntry } from './Menu';
 import { menuGroup } from './menuGroup';
 import { addSection, getSidebarSections, togglePageInSection } from '../sidebarSections';
 
+// the kinds of page a person can make from the sidebar or a page's menu
+export function newPageEntries(parentId: PageId | null): MenuEntry[] {
+  return [
+    { label: t('sidebar.page'), icon: FileText, onSelect: () => createPage({ parentId }) },
+    {
+      label: t('sidebar.folder'),
+      icon: Folder,
+      onSelect: () => createPage({ parentId, kind: 'folder' }),
+    },
+    ...otherPageEntries(parentId),
+  ];
+}
+
+function otherPageEntries(parentId: PageId | null): MenuEntry[] {
+  return [
+    {
+      label: t('sidebar.database'),
+      icon: Table2,
+      onSelect: () => createPage({ parentId, kind: 'database' }),
+    },
+    {
+      label: t('sidebar.canvas'),
+      icon: LayoutDashboard,
+      onSelect: () => createPage({ parentId, kind: 'canvas' }),
+    },
+    {
+      label: t('sidebar.mindMap'),
+      icon: Waypoints,
+      onSelect: () => createPage({ parentId, kind: 'mindmap' }),
+    },
+    {
+      label: t('sidebar.handwriting'),
+      icon: PenLine,
+      onSelect: () => createPage({ parentId, kind: 'handwriting' }),
+    },
+    {
+      label: t('sidebar.fromTemplate'),
+      icon: LayoutTemplate,
+      onSelect: () => openDialog({ kind: 'template', parentId }),
+    },
+  ];
+}
+
+// a page and a folder at hand and the other kinds behind one more row, for a folder and for the pages as a whole
+export function newInsideEntries(parentId: PageId | null): MenuEntry[] {
+  return [
+    { label: t('pageMenu.newPage'), icon: Plus, onSelect: () => createPage({ parentId }) },
+    {
+      label: t('pageMenu.newFolder'),
+      icon: FolderPlus,
+      onSelect: () => createPage({ parentId, kind: 'folder' }),
+    },
+    { label: t('pageMenu.newOther'), icon: LayoutDashboard, submenu: otherPageEntries(parentId) },
+  ];
+}
+
+// the other places a page or a view can open in
+export function openElsewhereEntries(hash: string): MenuEntry[] {
+  return [
+    { label: t('pageMenu.openInNewTab'), icon: PanelTop, onSelect: () => openTab(hash) },
+    ...(hasRoomBeside()
+      ? [{ label: t('tabs.openSplit'), icon: Columns2, onSelect: () => openBeside(hash) }]
+      : []),
+  ];
+}
+
+// the menu of a page in the sidebar, where a click already opens it. a folder has nothing of its own to open
+export function treePageEntries(pageId: PageId, rename: () => void): MenuEntry[] {
+  const page = getState().pages[pageId];
+  if (!page) return [];
+  return [
+    ...(page.kind === 'folder'
+      ? []
+      : [
+          ...openElsewhereEntries(routeHash({ name: 'page', id: pageId, find: null })),
+          { separator: true as const },
+        ]),
+    ...pageMenuEntries(pageId, rename),
+  ];
+}
+
+// the menu of a page anywhere else it is shown, such as a link, a card or a row
+export function placedPageEntries(pageId: PageId): MenuEntry[] {
+  const { pages } = getState();
+  const page = pages[pageId];
+  if (!page) return [];
+  const open: MenuEntry[] =
+    page.kind === 'folder'
+      ? []
+      : [{ label: t('common.open'), icon: SquareArrowOutUpRight, onSelect: () => openRow(pageId) }];
+  if (page.trashedAt !== null)
+    return [
+      ...open,
+      { separator: true },
+      { label: t('trash.restore'), icon: RotateCcw, onSelect: () => restorePage(pageId) },
+      {
+        label: t('trash.deleteForever'),
+        icon: Trash2,
+        danger: true,
+        onSelect: () => deleteForever(pageId),
+      },
+    ];
+  if (isEffectivelyTrashed(pages, pageId)) return open;
+  return [
+    ...open,
+    // its title is where a page is renamed when it is not in the sidebar's tree
+    ...treePageEntries(pageId, () => {
+      openPage(pageId);
+      setUi({ focusTitle: pageId });
+    }),
+  ];
+}
+
 // one menu definition for the sidebar row and the page header
 export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[] {
   const page = getState().pages[pageId];
   if (!page) return [];
   // what is used now and then sits behind one row for its kind, so the menu stays short enough to scan
   return [
-    { label: t('pageMenu.addSubpage'), icon: Plus, onSelect: () => createPage({ parentId: pageId }) },
+    ...(page.kind === 'folder'
+      ? [...newInsideEntries(pageId), { separator: true as const }]
+      : [
+          {
+            label: page.kind === 'database' ? t('pageMenu.addRow') : t('pageMenu.addSubpage'),
+            icon: Plus,
+            onSelect: () => createPage({ parentId: pageId }),
+          },
+        ]),
     { label: t('pageMenu.rename'), icon: Pencil, shortcut: 'F2', onSelect: rename },
     {
       label: page.icon ? t('pageMenu.changeIcon') : t('pageMenu.addIcon'),

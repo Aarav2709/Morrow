@@ -257,6 +257,9 @@ export function showInSide(hash: string, replace = false): void {
   updateActive((item) => ({ ...item, side: visit(item.side!, hash, replace) }));
 }
 
+// a small screen has no room for two pages beside each other
+export const hasRoomBeside = (): boolean => !matchMedia('(max-width: 800px)').matches;
+
 // splits the tab, the new side shows the given place and becomes where navigation goes
 export function openSide(hash = activeHash()): void {
   updateActive((item) => ({ ...item, side: { hash, back: [], forward: [] } }), { pane: 'side' });

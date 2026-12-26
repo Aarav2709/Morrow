@@ -85,13 +85,14 @@ import { newId, pickFiles, saveFile } from '../../platform/files';
 import { eventsToIcs, parseIcs } from '../../../core/ics';
 import { toast } from '../../ui';
 import { openRow } from '../../openRow';
+import { pointerPlace } from '../../contextMenu';
 import { openPage } from '../../router';
 import { createRowFromTemplate, newDatabaseTemplate, trashRows } from '../../operations';
 import { databaseTemplates, defaultTemplate } from '../../../core/templates';
 import { getState, run, useWorkspace } from '../../workspace';
 import { usePreferences } from '../../platform/preferences';
 import { Menu } from '../Menu';
-import type { MenuEntry } from '../Menu';
+import type { MenuAnchor, MenuEntry } from '../Menu';
 import { Popover } from '../Popover';
 import { Switch } from '../primitives';
 import { Emoji } from '../Emoji';
@@ -174,7 +175,7 @@ export function DatabaseView({
     () => (view ? visibleRows(allRows, view, database) : allRows),
     [allRows, view, database],
   );
-  const [tabMenu, setTabMenu] = useState<{ view: ViewDef; anchor: HTMLElement } | null>(null);
+  const [tabMenu, setTabMenu] = useState<{ view: ViewDef; anchor: MenuAnchor } | null>(null);
   const [movingView, setMovingView] = useState<string | null>(null);
   const [addMenu, setAddMenu] = useState<HTMLElement | null>(null);
   const selectionScope = `${page.id}:${view?.id ?? ''}`;
@@ -303,7 +304,7 @@ export function DatabaseView({
               onContextMenu={(event) => {
                 if (!editable) return;
                 event.preventDefault();
-                setTabMenu({ view: candidate, anchor: event.currentTarget });
+                setTabMenu({ view: candidate, anchor: pointerPlace(event) });
               }}
               onDoubleClick={(event) =>
                 editable && setTabMenu({ view: candidate, anchor: event.currentTarget })
@@ -691,7 +692,7 @@ function ViewSettings({
   dbId: PageId;
   database: DatabaseDef;
   view: ViewDef;
-  anchor: HTMLElement;
+  anchor: MenuAnchor;
   onClose: () => void;
 }) {
   const state = useWorkspace();
@@ -1689,6 +1690,7 @@ function RowTitle({
       <button
         type="button"
         className="icon-button tiny db-open"
+        data-page-id={row.id}
         aria-label={t('database.openTitle', { title: displayTitle(row) })}
         title={t('common.open')}
         onClick={() => openRow(row.id)}
@@ -2336,6 +2338,7 @@ function Card({
       type="button"
       className={`db-card${wrap ? '' : ' is-clipped'}${tint?.row ? ' has-tint' : ''}`}
       style={tintStyle(tint?.row)}
+      data-page-id={row.id}
       onClick={() => openRow(row.id)}
     >
       {cover && (
@@ -2643,6 +2646,7 @@ function CalendarView({ dbId, database, view, rows, editable }: Omit<ViewProps, 
                   }}
                   // a drag let go outside the calendar leaves no day behind for the next one
                   onDragEnd={() => (draggedFrom.current = null)}
+                  data-page-id={row.id}
                   onClick={() => openRow(row.id)}
                 >
                   {(() => {
@@ -2697,6 +2701,7 @@ function ListView({
               type="button"
               className={`link-row${tint?.row ? ' has-tint' : ''}`}
               style={tintStyle(tint?.row)}
+              data-page-id={row.id}
               onClick={() => openRow(row.id)}
             >
               <span className="tree-icon">

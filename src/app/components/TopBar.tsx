@@ -276,6 +276,7 @@ export function TopBar({
                   <button
                     type="button"
                     className="crumb"
+                    data-page-id={ancestor.id}
                     title={displayTitle(ancestor)}
                     onClick={() => openPage(ancestor.id)}
                   >

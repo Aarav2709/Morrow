@@ -92,6 +92,12 @@ export function removeSection(id: string): Promise<void> {
   return save(sections.filter((section) => section.id !== id));
 }
 
+// a section deleted a moment ago, back in its place with the pages it had
+export function restoreSection(section: SidebarSection, index: number): Promise<void> {
+  if (sections.some((item) => item.id === section.id)) return Promise.resolve();
+  return save([...sections.slice(0, index), section, ...sections.slice(index)]);
+}
+
 export function moveSection(id: string, by: -1 | 1): Promise<void> {
   const index = sections.findIndex((section) => section.id === id);
   const to = index + by;

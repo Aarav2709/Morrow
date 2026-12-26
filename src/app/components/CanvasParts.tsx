@@ -70,7 +70,7 @@ export function PagePicker({
   onClose,
   onPick,
 }: {
-  anchor: HTMLElement;
+  anchor: HTMLElement | DOMRect;
   exclude: PageId;
   onClose: () => void;
   onPick: (id: PageId) => void;

@@ -82,7 +82,7 @@ import { colourSwatch } from '../components/TagColorMenu';
 import { t } from '../i18n';
 import type { MenuEntry } from '../components/Menu';
 import { copyImageFile, downloadFile } from '../platform/attachments';
-import { copyText, desktop, openExternal } from '../platform/desktop';
+import { copyText, desktop, isMac, openExternal } from '../platform/desktop';
 import { attachSelection } from '../assistant/selection';
 import { pickFiles } from '../platform/files';
 import { foldSection } from './foldSection';
@@ -220,8 +220,19 @@ export function LinkInput({ editor, onDone }: { editor: Editor; onDone: () => vo
 // formatting bar stays away until the next left click or key
 const rightClicked = new WeakSet<Editor>();
 export function noteMouseButton(editor: Editor, event: MouseEvent | KeyboardEvent): void {
-  if (event instanceof MouseEvent && event.button === 2) rightClicked.add(editor);
+  if (event instanceof MouseEvent && (event.button === 2 || (isMac && event.ctrlKey)))
+    rightClicked.add(editor);
   else rightClicked.delete(editor);
+}
+export const wasRightClicked = (editor: Editor): boolean => rightClicked.has(editor);
+
+// the bar over the picked words after all, open on one of its panels, for the menu of a right click
+export function showFormattingFor(editor: Editor, panel: 'morrow:edit-link' | 'morrow:colour'): void {
+  rightClicked.delete(editor);
+  dismissedFormatting.delete(editor);
+  editor.view.focus();
+  editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false).setMeta('formattingMenu', 'show'));
+  editor.view.dom.dispatchEvent(new Event(panel));
 }
 
 // bubble menu props must keep their identity, new objects make tiptap dispatch and rerender in a loop
@@ -265,6 +276,8 @@ function dismissWithEscape(editor: Editor, formattingShown: boolean): boolean {
   return true;
 }
 const showLink: BubbleMenuProps['shouldShow'] = ({ editor, view, from, to }) => {
+  // the menu of a right click has everything the card does
+  if (rightClicked.has(editor)) return false;
   const start = from === to && editor.isActive('link') ? linkStart(editor) : null;
   const dismissed = dismissedLinks.get(editor);
   if (dismissed !== undefined && dismissed !== start) dismissedLinks.delete(editor);
@@ -678,7 +691,7 @@ function HeadingPanel({ editor, onDone }: { editor: Editor; onDone: () => void }
 }
 
 // a comment is not a way the words look, it stays on them
-function clearFormatting(editor: Editor): void {
+export function clearFormatting(editor: Editor): void {
   const { tr, selection, schema } = editor.state;
   for (const { $from, $to } of selection.ranges)
     for (const type of Object.values(schema.marks))
@@ -698,7 +711,7 @@ export function toEquation(editor: Editor): void {
 }
 
 // the blocks the selected words are in, for the turn into menu the toolbar opens
-function selectionBlocks(editor: Editor): Omit<BlockMenuRequest, 'rect'> | null {
+export function selectionBlocks(editor: Editor): Omit<BlockMenuRequest, 'rect'> | null {
   const { $from } = editor.state.selection;
   if ($from.depth < 1) return null;
   // words across several items or lines turn them all
@@ -1315,17 +1328,12 @@ function currentKind(editor: Editor, pos: number): { kind: string; level: number
 
 const HEADING_ICONS: LucideIcon[] = [Heading1, Heading2, Heading3, Heading4, Heading5, Heading6];
 
-export function BlockMenu({
-  editor,
-  request,
-  pageTitle,
-  onClose,
-}: {
-  editor: Editor;
-  request: BlockMenuRequest;
-  pageTitle: string;
-  onClose: () => void;
-}) {
+// what can be done with a block or several: what it can turn into, and everything else
+export function blockMenuEntries(
+  editor: Editor,
+  request: BlockMenuRequest,
+  pageTitle: string,
+): { turnInto: MenuEntry[]; rest: MenuEntry[]; all: MenuEntry[] } {
   const picked = request.range ? [request.range] : selectedBlocks(editor.state);
   // opened on one of several picked blocks it is for all of them
   const ranges = picked.some(({ from, to }) => request.pos >= from && request.pos < to) ? picked : null;
@@ -1913,15 +1921,33 @@ export function BlockMenu({
     (entry) => 'heading' in entry && entry.heading === t('editor.turnInto'),
   );
   const afterTurnInto = entries.findIndex((entry, index) => index > firstTurnInto && 'separator' in entry);
-  const shown = textual
-    ? entries
-    : entries.filter((_entry, index) => index < firstTurnInto || index > afterTurnInto);
+  const rest = entries.filter((_entry, index) => index < firstTurnInto || index > afterTurnInto);
+  return {
+    turnInto: textual ? entries.slice(firstTurnInto + 1, afterTurnInto) : [],
+    rest,
+    all: textual ? entries : rest,
+  };
+}
+
+export function BlockMenu({
+  editor,
+  request,
+  pageTitle,
+  onClose,
+}: {
+  editor: Editor;
+  request: BlockMenuRequest;
+  pageTitle: string;
+  onClose: () => void;
+}) {
   return (
     <Menu
       anchor={request.rect}
-      entries={shown}
+      entries={blockMenuEntries(editor, request, pageTitle).all}
       onClose={onClose}
-      placement="left-start"
+      // beside the handle, or right at the pointer
+      placement={request.rect.width === 0 ? 'bottom-start' : 'left-start'}
+      takesFocus={false}
       label={t('editor.blockOptions')}
     />
   );

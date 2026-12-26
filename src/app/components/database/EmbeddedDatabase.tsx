@@ -30,7 +30,12 @@ export function EmbeddedDatabase({
   return (
     <div className="inline-database">
       <div className="inline-database-head">
-        <button type="button" className="inline-database-title" onClick={() => openPage(page.id)}>
+        <button
+          type="button"
+          className="inline-database-title"
+          data-page-id={page.id}
+          onClick={() => openPage(page.id)}
+        >
           <PageIcon page={page} />
           <span>{displayTitle(page)}</span>
         </button>

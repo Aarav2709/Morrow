@@ -21,7 +21,6 @@ import { dateKey, parseDateKey } from '../../core/daily';
 import {
   Bell,
   BellOff,
-  BookPlus,
   CalendarCog,
   CalendarDays,
   CalendarRange,
@@ -38,8 +37,9 @@ import { CODE_LANGUAGES, codeLanguageName, setCodeLanguage } from './Extras';
 import { Lightbox, picturesIn } from './Lightbox';
 import type { LightboxPicture } from './Lightbox';
 import { SyncedBlock } from './SyncedBlock';
-import { forgetSpelling, misspelledAt, ownSpelling } from './Spelling';
-import { desktop } from '../platform/desktop';
+import { pastesWordsOnly } from './clipboard';
+import { keepsPicked, rightClickOn, TextMenu } from './TextMenu';
+import type { TextMenuRequest } from './TextMenu';
 import { usePreferences } from '../platform/preferences';
 import { Menu } from '../components/Menu';
 import type { MenuEntry } from '../components/Menu';
@@ -514,17 +514,21 @@ function typedLink(query: string): PickerOption | null {
 export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onDirty, onReady }: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [blockMenu, setBlockMenu] = useState<BlockMenuRequest | null>(null);
+  const [textMenu, setTextMenu] = useState<TextMenuRequest | null>(null);
   // the blocks a menu was opened for can be deleted from the keyboard while it is open, then it closes
+  const menuOpen = blockMenu !== null || textMenu !== null;
   useEffect(() => {
-    if (!editor || !blockMenu) return;
+    if (!editor || !menuOpen) return;
     const close = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged) setBlockMenu(null);
+      if (!transaction.docChanged) return;
+      setBlockMenu(null);
+      setTextMenu(null);
     };
     editor.on('transaction', close);
     return () => {
       editor.off('transaction', close);
     };
-  }, [editor, blockMenu]);
+  }, [editor, menuOpen]);
   const [dateMenu, setDateMenu] = useState<{
     date: Date;
     anchor: HTMLElement;
@@ -557,13 +561,6 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   } | null>(null);
   // a button block's gear opens its steps beside it
   const [buttonSettings, setButtonSettings] = useState<{ pos: number; anchor: HTMLElement } | null>(null);
-  const [spellMenu, setSpellMenu] = useState<{
-    word: string;
-    from: number;
-    to: number;
-    rect: DOMRect;
-    suggestions: string[] | null;
-  } | null>(null);
   // the find bar opens with the words picked on the page, n changes so pressing it again refills it
   const [finding, setFinding] = useState<{ text: string; n: number } | null>(null);
   const pane = usePane();
@@ -659,7 +656,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
       return pages[id] && !isEffectivelyTrashed(pages, id) ? displayTitle(pages[id]) : null;
     };
 
-    const instance = new Editor({
+    const instance: Editor = new Editor({
       extensions: [
         ...createExtensions({
           getTitle: titleOf,
@@ -715,42 +712,29 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
         handleDOMEvents: {
           mousedown: (_view, event) => {
             noteMouseButton(instance, event);
-            return false;
+            return keepsPicked(instance, event);
           },
           keydown: (_view, event) => {
             noteMouseButton(instance, event);
             return false;
           },
-          // right click on a picture shows the same options as its handle, with copy and open
-          contextmenu: (view, event) => {
-            const misspelled = ownSpelling() ? misspelledAt(view, event) : null;
-            if (misspelled) {
+          contextmenu: (_view, event) => {
+            // a date has one menu, whichever button opens it
+            const date =
+              event.target instanceof Element && event.target.closest<HTMLElement>('.date-mention');
+            if (date) {
               event.preventDefault();
-              setSpellMenu({
-                ...misspelled,
-                rect: new DOMRect(event.clientX, event.clientY, 0, 0),
-                suggestions: null,
-              });
-              void desktop
-                ?.spellSuggest?.(misspelled.word)
-                .then((suggestions) =>
-                  setSpellMenu((current) =>
-                    current?.from === misspelled.from ? { ...current, suggestions } : current,
-                  ),
-                );
+              date.click();
               return true;
             }
-            if (!(event.target instanceof Element) || !event.target.closest('.image-block')) return false;
-            const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
-            const node = at && at.inside >= 0 ? view.state.doc.nodeAt(at.inside) : null;
-            if (!at || node?.type.name !== 'image') return false;
+            const click = rightClickOn(instance, event);
+            if (!click) return false;
             event.preventDefault();
-            setBlockMenu({
-              pos: at.inside,
-              rect: new DOMRect(event.clientX, event.clientY, 0, 0),
-            });
+            if ('block' in click) setBlockMenu(click.block);
+            else setTextMenu(click.text);
             return true;
           },
+          paste: (view, event) => pastesWordsOnly(view, event),
         },
         handleClickOn: (_view, _pos, node, _nodePos, event) => {
           // ctrl or cmd click follows links like a browser would, a page opening in a tab behind this one
@@ -786,6 +770,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
       setFocusedEditor(null);
       setEditor(null);
       setBlockMenu(null);
+      setTextMenu(null);
       // menus unregister their plugins during the same unmount, destroy once they are done
       setTimeout(() => instance.destroy(), 0);
     };
@@ -1135,32 +1120,13 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
       {viewing && (
         <Lightbox pictures={viewing.pictures} start={viewing.start} onClose={() => setViewing(null)} />
       )}
-      {spellMenu && (
-        <Menu
-          anchor={spellMenu.rect}
-          label={t('editor.spelling.menu')}
-          onClose={() => setSpellMenu(null)}
-          entries={[
-            ...(spellMenu.suggestions === null
-              ? [{ label: t('editor.spelling.looking'), disabled: true, onSelect: () => {} }]
-              : spellMenu.suggestions.length === 0
-                ? [{ label: t('editor.spelling.none'), disabled: true, onSelect: () => {} }]
-                : spellMenu.suggestions.map((suggestion) => ({
-                    label: suggestion,
-                    onSelect: () => {
-                      const { from, to, word } = spellMenu;
-                      if (editor.state.doc.textBetween(from, to) !== word) return;
-                      editor.chain().focus().insertContentAt({ from, to }, suggestion).run();
-                    },
-                  }))),
-            { separator: true as const },
-            {
-              label: t('editor.spelling.add', { word: spellMenu.word }),
-              icon: BookPlus,
-              onSelect: () =>
-                void desktop?.spellAdd?.(spellMenu.word).then(() => forgetSpelling(spellMenu.word)),
-            },
-          ]}
+      {textMenu && (
+        <TextMenu
+          editor={editor}
+          pageId={pageId}
+          pageTitle={displayTitle(getState().pages[pageId])}
+          request={textMenu}
+          onClose={() => setTextMenu(null)}
         />
       )}
       {datePicker && (

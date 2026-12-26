@@ -129,7 +129,7 @@ export function TagView({ tag }: { tag: string }) {
 function PageRow({ page, path }: { page: PageMeta; path: string }) {
   return (
     <li>
-      <button type="button" className="link-row" onClick={() => openPage(page.id)}>
+      <button type="button" className="link-row" data-page-id={page.id} onClick={() => openPage(page.id)}>
         <span className="tree-icon">
           <PageIcon page={page} />
         </span>

@@ -12,6 +12,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageView } from './components/PageView';
 import { Toasts } from './components/primitives';
 import { TabBar } from './components/TabBar';
+import { ContextMenu } from './components/ContextMenu';
 import { SearchView } from './components/SearchView';
 import { Sidebar } from './components/Sidebar';
 import { HomeView } from './components/Home';
@@ -745,6 +746,7 @@ export function App() {
         </Suspense>
       )}
       {ui.palette && <CommandPalette key={ui.paletteForSide ? 'side' : 'main'} />}
+      <ContextMenu />
       <Dialogs />
       <Toasts />
       <ZoomLevel />

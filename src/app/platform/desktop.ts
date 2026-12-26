@@ -451,6 +451,8 @@ export interface DesktopBridge {
   ): Promise<{ ok: true; path: string } | { ok: false; error: string | null }>;
   copyText(text: string): Promise<boolean> | void;
   copyRich?(text: string, html: string): Promise<boolean>;
+  // pastes where the cursor is, for a menu. missing where the web view lets a page do that itself
+  paste?(): Promise<void>;
   // pictures, sound and video copied in the file manager, which the web view only names
   clipboardFiles?(): Promise<File[]>;
   // a link or words another app shared with morrow on a phone, once

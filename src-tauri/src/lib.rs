@@ -481,6 +481,11 @@ fn copy_text<R: Runtime>(app: AppHandle<R>, text: String) -> bool {
     app.clipboard().write_text(text).is_ok()
 }
 
+#[tauri::command]
+async fn paste_here<R: Runtime>(window: WebviewWindow<R>) -> Res<()> {
+    native::paste(&window).await
+}
+
 const CLIPBOARD_MEDIA: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif", "mp3", "wav", "ogg", "m4a", "flac",
     "mp4", "webm", "mov", "m4v", "pdf",
@@ -2273,6 +2278,7 @@ pub fn run() {
             open_external,
             copy_text,
             copy_rich,
+            paste_here,
             clipboard_files,
             read_clipboard_file,
             read_pasted_picture,
