@@ -1,20 +1,12 @@
-import {
-  forceCenter,
-  forceCollide,
-  forceLink,
-  forceManyBody,
-  forceSimulation,
-  forceX,
-  forceY,
-} from 'd3-force';
-import type { Simulation, SimulationLinkDatum, SimulationNodeDatum } from 'd3-force';
+import type { SimulationLinkDatum, SimulationNodeDatum } from 'd3-force';
 import { Maximize, Network, Play, Plus, RotateCcw, SlidersHorizontal, Square, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { buildGraph, DEFAULT_GRAPH_OPTIONS } from '../../core/graph';
-import type { GraphLink, GraphNode, GraphOptions } from '../../core/graph';
+import { buildGraph, DEFAULT_GRAPH_OPTIONS, sameGraph } from '../../core/graph';
+import type { Graph, GraphLink, GraphNode, GraphOptions } from '../../core/graph';
 import { COLORS, displayTitle } from '../../core/model';
 import type { ColorName, PageId } from '../../core/model';
 import { foldText, pageFilter } from '../../core/search';
+import { around, layOutGraph } from '../graphLayout';
 import { colorLabel } from '../i18n/labels';
 import { createPage } from '../operations';
 import { desktop } from '../platform/desktop';
@@ -59,8 +51,6 @@ const LOOK_DEFAULTS: GraphLook = {
   linkStrength: 0.6,
   linkDistance: 0.5,
 };
-// the middle of a slider is as it was designed, its ends a quarter and four times that
-const around = (value: number, middle: number) => middle * 4 ** (value * 2 - 1);
 
 // pages found by a filter, in a colour of their own. the first one that fits a page gives it its colour
 interface GraphGroup {
@@ -126,6 +116,24 @@ function themeColors(element: HTMLElement) {
   };
 }
 
+// how a graph was when it was last left, by the page it was around, so it opens again the way it was. heat
+// is how far it was from coming to rest
+interface GraphMemory {
+  graph: Graph | null;
+  places: Map<string, { x: number; y: number }>;
+  view: { x: number; y: number; k: number };
+  heat: number;
+}
+const memories = new Map<PageId | null, GraphMemory>();
+function memoryOf(focus: PageId | null): GraphMemory {
+  let memory = memories.get(focus);
+  if (!memory) {
+    memory = { graph: null, places: new Map(), view: { x: 0, y: 0, k: 1 }, heat: 1 };
+    memories.set(focus, memory);
+  }
+  return memory;
+}
+
 const GROUP_COLORS: readonly ColorName[] = [
   'blue',
   'orange',
@@ -144,10 +152,14 @@ export function GraphView({ focus }: { focus: PageId | null }) {
   const filter = useDeferredValue(saved.filter);
   const [query, setQuery] = useState('');
   const [playing, setPlaying] = useState(false);
-  const graph = useMemo(
+  const built = useMemo(
     () => buildGraph(state, { tags, files, missing, hierarchy, orphans, depth, filter, focus }),
     [state, tags, files, missing, hierarchy, orphans, depth, filter, focus],
   );
+  // a page being written changes the vault with every pause, though hardly ever the graph. it stays the one
+  // it was then, so it is not set moving again
+  const [graph, setGraph] = useState(built);
+  if (built !== graph && !sameGraph(built, graph)) setGraph(built);
   const colorOf = useMemo(() => {
     const colors = new Map<string, ColorName>();
     for (const group of [...groups].reverse()) {
@@ -169,9 +181,6 @@ export function GraphView({ focus }: { focus: PageId | null }) {
   const engine = useRef<{ redraw: () => void; reshape: () => void; fit: () => void; play: () => () => void }>(
     null,
   );
-  // where everything was, so switching something on moves the rest as little as possible
-  const places = useRef(new Map<string, { x: number; y: number }>());
-  const lastView = useRef({ x: 0, y: 0, k: 1 });
   useEffect(() => {
     const before = live.current.look;
     live.current = { look, query, colorOf };
@@ -196,7 +205,9 @@ export function GraphView({ focus }: { focus: PageId | null }) {
     const context = canvas.getContext('2d');
     if (!context) return;
     const colors = themeColors(wrap);
-    const known = places.current;
+    // where everything was, so switching something on moves the rest as little as possible
+    const memory = memoryOf(focus);
+    const known = memory.places;
     const settled = graph.nodes.filter((node) => known.has(node.id)).length;
     const allNodes: SimNode[] = graph.nodes.map((node) => ({ ...node, ...known.get(node.id) }));
     const allLinks: SimLink[] = graph.links.map((link) => ({ ...link }));
@@ -210,9 +221,10 @@ export function GraphView({ focus }: { focus: PageId | null }) {
 
     let width = 0;
     let height = 0;
-    let view = lastView.current;
+    let view = memory.view;
     let hover: SimNode | null = null;
     let dragging: SimNode | null = null;
+    let from = { x: 0, y: 0 };
     let panning: { x: number; y: number; vx: number; vy: number } | null = null;
     let moved = false;
     let frame = 0;
@@ -228,7 +240,7 @@ export function GraphView({ focus }: { focus: PageId | null }) {
 
     const draw = () => {
       frame = 0;
-      lastView.current = view;
+      memory.view = view;
       const { look, colorOf } = live.current;
       const folded = foldText(live.current.query.trim());
       const matches = (node: SimNode) => !folded || foldText(node.label).includes(folded);
@@ -350,28 +362,14 @@ export function GraphView({ focus }: { focus: PageId | null }) {
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
 
-    const linkForce = forceLink<SimNode, SimLink>(links).id((node) => node.id);
-    const charge = forceManyBody<SimNode>();
-    const pull = [forceX<SimNode>(0), forceY<SimNode>(0)] as const;
-    const collide = forceCollide<SimNode>((node) => radius(node) + 4);
-    const shape = () => {
-      const { look } = live.current;
-      linkForce.distance(around(look.linkDistance, 50)).strength(look.linkStrength);
-      charge.strength(-around(look.repel, 90)).distanceMax(around(look.repel, 400));
-      for (const force of pull) force.strength(around(look.center, 0.04));
-      collide.radius((node) => radius(node) + 4);
-    };
-    shape();
-    const simulation: Simulation<SimNode, SimLink> = forceSimulation(nodes)
-      .force('link', linkForce)
-      .force('charge', charge)
-      .force('center', forceCenter(0, 0))
-      .force('x', pull[0])
-      .force('y', pull[1])
-      .force('collide', collide)
-      .on('tick', schedule);
-    // a graph that is mostly where it was only settles, it does not fly apart again
-    if (settled > allNodes.length / 2) simulation.alpha(settled === allNodes.length ? 0.1 : 0.4);
+    const layout = layOutGraph(nodes, links, radius, () => live.current.look);
+    const simulation = layout.simulation.on('tick', schedule);
+    if (settled === 0) layout.begin(200);
+    // the same graph again goes on where it was, at rest if it was
+    else if (memory.graph && sameGraph(memory.graph, graph)) simulation.alpha(memory.heat);
+    // one that is mostly where it was only settles, it does not fly apart again
+    else if (settled > allNodes.length / 2)
+      simulation.alpha(Math.max(settled === allNodes.length ? 0.1 : 0.4, memory.heat));
 
     let gone = false;
     const show = (next: SimNode[], heat: number) => {
@@ -383,15 +381,14 @@ export function GraphView({ focus }: { focus: PageId | null }) {
         next === allNodes
           ? allLinks
           : allLinks.filter((link) => ids.has(end(link.source)) && ids.has(end(link.target)));
-      simulation.nodes(nodes);
-      linkForce.links(links);
+      layout.show(nodes, links);
       simulation.alpha(Math.max(simulation.alpha(), heat)).restart();
       schedule();
     };
     engine.current = {
       redraw: schedule,
       reshape: () => {
-        shape();
+        layout.shape();
         simulation.alpha(Math.max(simulation.alpha(), 0.3)).restart();
       },
       fit: () => {
@@ -483,15 +480,18 @@ export function GraphView({ focus }: { focus: PageId | null }) {
       canvas.setPointerCapture(event.pointerId);
       if (node) {
         dragging = node;
-        simulation.alphaTarget(0.3).restart();
+        from = { x: event.clientX, y: event.clientY };
       } else panning = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y };
     };
     const onMove = (event: PointerEvent) => {
       if (dragging) {
+        // a click opens the page and leaves the graph still, only a drag sets it moving
+        if (!moved && Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) <= 3) return;
+        if (!moved) simulation.alphaTarget(0.3).restart();
+        moved = true;
         const point = toWorld(event);
         dragging.fx = point.x;
         dragging.fy = point.y;
-        moved = true;
       } else if (panning) {
         view = {
           ...view,
@@ -562,6 +562,8 @@ export function GraphView({ focus }: { focus: PageId | null }) {
     return () => {
       gone = true;
       simulation.stop();
+      memory.graph = graph;
+      memory.heat = simulation.alpha();
       engine.current = null;
       for (const node of allNodes)
         if (node.x != null && node.y != null) known.set(node.id, { x: node.x, y: node.y });

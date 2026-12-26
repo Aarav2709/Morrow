@@ -23,7 +23,7 @@ import {
   schedule,
   writeReviewLog,
 } from './flashcards';
-import { buildGraph, DEFAULT_GRAPH_OPTIONS } from './graph';
+import { buildGraph, DEFAULT_GRAPH_OPTIONS, sameGraph } from './graph';
 import { activityWeeks, onThisDay, streak } from './insights';
 import { emptyWorkspace, newPageMeta } from './model';
 import { tableIntoDatabase } from './csvMerge';
@@ -316,6 +316,30 @@ describe('tags and graph', () => {
     // each step goes one link further and no more
     expect(graph({ focus: 'one', depth: 1 }).nodes.map((node) => node.id)).toEqual(['one', 'two']);
     expect(graph({ focus: 'one', depth: 2 }).nodes).toHaveLength(3);
+  });
+
+  it('knows a graph that shows the same again, so writing in a page does not lay it out anew', () => {
+    let state = run(
+      emptyWorkspace(),
+      { type: 'page.create', id: 'one', parentId: null, now: 1, title: 'One' },
+      { type: 'page.create', id: 'two', parentId: null, now: 2, title: 'Two' },
+    );
+    const before = buildGraph(state, DEFAULT_GRAPH_OPTIONS);
+    const written = (...content: DocNode[]) => {
+      state = run(state, {
+        type: 'page.setDoc',
+        id: 'one',
+        doc: { type: 'doc', content: [{ type: 'paragraph', content }] },
+        now: 3,
+      });
+      return buildGraph(state, DEFAULT_GRAPH_OPTIONS);
+    };
+    expect(sameGraph(before, written({ type: 'text', text: 'More words' }))).toBe(true);
+    const linked = written({ type: 'pageLink', attrs: { id: 'two', label: 'Two' } });
+    expect(sameGraph(before, linked)).toBe(false);
+    expect(sameGraph(linked, buildGraph(state, DEFAULT_GRAPH_OPTIONS))).toBe(true);
+    state = run(state, { type: 'page.rename', id: 'two', title: 'Other', now: 4 });
+    expect(sameGraph(linked, buildGraph(state, DEFAULT_GRAPH_OPTIONS))).toBe(false);
   });
 });
 

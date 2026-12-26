@@ -65,10 +65,25 @@ function missingTargets(doc: DocNode): string[] {
   return found;
 }
 
-export function buildGraph(
-  state: WorkspaceState,
-  options: GraphOptions,
-): { nodes: GraphNode[]; links: GraphLink[] } {
+export interface Graph {
+  nodes: GraphNode[];
+  links: GraphLink[];
+}
+
+const alike = <T extends object>(a: T, b: T) =>
+  (Object.keys({ ...a, ...b }) as Array<keyof T>).every((key) => a[key] === b[key]);
+
+// whether two graphs show the same. most changes to a vault, such as typing in a page, change nothing in it
+export function sameGraph(a: Graph, b: Graph): boolean {
+  return (
+    a.nodes.length === b.nodes.length &&
+    a.links.length === b.links.length &&
+    a.nodes.every((node, index) => alike(node, b.nodes[index]!)) &&
+    a.links.every((link, index) => alike(link, b.links[index]!))
+  );
+}
+
+export function buildGraph(state: WorkspaceState, options: GraphOptions): Graph {
   const passes = pageFilter(state, options.filter);
   const pages = activePages(state.pages).filter(
     (page) => !passes || page.id === options.focus || passes(page),
