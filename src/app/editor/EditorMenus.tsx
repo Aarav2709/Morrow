@@ -75,7 +75,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { pageIdFromHref } from '../../core/links';
 import { COLORS } from '../../core/model';
 import type { ColorName } from '../../core/model';
-import { formatShortcut } from '../keys';
+import { shortcutOf, withKeys } from '../shortcuts';
 import { Menu } from '../components/Menu';
 import { menuGroup } from '../components/menuGroup';
 import { colourSwatch } from '../components/TagColorMenu';
@@ -108,13 +108,14 @@ export function ToolButton({
   icon: Icon,
   active,
   onClick,
-  shortcut,
+  command,
 }: {
   label: string;
   icon: LucideIcon;
   active?: boolean;
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
-  shortcut?: string;
+  // the command of its keys, see shortcuts.ts
+  command?: string;
 }) {
   return (
     <button
@@ -122,7 +123,7 @@ export function ToolButton({
       className={`tool-button${active ? ' is-active' : ''}`}
       aria-label={label}
       aria-pressed={active}
-      title={shortcut ? `${label} (${formatShortcut(shortcut)})` : label}
+      title={command ? withKeys(label, command) : label}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
     >
@@ -531,28 +532,28 @@ export function FormattingMenu({
             <ToolButton
               label={t('editor.bold')}
               icon={Bold}
-              shortcut="Mod+B"
+              command="write.bold"
               active={marks.bold}
               onClick={() => editor.chain().focus().toggleBold().run()}
             />
             <ToolButton
               label={t('editor.italic')}
               icon={Italic}
-              shortcut="Mod+I"
+              command="write.italic"
               active={marks.italic}
               onClick={() => editor.chain().focus().toggleItalic().run()}
             />
             <ToolButton
               label={t('editor.underline')}
               icon={Underline}
-              shortcut="Mod+U"
+              command="write.underline"
               active={marks.underline}
               onClick={() => editor.chain().focus().toggleUnderline().run()}
             />
             <ToolButton
               label={t('editor.strikethrough')}
               icon={Strikethrough}
-              shortcut="Mod+Shift+S"
+              command="write.strike"
               active={marks.strike}
               onClick={() => editor.chain().focus().toggleStrike().run()}
             />
@@ -570,14 +571,14 @@ export function FormattingMenu({
             <ToolButton
               label={t('editor.link')}
               icon={Link2}
-              shortcut="Mod+K"
+              command="write.link"
               active={marks.link}
               onClick={() => setEditingLink(true)}
             />
             <ToolButton
               label={t('editor.code')}
               icon={Code}
-              shortcut="Mod+E"
+              command="write.code"
               active={marks.code}
               onClick={() => editor.chain().focus().toggleCode().run()}
             />
@@ -607,7 +608,7 @@ export function FormattingMenu({
               <ToolButton
                 label={t('editor.comments.add')}
                 icon={MessageSquareText}
-                shortcut="Mod+Shift+M"
+                command="write.comment"
                 onClick={() => askForComment(editor)}
               />
             )}
@@ -1562,13 +1563,13 @@ export function BlockMenu({
       {
         label: t('editor.moveUp'),
         icon: ArrowUp,
-        shortcut: formatShortcut('Alt+Shift+↑'),
+        shortcut: shortcutOf('write.moveUp'),
         onSelect: () => moveBlock(editor.state, editor.view.dispatch, -1),
       },
       {
         label: t('editor.moveDown'),
         icon: ArrowDown,
-        shortcut: formatShortcut('Alt+Shift+↓'),
+        shortcut: shortcutOf('write.moveDown'),
         onSelect: () => moveBlock(editor.state, editor.view.dispatch, 1),
       },
       // a block inside columns can move its whole column left or right among the others

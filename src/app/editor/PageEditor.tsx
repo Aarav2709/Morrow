@@ -70,6 +70,7 @@ import {
 import { CommentLayer } from './CommentLayer';
 import { FindBar } from './FindBar';
 import { createExtensions } from './extensions';
+import { OwnKeys } from './OwnKeys';
 import { anchorSlice, isBlockAnchor } from '../../core/anchors';
 
 interface Props {
@@ -704,6 +705,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
           resolvePage: (title) => pageIdByTitle(getState(), title),
         }),
         shortcuts,
+        OwnKeys,
       ],
       // the editor starts empty and gets the page once it is in the window, see below
       editable,

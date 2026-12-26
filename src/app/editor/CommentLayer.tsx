@@ -35,6 +35,7 @@ import { blockText, getSession, getState } from '../workspace';
 import { addComment, changeComment, dropWords, holdWords, readComments } from './Comments';
 import { ColorPanel, LinkInput, ToolButton, toEquation, useMarks } from './EditorMenus';
 import { createExtensions } from './extensions';
+import { OwnKeys } from './OwnKeys';
 import { insertFiles } from './Media';
 
 const PREVIEW_DELAY_MS = 250;
@@ -341,8 +342,8 @@ const titleOf = (id: PageId) => {
   return page ? displayTitle(page) : null;
 };
 
-const noteExtensions = (pageId: PageId) =>
-  createExtensions({
+const noteExtensions = (pageId: PageId) => [
+  ...createExtensions({
     getTitle: titleOf,
     getIcon: (id) => getState().pages[id]?.icon ?? null,
     getBlockText: blockText,
@@ -364,7 +365,9 @@ const noteExtensions = (pageId: PageId) =>
     onBlockMenu: () => {},
     resolvePage: (title) => pageIdByTitle(getState(), title),
     placeholder: () => t('editor.comments.placeholder'),
-  }).filter((extension) => !LEFT_OUT.has(extension.name));
+  }).filter((extension) => !LEFT_OUT.has(extension.name)),
+  OwnKeys,
+];
 
 // a comment being written. what it says is kept when the panel closes, however that happens, and one left
 // without words goes away
@@ -470,42 +473,42 @@ function NoteTools({
       <ToolButton
         label={t('editor.bold')}
         icon={Bold}
-        shortcut="Mod+B"
+        command="write.bold"
         active={marks.bold}
         onClick={() => editor.chain().focus().toggleBold().run()}
       />
       <ToolButton
         label={t('editor.italic')}
         icon={Italic}
-        shortcut="Mod+I"
+        command="write.italic"
         active={marks.italic}
         onClick={() => editor.chain().focus().toggleItalic().run()}
       />
       <ToolButton
         label={t('editor.underline')}
         icon={Underline}
-        shortcut="Mod+U"
+        command="write.underline"
         active={marks.underline}
         onClick={() => editor.chain().focus().toggleUnderline().run()}
       />
       <ToolButton
         label={t('editor.strikethrough')}
         icon={Strikethrough}
-        shortcut="Mod+Shift+S"
+        command="write.strike"
         active={marks.strike}
         onClick={() => editor.chain().focus().toggleStrike().run()}
       />
       <ToolButton
         label={t('editor.link')}
         icon={Link2}
-        shortcut="Mod+K"
+        command="write.link"
         active={marks.link}
         onClick={() => onPanel('link')}
       />
       <ToolButton
         label={t('editor.code')}
         icon={Code}
-        shortcut="Mod+E"
+        command="write.code"
         active={marks.code}
         onClick={() => editor.chain().focus().toggleCode().run()}
       />

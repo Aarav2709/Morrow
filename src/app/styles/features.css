@@ -3334,6 +3334,20 @@ span.prop-place-cell {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
+.shortcut-settings .settings-row {
+  min-height: 40px;
+  padding-block: 5px;
+}
+.shortcut-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.shortcut-settings-head .text-input {
+  flex: 1;
+  min-width: 0;
+}
 .settings-row-control {
   flex: none;
   display: flex;

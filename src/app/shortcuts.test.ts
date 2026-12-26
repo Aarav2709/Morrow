@@ -8,7 +8,9 @@ vi.mock('./platform/desktop', async (importOriginal) => ({
 }));
 
 const { getPreferences, openPreferences, setPreferences } = await import('./platform/preferences');
-const { actionFor, commandsOn, hasOwnKeys, setShortcut, shortcutOf, withKeys } = await import('./shortcuts');
+const { allActions } = await import('./actions');
+const { actionFor, commandsOn, hasOwnKeys, setShortcut, shortcutOf, usualKeys, withKeys, WRITING } =
+  await import('./shortcuts');
 
 const press = (key: string, code: string, held = 'c') =>
   new KeyboardEvent('keydown', {
@@ -33,11 +35,8 @@ describe('the keys commands come with', () => {
   });
 
   it('are on one command each', () => {
-    const shown = ['tab.new', 'search', 'view.split', 'capture', 'view.shortcuts', 'page.new'];
-    for (const id of shown) {
-      expect(shortcutOf(id), id).not.toBe('');
-      expect(commandsOn(shortcutOf(id).replace('Ctrl', 'Mod'), id), id).toEqual([]);
-    }
+    for (const { id } of [...allActions(), ...WRITING])
+      expect(commandsOn(usualKeys(id) || 'none', id), id).toEqual([]);
   });
 });
 
@@ -79,6 +78,15 @@ describe('keys of your own', () => {
     expect(actionFor(press('k', 'KeyK'), true)).toBeUndefined();
     setShortcut('page.favorite', 'Mod+Shift+D');
     expect(actionFor(press('D', 'KeyD', 'cs'), true)?.id).toBe('page.favorite');
+  });
+
+  it('leave linking and searching together on the keys they come on', () => {
+    expect(commandsOn('Mod+K', 'search')).toEqual([]);
+    expect(commandsOn('Mod+K', 'write.link')).toEqual([]);
+    expect(commandsOn('Mod+K', 'go.tasks').map((command) => command.id)).toEqual(['search', 'write.link']);
+    setShortcut('search', 'Mod+Shift+J');
+    setShortcut('search', null);
+    expect(shortcutOf('write.link')).toBe('Ctrl+K');
   });
 
   it('are the same in every vault, and kept as they were written', () => {

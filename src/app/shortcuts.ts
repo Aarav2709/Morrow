@@ -2,11 +2,45 @@
 // their place
 import { allActions } from './actions';
 import type { Action } from './actions';
-import { tAction } from './i18n';
+import { t, tAction } from './i18n';
+import type { TranslationKey } from './i18n';
 import { formatShortcut, normalizeKeys, pressedKeys } from './keys';
 import { getPreferences, setPreferences } from './platform/preferences';
 
-export type Command = Pick<Action, 'id' | 'label' | 'shortcut' | 'alsoOn'>;
+export type Command = Pick<Action, 'id' | 'shortcut' | 'alsoOn'> & { label?: string; name?: TranslationKey };
+
+// what only works while writing, with the keys the editor itself knows it by. keys of your own are handed to
+// the editor as these, see editor/OwnKeys.ts
+export const WRITING: Command[] = [
+  { id: 'write.bold', shortcut: 'Mod+B', name: 'editor.bold' },
+  { id: 'write.italic', shortcut: 'Mod+I', name: 'editor.italic' },
+  { id: 'write.underline', shortcut: 'Mod+U', name: 'editor.underline' },
+  { id: 'write.strike', shortcut: 'Mod+Shift+S', name: 'editor.strikethrough' },
+  { id: 'write.highlight', shortcut: 'Mod+Shift+H', name: 'editor.highlight' },
+  { id: 'write.code', shortcut: 'Mod+E', name: 'editor.code' },
+  { id: 'write.link', shortcut: 'Mod+K', name: 'dialogs.keyLink' },
+  { id: 'write.comment', shortcut: 'Mod+Shift+M', name: 'editor.comments.add' },
+  { id: 'write.text', shortcut: 'Mod+Alt+0', name: 'slash.items.text.title' },
+  { id: 'write.h1', shortcut: 'Mod+Alt+1', name: 'slash.items.h1.title' },
+  { id: 'write.h2', shortcut: 'Mod+Alt+2', name: 'slash.items.h2.title' },
+  { id: 'write.h3', shortcut: 'Mod+Alt+3', name: 'slash.items.h3.title' },
+  { id: 'write.h4', shortcut: 'Mod+Alt+4', name: 'slash.items.h4.title' },
+  { id: 'write.h5', shortcut: 'Mod+Alt+5', name: 'slash.items.h5.title' },
+  { id: 'write.h6', shortcut: 'Mod+Alt+6', name: 'slash.items.h6.title' },
+  { id: 'write.bullets', shortcut: 'Mod+Shift+8', name: 'slash.items.bullet.title' },
+  { id: 'write.numbers', shortcut: 'Mod+Shift+7', name: 'slash.items.ordered.title' },
+  { id: 'write.tasks', shortcut: 'Mod+Shift+9', name: 'slash.items.task.title' },
+  { id: 'write.quote', shortcut: 'Mod+Shift+B', name: 'slash.items.quote.title' },
+  { id: 'write.codeBlock', shortcut: 'Mod+Alt+C', name: 'slash.items.code.title' },
+  { id: 'write.moveUp', shortcut: 'Alt+Shift+ArrowUp', name: 'shortcuts.moveUp' },
+  { id: 'write.moveDown', shortcut: 'Alt+Shift+ArrowDown', name: 'shortcuts.moveDown' },
+  { id: 'write.save', shortcut: 'Mod+S', name: 'dialogs.keySave' },
+];
+
+// linking and searching come on the same keys: picked words are linked, without any it searches
+const TOGETHER = ['search', 'write.link'];
+
+const commands = (): Command[] => [...allActions(), ...WRITING];
 
 const written = new Map<string, string>();
 const normal = (keys: string): string => {
@@ -25,11 +59,11 @@ export function keysOf(command: Command): string[] {
 }
 
 export function commandById(id: string): Command | undefined {
-  return allActions().find((action) => action.id === id);
+  return commands().find((command) => command.id === id);
 }
 
 export function commandName(command: Command): string {
-  return tAction(command.id, command.label);
+  return command.name ? t(command.name) : tAction(command.id, command.label);
 }
 
 // the keys a command is shown with, empty when it has none
@@ -61,7 +95,8 @@ export function hasOwnKeys(id: string): boolean {
 
 // the other commands shown with these keys
 export function commandsOn(keys: string, except: string): Command[] {
-  return allActions().filter((action) => action.id !== except && keysOf(action)[0] === keys);
+  const beside = TOGETHER.includes(except) && keys === usualKeys(except) ? TOGETHER : [except];
+  return commands().filter((command) => !beside.includes(command.id) && keysOf(command)[0] === keys);
 }
 
 // puts a command on keys of your own, on none when they are empty, or for null back on the ones it came with.

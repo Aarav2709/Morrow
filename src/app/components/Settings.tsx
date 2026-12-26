@@ -1,5 +1,6 @@
 import {
   HardDrive,
+  Keyboard,
   Info,
   MessageSquareText,
   Palette,
@@ -76,6 +77,7 @@ import { EmojiPicker } from './EmojiPicker';
 import { PluginSettings } from './PluginSettings';
 import { Select } from './Select';
 import { ShortcutButton } from './ShortcutButton';
+import { ShortcutSettings } from './ShortcutSettings';
 import { Segmented, SettingRow, SettingsGroup } from './SettingsRows';
 import { LanguageSettings } from './LanguageSettings';
 import { CloudSettings, NetworkSettings } from './SyncSettings';
@@ -91,6 +93,10 @@ const SECTIONS: SectionDef[] = [
   { id: 'general', key: 'settings.sections.general', icon: SlidersHorizontal },
   { id: 'language', key: 'settings.sections.language', icon: Languages },
   { id: 'appearance', key: 'settings.sections.appearance', icon: Palette },
+  // a phone has no keyboard to speak of
+  ...(isMobile
+    ? []
+    : [{ id: 'shortcuts', key: 'settings.sections.shortcuts', icon: Keyboard } satisfies SectionDef]),
   { id: 'assistant', key: 'settings.sections.assistant', icon: MessageSquareText },
   { id: 'sync', key: 'settings.sections.sync', icon: RefreshCw },
   { id: 'vault', key: 'settings.sections.vault', icon: HardDrive },
@@ -143,6 +149,7 @@ export function SettingsDialog({ section }: { section?: SettingsSection }) {
         {current === 'general' && <GeneralSettings />}
         {current === 'language' && <LanguageSettings />}
         {current === 'appearance' && <AppearanceSettings />}
+        {current === 'shortcuts' && <ShortcutSettings />}
         {current === 'assistant' && <AssistantSettings />}
         {current === 'sync' && (
           <>

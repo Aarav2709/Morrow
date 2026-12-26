@@ -5,9 +5,12 @@ import { foldText } from '../../core/search';
 import { ancestorsOf, childrenOf, flattenTree, isDescendantOf } from '../../core/tree';
 import { allActions } from '../actions';
 import { formatShortcut } from '../keys';
-import { shortcutOf } from '../shortcuts';
+import { commandName, shortcutOf, WRITING } from '../shortcuts';
+import type { Command } from '../shortcuts';
 import { expandPage, movePage } from '../operations';
-import { closeConfirm, closeDialog, useUi } from '../ui';
+import { isMobile } from '../platform/desktop';
+import { usePreferences } from '../platform/preferences';
+import { closeConfirm, closeDialog, openDialog, useUi } from '../ui';
 import type { Confirm } from '../ui';
 import { run, useWorkspace } from '../workspace';
 import { CaptureDialog } from './CaptureDialog';
@@ -154,59 +157,57 @@ function OpenDialog({ dialog }: { dialog: NonNullable<ReturnType<typeof useUi>['
 }
 
 function ShortcutsDialog() {
-  const { t, tAction } = useTranslation();
-  const editing: Array<[string, string]> = [
-    [t('dialogs.keyFormatting'), 'Mod+B  Mod+I  Mod+U'],
-    [t('dialogs.keyStrike'), 'Mod+Shift+S'],
-    [t('editor.comments.add'), 'Mod+Shift+M'],
-    [t('editor.code'), 'Mod+E'],
-    [t('dialogs.keyLink'), 'Mod+K'],
-    [t('dialogs.keyHeadings'), 'Mod+Alt+1  2  3'],
+  const { t } = useTranslation();
+  const { assistant } = usePreferences();
+  // the same ones as in settings, only those that have keys
+  const everywhere = allActions().filter((action) => assistant || !/^(?:assistant|acp)\./.test(action.id));
+  const rows = (commands: Command[]): Array<[string, string]> =>
+    commands.flatMap((command) => {
+      const keys = shortcutOf(command.id);
+      return keys ? [[commandName(command), keys] as [string, string]] : [];
+    });
+  const writing: Array<[string, string]> = [
     [t('dialogs.keyInsertBlock'), '/'],
     [t('dialogs.keyLinkPage'), '[['],
-    [t('dialogs.keyMoveBlock'), 'Alt+Shift+↑  ↓'],
+    ...rows(WRITING),
     [t('dialogs.keyIndent'), 'Tab  Shift+Tab'],
-    [t('dialogs.keyUndo'), 'Mod+Z  Mod+Shift+Z'],
-    [t('dialogs.keySave'), 'Mod+S'],
-    [t('editor.findAndReplace'), 'Mod+F'],
+    [t('dialogs.keyUndo'), `${formatShortcut('Mod+Z')}  ${formatShortcut('Mod+Shift+Z')}`],
     [t('dialogs.keyAddFile'), t('dialogs.pasteOrDrop')],
   ];
-  const format = (keys: string) =>
-    keys
-      .split('  ')
-      .map((part) => (part.includes('+') ? formatShortcut(part) : part))
-      .join('  ');
+  const list = (title: string, entries: Array<[string, string]>) => (
+    <section>
+      <h3>{title}</h3>
+      <dl className="shortcut-list">
+        {entries.map(([label, keys]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <kbd className="kbd">{keys}</kbd>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
   return (
-    <Dialog title={t('dialogs.shortcuts.title')} onClose={closeDialog}>
+    <Dialog
+      title={t('dialogs.shortcuts.title')}
+      onClose={closeDialog}
+      footer={
+        isMobile ? undefined : (
+          <button
+            type="button"
+            className="button"
+            onClick={() => openDialog({ kind: 'settings', section: 'shortcuts' })}
+          >
+            {t('shortcuts.customize')}
+          </button>
+        )
+      }
+    >
       <div className="shortcut-columns">
-        <section>
-          <h3>{t('dialogs.shortcuts.everywhere')}</h3>
-          <dl className="shortcut-list">
-            {allActions()
-              .filter((action) => shortcutOf(action.id))
-              .map((action) => (
-                <div key={action.id}>
-                  <dt>{tAction(action.id, action.label)}</dt>
-                  <dd>
-                    <kbd className="kbd">{shortcutOf(action.id)}</kbd>
-                  </dd>
-                </div>
-              ))}
-          </dl>
-        </section>
-        <section>
-          <h3>{t('dialogs.shortcuts.writing')}</h3>
-          <dl className="shortcut-list">
-            {editing.map(([label, keys]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>
-                  <kbd className="kbd">{format(keys)}</kbd>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        {list(t('dialogs.shortcuts.everywhere'), rows(everywhere))}
+        {list(t('dialogs.shortcuts.writing'), writing)}
       </div>
     </Dialog>
   );

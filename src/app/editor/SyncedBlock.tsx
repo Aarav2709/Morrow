@@ -11,6 +11,7 @@ import { createPage, openToday } from '../operations';
 import { navigate, openPage } from '../router';
 import { blockText, getSession, getState, run } from '../workspace';
 import { createExtensions } from './extensions';
+import { OwnKeys } from './OwnKeys';
 
 const SAVE_AFTER_MS = 400;
 
@@ -34,29 +35,32 @@ export function SyncedBlock({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const editor = useEditor({
-    extensions: createExtensions({
-      getTitle: (id) => (getState().pages[id] ? displayTitle(getState().pages[id]) : null),
-      getIcon: (id) => getState().pages[id]?.icon ?? null,
-      getBlockText: blockText,
-      subscribe: (listener) => getSession().subscribe(listener),
-      open: (id, target) => openPage(id, null, target),
-      findPages: (query) =>
-        findPagesByTitle(getState(), query, 8).map((page) => ({
-          id: page.id,
-          title: displayTitle(page),
-          path: '',
-        })),
-      createPage: (title) => createPage({ parentId: sourceId, title, open: false }),
-      resolveTarget: (target) => resolveLinkTarget(getState(), target),
-      createFromTarget: (target) => createPage({ title: target.split('/').pop() || target, open: false }),
-      openTag: (tag) => navigate({ name: 'tag', tag }),
-      // a synced block never shows other pages inside itself, so embeds can't go round in a loop
-      renderEmbed: () => null,
-      createChild: () => null,
-      openDate: (date) => openToday(date),
-      onBlockMenu: () => {},
-      resolvePage: (title) => pageIdByTitle(getState(), title),
-    }),
+    extensions: [
+      ...createExtensions({
+        getTitle: (id) => (getState().pages[id] ? displayTitle(getState().pages[id]) : null),
+        getIcon: (id) => getState().pages[id]?.icon ?? null,
+        getBlockText: blockText,
+        subscribe: (listener) => getSession().subscribe(listener),
+        open: (id, target) => openPage(id, null, target),
+        findPages: (query) =>
+          findPagesByTitle(getState(), query, 8).map((page) => ({
+            id: page.id,
+            title: displayTitle(page),
+            path: '',
+          })),
+        createPage: (title) => createPage({ parentId: sourceId, title, open: false }),
+        resolveTarget: (target) => resolveLinkTarget(getState(), target),
+        createFromTarget: (target) => createPage({ title: target.split('/').pop() || target, open: false }),
+        openTag: (tag) => navigate({ name: 'tag', tag }),
+        // a synced block never shows other pages inside itself, so embeds can't go round in a loop
+        renderEmbed: () => null,
+        createChild: () => null,
+        openDate: (date) => openToday(date),
+        onBlockMenu: () => {},
+        resolvePage: (title) => pageIdByTitle(getState(), title),
+      }),
+      OwnKeys,
+    ],
     content: anchorSlice(getState().docs[sourceId] ?? { type: 'doc' }, anchor) ?? {
       type: 'doc',
       content: [],
