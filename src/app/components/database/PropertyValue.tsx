@@ -671,6 +671,7 @@ export function DraftInput({
   value,
   editable,
   onCommit,
+  onDraft,
   placeholder,
   className,
   autoFocus,
@@ -685,6 +686,8 @@ export function DraftInput({
   value: string;
   editable: boolean;
   onCommit: (text: string) => void;
+  // called with what is typed so far, for a panel that shows what it would give
+  onDraft?: (text: string) => void;
   placeholder?: string;
   className?: string;
   autoFocus?: boolean;
@@ -780,8 +783,12 @@ export function DraftInput({
     value: shown,
     readOnly: !editable,
     // a wrapped single line keeps no line breaks, a pasted one turns into a space
-    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setDraft(wrap && !multiline ? event.target.value.replace(/\s*[\r\n]+\s*/g, ' ') : event.target.value),
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const text =
+        wrap && !multiline ? event.target.value.replace(/\s*[\r\n]+\s*/g, ' ') : event.target.value;
+      setDraft(text);
+      onDraft?.(text);
+    },
     onBlur: () => {
       if (!settled.current) return commit();
       settled.current = false;

@@ -61,6 +61,9 @@ export function Popover({
       if (ref.current?.contains(target) || trigger?.contains(target)) return;
       // menus opened from inside the popover live in their own layer
       if ((target as HTMLElement).closest?.('.floating-layer')) return;
+      // a field being typed in saves as it loses focus, which it never gets to do once it is taken away
+      const typing = document.activeElement;
+      if (typing instanceof HTMLElement && ref.current?.contains(typing)) typing.blur();
       closeRef.current();
     };
     const onKey = (event: KeyboardEvent) => {

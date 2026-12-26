@@ -34,6 +34,25 @@ function zoneName(zone: string, at: number): string {
   }
 }
 
+// a word of a pattern made of nothing but its letters, in either case. de in D de MMMM is not one
+const PATTERN_WORD = /^(?:y{4}|yy|m{1,4}|d{1,4}|hh?|ss)+$/i;
+
+// a pattern typed in small letters, dd/mm/yyyy, as the day, month and year it means. mm is the month unless
+// it comes after the hour
+export function readPattern(pattern: string): string {
+  let afterHour = false;
+  return pattern.replace(/\[[^\]]*\]|\p{L}+/gu, (word) =>
+    word.startsWith('[') || !PATTERN_WORD.test(word)
+      ? word
+      : word.replace(/y+|m+|d+|h+|s+/gi, (part) => {
+          const letter = part[0]!.toLowerCase();
+          const minutes = letter === 'm' && afterHour && part === 'mm';
+          afterHour = letter === 'h';
+          return minutes || letter === 's' || (letter === 'd' && part.length > 2) ? part : part.toUpperCase();
+        }),
+  );
+}
+
 // whether a custom pattern writes the time itself, its literal text in brackets left aside
 const patternHasTime = (pattern: string) => /H|mm/.test(pattern.replace(/\[[^\]]*\]/g, ''));
 
@@ -43,7 +62,7 @@ export function describeDateValue(prop: PropDef, value: PropValue, today = new D
   const parsed = parseDateValue(value);
   if (!parsed) return typeof value === 'string' ? value : '';
   const style = prop.dateStyle ?? 'short';
-  const pattern = style === 'custom' ? prop.datePattern || DEFAULT_PATTERN : null;
+  const pattern = style === 'custom' ? readPattern(prop.datePattern || DEFAULT_PATTERN) : null;
   const part = (key: string, time: string | null) => {
     if (pattern) {
       const date = parseDateKey(key)!;

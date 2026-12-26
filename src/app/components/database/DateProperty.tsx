@@ -250,6 +250,7 @@ function propRemindLabel(minutes: number): string {
 // how a date property's dates read, the zone its times are in, and the reminders every row's date sets
 export function DateSettings({ dbId, prop }: { dbId: PageId; prop: PropDef }) {
   const [custom, setCustom] = useState<{ amount: number; unit: CustomUnit } | null>(null);
+  const [pattern, setPattern] = useState<string | null>(null);
   const reminds = prop.remind ?? [];
   const today = new Date();
   // a date a week and a half from now shows each format the way a cell would
@@ -309,8 +310,18 @@ export function DateSettings({ dbId, prop }: { dbId: PageId; prop: PropDef }) {
             value={prop.datePattern ?? DEFAULT_PATTERN}
             editable
             placeholder={DEFAULT_PATTERN}
+            onDraft={setPattern}
+            onDone={() => setPattern(null)}
             onCommit={(text) => change({ datePattern: text.trim().slice(0, 100) || DEFAULT_PATTERN }, [])}
           />
+          {/* what the pattern gives, while it is being written too */}
+          <output className="date-pattern-sample">
+            {describeDateValue(
+              { ...prop, datePattern: (pattern ?? prop.datePattern)?.trim().slice(0, 100) },
+              sample,
+              today,
+            )}
+          </output>
           <small className="muted">{t('dateProperty.patternHelp')}</small>
         </label>
       )}

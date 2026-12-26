@@ -639,6 +639,11 @@ textarea.text-input.small {
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
+/* a date the way the pattern above it writes it */
+.date-pattern-sample {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
 .popover-actions {
   display: flex;
   flex-wrap: wrap;
