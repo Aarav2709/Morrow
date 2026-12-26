@@ -736,17 +736,53 @@
 .page-cover-actions:focus-within {
   opacity: 1;
 }
-/* the icon sits half on the cover and half on the page */
-.page.has-cover {
+/* the icon sits half on the cover and half on the page, on a tile in the page's own colour, so an outline
+   icon is as clear over a pale picture as over a busy one */
+.page.has-cover,
+.pane[data-size='narrow'] .page.has-cover {
   padding-top: 0;
 }
 .page.has-cover .page-icon-row {
-  margin-top: -40px;
+  margin-top: -44px;
   position: relative;
   z-index: 1;
 }
+.page.has-cover .page-icon {
+  width: 88px;
+  height: 88px;
+  margin-left: 0;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--bg);
+  font-size: 50px;
+}
+.page.has-cover .page-icon:hover:not(:disabled) {
+  background: linear-gradient(var(--hover), var(--hover)), var(--bg);
+}
 .page.has-cover .page-icon .emoji-img {
-  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.18));
+  width: 56px;
+  height: 56px;
+}
+.page.has-cover .page-icon .flat-icon {
+  width: 48px;
+  height: 48px;
+}
+.pane[data-size='narrow'] .page.has-cover .page-icon-row {
+  margin-top: -34px;
+}
+.pane[data-size='narrow'] .page.has-cover .page-icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
+  font-size: 38px;
+}
+.pane[data-size='narrow'] .page.has-cover .page-icon .emoji-img {
+  width: 42px;
+  height: 42px;
+}
+.pane[data-size='narrow'] .page.has-cover .page-icon .flat-icon {
+  width: 36px;
+  height: 36px;
 }
 .cover-picker {
   width: 320px;
