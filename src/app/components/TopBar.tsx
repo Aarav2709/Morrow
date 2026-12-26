@@ -20,7 +20,8 @@ import { useEffect, useState } from 'react';
 import { displayTitle } from '../../core/model';
 import type { PageMeta } from '../../core/model';
 import { ancestorsOf } from '../../core/tree';
-import { ACTION_SHORTCUTS, formatShortcut, runAction } from '../actions';
+import { runAction } from '../actions';
+import { withKeys } from '../shortcuts';
 import { toggleFavorite } from '../operations';
 import { usePreferences } from '../platform/preferences';
 import { openPage } from '../router';
@@ -60,7 +61,7 @@ export function SidebarToggle() {
           type="button"
           className="icon-button desktop-only"
           aria-label={t('topBar.showSidebar')}
-          title={t('topBar.showSidebarWithShortcut', { shortcut: formatShortcut('Mod+\\') })}
+          title={withKeys(t('topBar.showSidebar'), 'view.sidebar')}
           onClick={() => runAction('view.sidebar')}
         >
           <PanelLeftOpen size={16} strokeWidth={1.75} />
@@ -80,7 +81,7 @@ function ReadingToggle() {
       type="button"
       className={`icon-button${reading ? ' is-reading' : ''}`}
       aria-label={label}
-      title={`${label} (${formatShortcut('Mod+Shift+E')})`}
+      title={withKeys(label, 'view.reading')}
       aria-pressed={reading}
       onClick={() => runAction('view.reading')}
     >
@@ -103,7 +104,7 @@ function HistoryButtons() {
         type="button"
         className="icon-button"
         aria-label={t('topBar.goBack')}
-        title={t('topBar.back', { shortcut: formatShortcut(ACTION_SHORTCUTS.back) })}
+        title={withKeys(t('topBar.goBack'), 'go.back')}
         disabled={!back}
         onClick={() => goBack(pane)}
       >
@@ -113,7 +114,7 @@ function HistoryButtons() {
         type="button"
         className="icon-button"
         aria-label={t('topBar.goForward')}
-        title={t('topBar.forward', { shortcut: formatShortcut(ACTION_SHORTCUTS.forward) })}
+        title={withKeys(t('topBar.goForward'), 'go.forward')}
         disabled={!forward}
         onClick={() => goForward(pane)}
       >
@@ -171,7 +172,7 @@ function SplitButtons() {
       type="button"
       className="icon-button desktop-only"
       aria-label={t('topBar.openSplit')}
-      title={t('topBar.openSplitWithShortcut', { shortcut: formatShortcut('Mod+Shift+\\') })}
+      title={withKeys(t('topBar.openSplit'), 'view.split')}
       onClick={() => runAction('view.split')}
     >
       <Columns2 size={16} strokeWidth={1.75} />

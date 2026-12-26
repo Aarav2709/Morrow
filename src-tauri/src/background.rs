@@ -5,13 +5,16 @@ use serde::{Deserialize, Serialize};
 const FILE: &str = "background.json";
 // the argument the computer starts morrow with, so it knows it was not opened by hand
 pub const AUTOSTART_ARG: &str = "--autostart";
-pub const CAPTURE_SHORTCUT: &str = "CommandOrControl+Alt+M";
+// the keys quick capture comes on
+const CAPTURE_SHORTCUT: &str = "CommandOrControl+Alt+M";
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Background {
     pub start_minimized: bool,
     pub quick_capture: bool,
+    // the keys it is on in every app, empty for none
+    pub capture_shortcut: String,
 }
 
 impl Default for Background {
@@ -19,6 +22,7 @@ impl Default for Background {
         Self {
             start_minimized: false,
             quick_capture: true,
+            capture_shortcut: CAPTURE_SHORTCUT.into(),
         }
     }
 }

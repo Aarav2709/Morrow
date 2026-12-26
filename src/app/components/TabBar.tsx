@@ -24,7 +24,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { displayTitle } from '../../core/model';
 import type { WorkspaceState } from '../../core/model';
-import { formatShortcut } from '../actions';
+import { shortcutOf, withKeys } from '../shortcuts';
 import { t } from '../i18n';
 import { parseRoute } from '../router';
 import {
@@ -125,7 +125,7 @@ export function TabBar() {
   const entries = (tab: Tab): MenuEntry[] => {
     const index = tabs.findIndex((item) => item.id === tab.id);
     return [
-      { label: t('tabs.newTab'), icon: Plus, shortcut: formatShortcut('Mod+T'), onSelect: () => openTab() },
+      { label: t('tabs.newTab'), icon: Plus, shortcut: shortcutOf('tab.new'), onSelect: () => openTab() },
       tab.pinned
         ? { label: t('tabs.unpinTab'), icon: PinOff, onSelect: () => setTabPinned(tab.id, false) }
         : { label: t('tabs.pinTab'), icon: Pin, onSelect: () => setTabPinned(tab.id, true) },
@@ -142,7 +142,7 @@ export function TabBar() {
       {
         label: t('tabs.closeTab'),
         icon: X,
-        shortcut: formatShortcut('Mod+W'),
+        shortcut: shortcutOf('tab.close'),
         disabled: tabs.length < 2 || tab.pinned,
         onSelect: () => closeTab(tab.id),
       },
@@ -155,7 +155,7 @@ export function TabBar() {
       {
         label: t('tabs.reopenClosedTab'),
         icon: RotateCcw,
-        shortcut: formatShortcut('Mod+Shift+T'),
+        shortcut: shortcutOf('tab.reopen'),
         disabled: closed.length === 0,
         onSelect: reopenClosedTab,
       },
@@ -222,7 +222,7 @@ export function TabBar() {
       <button
         type="button"
         className="icon-button tab-new"
-        title={t('tabs.newTabTitle', { shortcut: formatShortcut('Mod+T') })}
+        title={withKeys(t('tabs.newTab'), 'tab.new')}
         aria-label={t('tabs.newTab')}
         onClick={() => {
           // a new tab starts at search, to find a page or make one straight away

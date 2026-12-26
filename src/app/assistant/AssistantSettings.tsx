@@ -1,6 +1,6 @@
 import { Check, CircleAlert, Copy, Loader2, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { formatShortcut } from '../actions';
+import { shortcutOf } from '../shortcuts';
 import { Switch } from '../components/primitives';
 import { Select } from '../components/Select';
 import { SettingRow, SettingsGroup, Segmented } from '../components/SettingsRows';
@@ -337,13 +337,17 @@ export function AssistantSettings() {
 
           <SettingsGroup
             title={t('settings.assistant.changesTitle')}
-            help={t('settings.assistant.changesHelp', {
-              target:
-                settings.provider === 'custom'
-                  ? t('settings.assistant.yourServer')
-                  : (provider?.label ?? t('settings.assistant.theProvider')),
-              shortcut: formatShortcut('Mod+J'),
-            })}
+            help={[
+              t('settings.assistant.changesHelp', {
+                target:
+                  settings.provider === 'custom'
+                    ? t('settings.assistant.yourServer')
+                    : (provider?.label ?? t('settings.assistant.theProvider')),
+              }),
+              ...(shortcutOf('assistant.toggle')
+                ? [t('settings.assistant.openWith', { shortcut: shortcutOf('assistant.toggle') })]
+                : []),
+            ].join(' ')}
           >
             <SettingRow
               label={t('settings.assistant.askBeforeChanging')}

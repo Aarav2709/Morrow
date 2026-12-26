@@ -3,7 +3,9 @@ import { displayTitle } from '../../core/model';
 import type { PageId } from '../../core/model';
 import { foldText } from '../../core/search';
 import { ancestorsOf, childrenOf, flattenTree, isDescendantOf } from '../../core/tree';
-import { allActions, formatShortcut } from '../actions';
+import { allActions } from '../actions';
+import { formatShortcut } from '../keys';
+import { shortcutOf } from '../shortcuts';
 import { expandPage, movePage } from '../operations';
 import { closeConfirm, closeDialog, useUi } from '../ui';
 import type { Confirm } from '../ui';
@@ -181,12 +183,12 @@ function ShortcutsDialog() {
           <h3>{t('dialogs.shortcuts.everywhere')}</h3>
           <dl className="shortcut-list">
             {allActions()
-              .filter((action) => action.shortcut)
+              .filter((action) => shortcutOf(action.id))
               .map((action) => (
                 <div key={action.id}>
                   <dt>{tAction(action.id, action.label)}</dt>
                   <dd>
-                    <kbd className="kbd">{formatShortcut(action.shortcut!)}</kbd>
+                    <kbd className="kbd">{shortcutOf(action.id)}</kbd>
                   </dd>
                 </div>
               ))}

@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { formatShortcut } from '../actions';
 import { AssistantSettings } from '../assistant/AssistantSettings';
 import { previewCustomCss, saveCustomCss, useCustomCss } from '../customCss';
 import { openHref } from '../editor/EditorMenus';
@@ -36,6 +35,8 @@ import { importMarkdown } from '../importFiles';
 import { formatBytes } from '../platform/attachments';
 import { canOpenFolders, desktop, isMobile } from '../platform/desktop';
 import type { BackgroundSettings } from '../platform/desktop';
+import { readBackground, saveBackground, useBackground } from '../background';
+import { shortcutOf } from '../shortcuts';
 import {
   ACCENTS,
   PALETTES,
@@ -74,6 +75,7 @@ import { Emoji } from './Emoji';
 import { EmojiPicker } from './EmojiPicker';
 import { PluginSettings } from './PluginSettings';
 import { Select } from './Select';
+import { ShortcutButton } from './ShortcutButton';
 import { Segmented, SettingRow, SettingsGroup } from './SettingsRows';
 import { LanguageSettings } from './LanguageSettings';
 import { CloudSettings, NetworkSettings } from './SyncSettings';
@@ -174,10 +176,14 @@ function GeneralSettings() {
       </SettingRow>
       <SettingRow
         label={t('settings.general.whenOpens')}
-        help={t('settings.general.whenOpensHelp', {
-          shortcutDaily: formatShortcut('Alt+D'),
-          shortcutCapture: formatShortcut('Mod+Alt+M'),
-        })}
+        help={
+          shortcutOf('daily.today') && shortcutOf('capture')
+            ? t('settings.general.whenOpensHelp', {
+                shortcutDaily: shortcutOf('daily.today'),
+                shortcutCapture: shortcutOf('capture'),
+              })
+            : undefined
+        }
       >
         <Segmented<StartPage>
           label={t('settings.general.whenOpens')}
@@ -212,22 +218,12 @@ function GeneralSettings() {
 // quick capture box from any app
 function BackgroundRows() {
   const { t } = useTranslation();
-  const [settings, setSettings] = useState<BackgroundSettings | null>(null);
-  useEffect(() => {
-    void desktop
-      ?.backgroundSettings?.()
-      .then(setSettings)
-      .catch(() => setSettings(null));
-  }, []);
+  const settings = useBackground();
+  useEffect(() => readBackground(), []);
   if (!settings) return null;
-  const save = (change: Partial<BackgroundSettings>) => {
-    const next = { ...settings, ...change };
-    setSettings(next);
-    void desktop?.setBackgroundSettings?.(next).catch((error: unknown) => {
-      setSettings(settings);
-      toast(String(error), { tone: 'error' });
-    });
-  };
+  const save = (change: Partial<BackgroundSettings>) =>
+    void saveBackground(change).catch((error: unknown) => toast(String(error), { tone: 'error' }));
+  const shortcut = shortcutOf('capture');
   return (
     <>
       <SettingRow
@@ -254,8 +250,26 @@ function BackgroundRows() {
       )}
       <SettingRow
         label={t('settings.general.quickCapture')}
-        help={t('settings.general.quickCaptureHelp', { shortcut: formatShortcut('Mod+Alt+M') })}
+        help={
+          !settings.quickCapture || (settings.captureShortcut && !settings.captureFailed) ? (
+            t('settings.general.quickCaptureHelp', {
+              shortcut: shortcut || t('settings.general.quickCaptureKeys'),
+            })
+          ) : (
+            <span className="settings-row-problem">
+              {shortcut
+                ? t(
+                    settings.captureShortcut
+                      ? 'settings.general.captureTaken'
+                      : 'settings.general.captureInside',
+                    { shortcut },
+                  )
+                : t('settings.general.captureNoKeys')}
+            </span>
+          )
+        }
       >
+        {settings.quickCapture && <ShortcutButton id="capture" />}
         <Switch
           label={t('settings.general.quickCapture')}
           checked={settings.quickCapture}
@@ -1210,7 +1224,11 @@ function AboutSettings() {
       <SettingsGroup>
         <SettingRow
           label={t('settings.about.shortcuts')}
-          help={t('settings.about.shortcutsHelp', { shortcut: formatShortcut('Mod+/') })}
+          help={
+            shortcutOf('view.shortcuts')
+              ? t('settings.about.shortcutsHelp', { shortcut: shortcutOf('view.shortcuts') })
+              : undefined
+          }
         >
           <button type="button" className="button small" onClick={() => openDialog({ kind: 'shortcuts' })}>
             {t('settings.about.shortcutsButton')}

@@ -3297,6 +3297,43 @@ span.prop-place-cell {
 .settings-row-help .link-button {
   font-size: inherit;
 }
+.settings-row-problem {
+  color: var(--danger);
+}
+/* the keys of a command, on a button that takes others */
+.shortcut-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.shortcut-button {
+  min-width: 76px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  transition:
+    background 120ms var(--ease),
+    border-color 120ms var(--ease);
+}
+.shortcut-button:hover {
+  background: var(--hover);
+}
+.shortcut-button.is-empty {
+  border-style: dashed;
+  color: var(--text-faint);
+}
+.shortcut-button.is-waiting {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
 .settings-row-control {
   flex: none;
   display: flex;

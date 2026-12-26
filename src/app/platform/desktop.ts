@@ -258,6 +258,10 @@ export interface BackgroundSettings {
   launchAtStartup: boolean;
   startMinimized: boolean;
   quickCapture: boolean;
+  // the keys quick capture is on in every app, see systemKeys. empty for none
+  captureShortcut: string;
+  // quick capture is on but the system would not give morrow its keys, most often because another app has them
+  captureFailed: boolean;
 }
 
 export interface AcpPresetConfig {
@@ -475,7 +479,7 @@ export interface DesktopBridge {
   postWebhook?(url: string, body: string): Promise<number>;
   // opening with the computer, perhaps minimized, and the quick capture box from any app
   backgroundSettings?(): Promise<BackgroundSettings>;
-  setBackgroundSettings?(settings: BackgroundSettings): Promise<void>;
+  setBackgroundSettings?(settings: BackgroundSettings): Promise<BackgroundSettings>;
   // the quick capture box: a note from it, sent to the main window, and the box put away
   captureSubmit?(text: string): Promise<void>;
   hideCapture?(): Promise<void>;

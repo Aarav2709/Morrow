@@ -75,7 +75,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { pageIdFromHref } from '../../core/links';
 import { COLORS } from '../../core/model';
 import type { ColorName } from '../../core/model';
-import { formatShortcut } from '../actions';
+import { formatShortcut } from '../keys';
 import { Menu } from '../components/Menu';
 import { menuGroup } from '../components/menuGroup';
 import { colourSwatch } from '../components/TagColorMenu';

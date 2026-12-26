@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatShortcut } from '../actions';
+import { formatShortcut } from '../keys';
 import { captureToToday } from '../operations';
 import { useTranslation } from '../i18n';
 import { closeDialog, toast } from '../ui';

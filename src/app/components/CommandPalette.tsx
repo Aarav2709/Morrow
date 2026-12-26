@@ -6,7 +6,9 @@ import { displayTitle } from '../../core/model';
 import { foldText, searchWorkspace } from '../../core/search';
 import type { SearchSnippet } from '../../core/search';
 import { ancestorsOf, livePages } from '../../core/tree';
-import { allActions, currentContext, formatShortcut } from '../actions';
+import { allActions, currentContext } from '../actions';
+import { formatShortcut } from '../keys';
+import { shortcutOf } from '../shortcuts';
 import { useTranslation } from '../i18n';
 import { createPage } from '../operations';
 import { byRecentUse, readRecentActions, rememberAction, splitRecent } from '../recentActions';
@@ -73,7 +75,7 @@ export function CommandPalette() {
       group,
       title,
       icon: action.icon,
-      ...(action.shortcut ? { shortcut: formatShortcut(action.shortcut) } : {}),
+      ...(shortcutOf(action.id) ? { shortcut: shortcutOf(action.id) } : {}),
       run: () => {
         rememberAction(action.id);
         action.run(context);

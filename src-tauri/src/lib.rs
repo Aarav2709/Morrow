@@ -248,38 +248,75 @@ struct BackgroundSettings {
     launch_at_startup: bool,
     start_minimized: bool,
     quick_capture: bool,
+    capture_shortcut: String,
+    // quick capture is on but the system did not give morrow its keys
+    #[serde(default)]
+    capture_failed: bool,
+}
+
+// has the system pass on the keys of quick capture whichever app is open, or stop to. it says no when another
+// app already has them, which only shows here: pressing them then does nothing in morrow
+#[cfg(desktop)]
+fn listen_for_capture<R: Runtime>(
+    app: &AppHandle<R>,
+    before: &background::Background,
+    now: &background::Background,
+) -> bool {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let shortcuts = app.global_shortcut();
+    let wanted = now.quick_capture && !now.capture_shortcut.is_empty();
+    for keys in [&before.capture_shortcut, &now.capture_shortcut] {
+        if (!wanted || *keys != now.capture_shortcut) && shortcuts.is_registered(keys.as_str()) {
+            let _ = shortcuts.unregister(keys.as_str());
+        }
+    }
+    !wanted
+        || shortcuts.is_registered(now.capture_shortcut.as_str())
+        || shortcuts.register(now.capture_shortcut.as_str()).is_ok()
 }
 
 #[tauri::command]
 fn background_settings<R: Runtime>(app: AppHandle<R>) -> BackgroundSettings {
     let saved = background::read();
     #[cfg(desktop)]
-    let launch_at_startup = {
+    let (launch_at_startup, capture_failed) = {
         use tauri_plugin_autostart::ManagerExt;
-        app.autolaunch().is_enabled().unwrap_or(false)
+        (
+            app.autolaunch().is_enabled().unwrap_or(false),
+            // tried again, the app that had the keys may be closed by now
+            !listen_for_capture(&app, &saved, &saved),
+        )
     };
     #[cfg(not(desktop))]
-    let launch_at_startup = {
+    let (launch_at_startup, capture_failed) = {
         let _ = &app;
-        false
+        (false, false)
     };
     BackgroundSettings {
         launch_at_startup,
         start_minimized: saved.start_minimized,
         quick_capture: saved.quick_capture,
+        capture_shortcut: saved.capture_shortcut,
+        capture_failed,
     }
 }
 
 #[tauri::command]
-fn set_background_settings<R: Runtime>(app: AppHandle<R>, settings: BackgroundSettings) -> Res<()> {
-    background::write(&background::Background {
+fn set_background_settings<R: Runtime>(
+    app: AppHandle<R>,
+    settings: BackgroundSettings,
+) -> Res<BackgroundSettings> {
+    let now = background::Background {
         start_minimized: settings.start_minimized,
         quick_capture: settings.quick_capture,
-    })?;
+        capture_shortcut: settings.capture_shortcut,
+    };
+    #[cfg(desktop)]
+    let before = background::read();
+    background::write(&now)?;
     #[cfg(desktop)]
     {
         use tauri_plugin_autostart::ManagerExt;
-        use tauri_plugin_global_shortcut::GlobalShortcutExt;
         let launcher = app.autolaunch();
         if settings.launch_at_startup != launcher.is_enabled().unwrap_or(false) {
             if settings.launch_at_startup {
@@ -288,19 +325,9 @@ fn set_background_settings<R: Runtime>(app: AppHandle<R>, settings: BackgroundSe
                 launcher.disable().map_err(|error| error.to_string())?;
             }
         }
-        let shortcuts = app.global_shortcut();
-        let registered = shortcuts.is_registered(background::CAPTURE_SHORTCUT);
-        if settings.quick_capture && !registered {
-            shortcuts
-                .register(background::CAPTURE_SHORTCUT)
-                .map_err(|error| error.to_string())?;
-        } else if !settings.quick_capture && registered {
-            let _ = shortcuts.unregister(background::CAPTURE_SHORTCUT);
-        }
+        listen_for_capture(&app, &before, &now);
     }
-    #[cfg(not(desktop))]
-    let _ = &app;
-    Ok(())
+    Ok(background_settings(app))
 }
 
 // addresses handed to the system: web pages to the browser, mailto: to the mail app and tel: to the call app
@@ -2209,7 +2236,7 @@ pub fn run() {
             }
             #[cfg(desktop)]
             {
-                use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+                use tauri_plugin_global_shortcut::ShortcutState;
                 // quick capture from any app: a small box for a note comes up over whatever is open, the main
                 // window stays where it is
                 let shortcuts = tauri_plugin_global_shortcut::Builder::new()
@@ -2222,8 +2249,9 @@ pub fn run() {
                     })
                     .build();
                 app.handle().plugin(shortcuts)?;
-                if !alone && background::read().quick_capture {
-                    let _ = app.global_shortcut().register(background::CAPTURE_SHORTCUT);
+                if !alone {
+                    let saved = background::read();
+                    listen_for_capture(app.handle(), &saved, &saved);
                 }
                 app.handle().plugin(tauri_plugin_autostart::init(
                     tauri_plugin_autostart::MacosLauncher::LaunchAgent,

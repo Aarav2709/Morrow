@@ -22,7 +22,7 @@ import { markdownToDoc } from '../../core/markdown/parse';
 import { displayTitle } from '../../core/model';
 import { resolveLinkTarget } from '../../core/search';
 import { docToHtml } from '../../core/site';
-import { formatShortcut } from '../actions';
+import { withKeys } from '../shortcuts';
 import { Select } from '../components/Select';
 import { openHref } from '../editor/EditorMenus';
 import { desktop } from '../platform/desktop';
@@ -302,7 +302,7 @@ function ApiAssistantPanel({
             type="button"
             className="icon-button"
             aria-label={t('assistant.close')}
-            title={t('assistant.closeWithShortcut', { shortcut: formatShortcut('Mod+J') })}
+            title={withKeys(t('assistant.close'), 'assistant.toggle')}
             onClick={() => setPreferences({ assistantOpen: false })}
           >
             <X size={16} />

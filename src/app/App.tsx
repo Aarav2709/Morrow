@@ -1,6 +1,9 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from './i18n';
-import { ACTION_SHORTCUTS, allActions, matchesShortcut, runAction } from './actions';
+import { currentContext, runAction } from './actions';
+import { startBackground } from './background';
+import { matchesShortcut } from './keys';
+import { actionFor, takesKeys } from './shortcuts';
 import { CommandPalette } from './components/CommandPalette';
 import { Dialogs } from './components/Dialogs';
 import { ReviewView } from './components/ReviewView';
@@ -98,16 +101,11 @@ function useTheme(theme: 'system' | 'light' | 'dark', palette: Palette) {
 function useGlobalShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
+      if (event.defaultPrevented || event.isComposing || takesKeys(event)) return;
       const ui = getUi();
+      const action = actionFor(event);
       // full screen is the window's own, so it goes in and out over a dialog too
-      const fullscreen = ACTION_SHORTCUTS.fullscreen;
-      if (fullscreen && matchesShortcut(event, fullscreen)) {
-        event.preventDefault();
-        runAction('view.fullscreen');
-        return;
-      }
-      if (ui.dialog) return;
+      if (ui.dialog && action?.id !== 'view.fullscreen') return;
       if (event.key === 'Escape' && ui.focusMode && !ui.palette) {
         setUi({ focusMode: false });
         return;
@@ -127,23 +125,35 @@ function useGlobalShortcuts() {
         activateTabAt(Number(digit[1]));
         return;
       }
-      if (matchesShortcut(event, 'Mod+P')) {
-        event.preventDefault();
-        setUi({ palette: !ui.palette });
-        return;
-      }
-      for (const action of allActions()) {
-        if (action.shortcut && matchesShortcut(event, action.shortcut)) {
-          event.preventDefault();
-          if (ui.palette && action.id !== 'search') setUi({ palette: false });
-          runAction(action.id);
-          return;
-        }
-      }
+      if (!action) return;
+      event.preventDefault();
+      if (ui.palette && action.id !== 'search') setUi({ palette: false });
+      runAction(action.id);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+}
+
+// keys of your own are heard before anything on the page, so they work while writing too, whatever else the
+// page would do with them
+function useOwnShortcuts(only?: Set<string>) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      const action = actionFor(event, true);
+      if (!action || (only && !only.has(action.id))) return;
+      const ui = getUi();
+      if (ui.dialog && action.id !== 'view.fullscreen') return;
+      if (action.enabled && !action.enabled(currentContext())) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (ui.palette && action.id !== 'search') setUi({ palette: false });
+      runAction(action.id);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [only]);
 }
 
 // the mouse pointer hides while typing and comes back when the mouse moves, the way the electron app did
@@ -586,6 +596,7 @@ const FILE_ACTIONS = new Set(['page.find', 'view.reading', 'view.focus', 'view.f
 export function FileWindow({ id }: { id: string }) {
   const prefs = usePreferences();
   useLook(prefs);
+  useOwnShortcuts(FILE_ACTIONS);
   const page = useWorkspace().pages[id];
   const title = page ? displayTitle(page) : '';
   useEffect(() => {
@@ -603,10 +614,8 @@ export function FileWindow({ id }: { id: string }) {
         undoRedo(redo ? 'redo' : 'undo');
         return;
       }
-      const action = allActions().find(
-        (item) => FILE_ACTIONS.has(item.id) && item.shortcut && matchesShortcut(event, item.shortcut),
-      );
-      if (!action) return;
+      const action = actionFor(event);
+      if (!action || !FILE_ACTIONS.has(action.id)) return;
       event.preventDefault();
       runAction(action.id);
     };
@@ -658,6 +667,8 @@ export function App() {
   const tabs = useTabs();
   useLook(prefs);
   useGlobalShortcuts();
+  useOwnShortcuts();
+  useEffect(() => startBackground(), []);
   useOpenedFiles();
   useEffect(() => startTabs(), []);
   useStartPage();

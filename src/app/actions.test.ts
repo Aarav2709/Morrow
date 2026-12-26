@@ -10,7 +10,8 @@ vi.mock('./platform/desktop', async (importOriginal) => ({
   isMac: false,
 }));
 
-const { ACTION_SHORTCUTS, allActions, matchesShortcut, runAction } = await import('./actions');
+const { ACTION_SHORTCUTS, allActions, runAction } = await import('./actions');
+const { matchesShortcut } = await import('./keys');
 
 const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', init);
 

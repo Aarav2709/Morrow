@@ -104,6 +104,8 @@ export interface Action {
   group: 'General' | 'Page' | 'Data' | 'View';
   icon: LucideIcon;
   shortcut?: string;
+  // more keys for it, which work without being shown
+  alsoOn?: string[];
   keywords?: string;
   enabled?: (context: ActionContext) => boolean;
   run: (context: ActionContext) => void;
@@ -193,6 +195,8 @@ export const ACTIONS: Action[] = [
     group: 'View',
     icon: Columns2,
     shortcut: 'Mod+Shift+\\',
+    // easily read as a slash, and many keyboards have no backslash within reach
+    alsoOn: ['Mod+Shift+/'],
     keywords: 'split pane side by side two pages columns',
     // the new side starts on the same page, with the search open to pick another one for it
     run: () => {
@@ -344,6 +348,8 @@ export const ACTIONS: Action[] = [
     label: 'Quick note to today',
     group: 'General',
     icon: PenLine,
+    // in every app too, while quick capture is on. there it opens a box of its own
+    shortcut: 'Mod+Alt+M',
     keywords: 'capture jot inbox quick note',
     run: () => openDialog({ kind: 'capture' }),
   },
@@ -363,6 +369,7 @@ export const ACTIONS: Action[] = [
     group: 'General',
     icon: Search,
     shortcut: 'Mod+K',
+    alsoOn: ['Mod+P'],
     keywords: 'find palette',
     run: () => setUi({ palette: !getUi().palette }),
   },
@@ -758,37 +765,4 @@ export function runAction(id: string): void {
   const context = currentContext();
   if (action.enabled && !action.enabled(context)) return;
   action.run(context);
-}
-
-export function formatShortcut(shortcut: string): string {
-  return shortcut
-    .split('+')
-    .map((key) => {
-      if (key === 'Mod') return isMac ? '⌘' : 'Ctrl';
-      if (key === 'Alt') return isMac ? '⌥' : 'Alt';
-      if (key === 'Shift') return isMac ? '⇧' : 'Shift';
-      if (key === 'ArrowLeft') return '←';
-      if (key === 'ArrowRight') return '→';
-      return key;
-    })
-    .join(isMac ? '' : '+');
-}
-
-export function matchesShortcut(event: KeyboardEvent, shortcut: string): boolean {
-  const parts = shortcut.split('+');
-  const key = parts[parts.length - 1]!;
-  const mod = parts.includes('Mod');
-  const wantsMod = mod ? (isMac ? event.metaKey : event.ctrlKey) : !(event.ctrlKey || event.metaKey);
-  if (!wantsMod) return false;
-  if (parts.includes('Alt') !== event.altKey) return false;
-  if (parts.includes('Shift') !== event.shiftKey) return false;
-  // event.code keeps alt combinations working on layouts where alt changes the character
-  const code = event.code.replace(/^Key|^Digit/, '');
-  return (
-    event.key.toLowerCase() === key.toLowerCase() ||
-    code.toLowerCase() === key.toLowerCase() ||
-    (key === '\\' && event.code === 'Backslash') ||
-    (key === '/' && event.code === 'Slash') ||
-    (key === ',' && event.code === 'Comma')
-  );
 }

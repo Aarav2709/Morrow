@@ -61,7 +61,8 @@ import {
 } from '../sidebarSections';
 import { useReviewLog } from '../review';
 import { useUnreadCount } from '../notifications';
-import { formatShortcut, runAction } from '../actions';
+import { runAction } from '../actions';
+import { shortcutOf, withKeys } from '../shortcuts';
 import { t, useTranslation } from '../i18n';
 import { canOpenFolders, desktop } from '../platform/desktop';
 import { useVaultLook, vaultIcon } from '../platform/vault';
@@ -315,7 +316,7 @@ export function Sidebar() {
       <NavItem
         icon={Search}
         label={t('common.search')}
-        hint={formatShortcut('Mod+K')}
+        hint={shortcutOf('search')}
         onClick={() => setUi({ palette: true, mobileSidebar: false })}
       />
     ),
@@ -563,7 +564,7 @@ export function Sidebar() {
             className="icon-button small"
             aria-label={t('sidebar.newPageAria')}
             aria-haspopup="menu"
-            title={t('sidebar.newPageTitle', { shortcut: formatShortcut('Alt+N') })}
+            title={withKeys(t('sidebar.newPageAria'), 'page.new')}
             onClick={(event) => setNewMenu(event.currentTarget)}
           >
             <Plus size={15} strokeWidth={1.75} />
@@ -663,7 +664,10 @@ export function Sidebar() {
           type="button"
           className="icon-button"
           aria-label={prefs.sidebarOpen ? t('sidebar.collapseSidebar') : t('topBar.showSidebar')}
-          title={`${prefs.sidebarOpen ? t('sidebar.collapseSidebar') : t('topBar.showSidebar')} (${formatShortcut('Mod+\\')})`}
+          title={withKeys(
+            prefs.sidebarOpen ? t('sidebar.collapseSidebar') : t('topBar.showSidebar'),
+            'view.sidebar',
+          )}
           onClick={() => runAction('view.sidebar')}
         >
           {prefs.sidebarOpen ? (

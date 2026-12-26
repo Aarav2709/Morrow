@@ -217,13 +217,15 @@ export interface Preferences {
   plugins: boolean;
   // the colour last picked for words, which ctrl shift h puts on again
   lastColor: { kind: 'text' | 'bg'; color: ColorName } | null;
+  // keys of your own by the id of their command, empty for a command that has none any more. see shortcuts.ts
+  shortcuts: Record<string, string>;
 }
 
 // kept for each vault on its own, see vaultStorage. the ones under the plain name are from before that, and
 // what a vault without its own starts from
 const KEY = 'morrow.preferences';
 // what is about morrow on this computer rather than a vault, the same whichever one is open
-const SHARED = ['onboarded', 'checkUpdates', 'mcpEnabled'] as const;
+const SHARED = ['onboarded', 'checkUpdates', 'mcpEnabled', 'shortcuts'] as const;
 // what is about a vault's own pages, left behind when another vault starts from its settings
 const OF_PAGES = [
   'expanded',
@@ -331,6 +333,7 @@ const defaults: Preferences = {
   sidebarOrder: [...SIDEBAR_GROUPS.top, ...SIDEBAR_GROUPS.sections, ...SIDEBAR_GROUPS.bottom],
   plugins: false,
   lastColor: null,
+  shortcuts: {},
 };
 
 // view preferences only, losing them never loses work
@@ -580,6 +583,11 @@ function read(): Preferences {
         (COLORS as readonly string[]).includes(parsed.lastColor.color)
           ? { kind: parsed.lastColor.kind, color: parsed.lastColor.color }
           : null,
+      shortcuts: Object.fromEntries(
+        Object.entries(parsed.shortcuts ?? {})
+          .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length < 40)
+          .slice(0, 500),
+      ),
       hiddenModules: Array.isArray(parsed.hiddenModules)
         ? SIDEBAR_MODULES.filter((module) => parsed.hiddenModules!.includes(module))
         : [],

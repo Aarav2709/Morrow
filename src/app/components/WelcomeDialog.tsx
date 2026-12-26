@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useState } from 'react';
-import { formatShortcut } from '../actions';
+import { shortcutOf } from '../shortcuts';
 import { t } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import { ACCENTS, setPreferences, usePreferences } from '../platform/preferences';
@@ -78,8 +78,10 @@ export function WelcomeDialog() {
         <li>{t('welcome.tipSlash')}</li>
         <li>{t('welcome.tipLinks')}</li>
         <li>{t('welcome.tipDates')}</li>
-        <li>{t('welcome.tipSearch', { shortcut: formatShortcut('Mod+K') })}</li>
-        <li>{t('welcome.tipToday', { shortcut: formatShortcut('Alt+D') })}</li>
+        {shortcutOf('search') && <li>{t('welcome.tipSearch', { shortcut: shortcutOf('search') })}</li>}
+        {shortcutOf('daily.today') && (
+          <li>{t('welcome.tipToday', { shortcut: shortcutOf('daily.today') })}</li>
+        )}
         <li>{t('welcome.tipFiles')}</li>
       </ul>
     </div>,

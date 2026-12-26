@@ -1,7 +1,7 @@
 import katex from 'katex';
 import { useMemo, useState } from 'react';
 import { closeDialog } from '../ui';
-import { formatShortcut } from '../actions';
+import { formatShortcut } from '../keys';
 import { Dialog } from './primitives';
 import { t } from '../i18n';
 

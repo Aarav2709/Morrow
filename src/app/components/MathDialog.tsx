@@ -1,6 +1,6 @@
 import katex from 'katex';
 import { useMemo, useState } from 'react';
-import { formatShortcut } from '../actions';
+import { formatShortcut } from '../keys';
 import { openHref } from '../editor/EditorMenus';
 import { useTranslation } from '../i18n';
 import { closeDialog } from '../ui';
