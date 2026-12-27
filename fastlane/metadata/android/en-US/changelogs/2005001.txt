@@ -1,0 +1,3 @@
+- Folders now stay above loose pages in the sidebar, keeping their own order on every computer.
+- Fixed empty folders appearing below loose pages.
+- Fixed the window freezing while typing on Windows.

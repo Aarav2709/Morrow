@@ -1,0 +1,32 @@
+Morrow is a calm, local first workspace for notes, databases and ideas. Every page is a plain Markdown file in a folder you choose, so your notes stay yours and can be opened in any editor.
+
+No account, no cloud, no telemetry, and no AI unless you turn it on and bring your own key.
+
+WRITE
+Headings, toggles, callouts, columns, tables, maths, code, diagrams, media and comments. Pages save as you type and keep a history of every change.
+
+ORGANISE
+Folders, tags, templates, daily notes, tasks, tabs and split panes.
+
+CONNECT
+[[Links]], backlinks, embedded pages and a graph.
+
+DATABASES
+Table, board, calendar, timeline, list, gallery and chart views with formulas, relations and rollups, all stored as readable Markdown frontmatter.
+
+DRAW AND REMEMBER
+Canvases, mind maps, handwriting, flashcards with spaced repetition, and reminders.
+
+SYNC AND SHARE
+Sync straight between your own devices over your network, encrypted, or through any cloud folder you already use. Open an Obsidian vault as it is, import Notion exports in one step, export to PDF, Word, HTML and Markdown, or publish a website.
+
+PROTECT
+Lock any page with a password, encrypted on disk with AES-256.
+
+MAKE IT YOURS
+Themes, custom CSS, plugins, and English, Spanish, Portuguese and Russian.
+
+OPTIONAL ASSISTANT
+An assistant stays off until you turn it on and add your own key. It can use Claude, ChatGPT, Gemini, OpenRouter, Groq, Ollama or LM Studio. Every change is shown for approval, and locked pages are never sent.
+
+Morrow is free and open source software, licensed under the Apache License 2.0.
