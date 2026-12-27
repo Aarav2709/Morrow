@@ -2117,21 +2117,25 @@ fn put_away<R: Runtime>(app: &AppHandle<R>) {
     let _ = window.hide();
 }
 
-// started with the computer and asked to stay out of the way, morrow waits in the tray when it is kept there and
-// in the taskbar otherwise
+// started with the computer and asked to stay out of the way
 #[cfg(desktop)]
-fn show_first<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Result<()> {
-    if background::launched_at_login() && background::read().start_minimized {
+fn starts_quietly() -> bool {
+    background::launched_at_login() && background::read().start_minimized
+}
+
+// morrow started quietly waits in the tray when it is kept there and in the taskbar otherwise
+#[cfg(desktop)]
+fn show_first<R: Runtime>(
+    app: &AppHandle<R>,
+    window: &WebviewWindow<R>,
+    quiet: bool,
+) -> tauri::Result<()> {
+    if quiet {
         if tray::shown(app) {
             return Ok(());
         }
         let _ = window.minimize();
     }
-    window.show()
-}
-
-#[cfg(not(desktop))]
-fn show_first<R: Runtime>(_app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Result<()> {
     window.show()
 }
 
@@ -2171,8 +2175,16 @@ fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             }
             internal
         });
+    // a web view takes the keys as it is made, even in a window no one sees, so one that starts out of sight
+    // leaves them with whatever is being typed in
     #[cfg(desktop)]
-    let builder = builder.decorations(cfg!(target_os = "macos"));
+    let hidden = cfg!(debug_assertions) && std::env::var("MORROW_HIDDEN").as_deref() == Ok("1");
+    #[cfg(desktop)]
+    let quiet = hidden || starts_quietly();
+    #[cfg(desktop)]
+    let builder = builder
+        .decorations(cfg!(target_os = "macos"))
+        .focused(!quiet);
     #[cfg(windows)]
     let builder = builder.additional_browser_args(&native::browser_args());
     #[cfg(windows)]
@@ -2191,9 +2203,12 @@ fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     native::setup_webview(&window);
     // the window shows at once in the colour of the app rather than after the page's first paint, so opening
     // morrow never looks like nothing happened
-    if !(cfg!(debug_assertions) && std::env::var("MORROW_HIDDEN").as_deref() == Ok("1")) {
-        show_first(app, &window)?;
+    #[cfg(desktop)]
+    if !hidden {
+        show_first(app, &window, quiet)?;
     }
+    #[cfg(not(desktop))]
+    window.show()?;
     let closing = app.clone();
     window.on_window_event(move |event| {
         // the quick capture box is a window as well, hidden since it was last used. left on its own it would keep
