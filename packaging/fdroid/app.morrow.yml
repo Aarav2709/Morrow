@@ -1,0 +1,53 @@
+# reference recipe for fdroiddata (metadata/app.morrow.yml)
+# update versionName, versionCode, commit and CurrentVersion for the release tag
+# that contains the fastlane metadata in this repository
+Categories:
+  - Note
+  - Text Editor
+License: Apache-2.0
+AuthorName: Aarav Gupta
+SourceCode: https://github.com/Aarav2709/Morrow
+IssueTracker: https://github.com/Aarav2709/Morrow/issues
+Changelog: https://github.com/Aarav2709/Morrow/releases
+
+AutoName: Morrow
+
+RepoType: git
+Repo: https://github.com/Aarav2709/Morrow.git
+
+Builds:
+  - versionName: 2.5.1
+    versionCode: 2005001
+    commit: e042e12a7bda99ceec99f19b37ba80f89f6aab38
+    timeout: 14400
+    sudo:
+      - apt-get update
+      - apt-get install -y gcc libc-dev rustup
+      - echo "deb https://deb.debian.org/debian forky main" > /etc/apt/sources.list.d/forky.list
+      - apt-get update
+      - apt-get install -y -t forky nodejs npm
+    init:
+      - rustup default 1.101.0
+      - rustup target add aarch64-linux-android armv7-linux-androideabi
+      - cargo install tauri-cli@2.12.4 --locked
+      - export PATH="$HOME/.cargo/bin:$PATH"
+      - export ANDROID_HOME=$$SDK$$
+      - export NDK_HOME=$$NDK$$
+      - cargo tauri android init --ci --skip-targets-install
+    output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+    prebuild:
+      - sed -i -e '/signingConfigs {/,/^    }/d' -e '/signingConfig = /d' src-tauri/gen/android/app/build.gradle.kts
+      - rm -f src-tauri/gen/android/gradlew src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar
+    build:
+      - export PATH="$HOME/.cargo/bin:$PATH"
+      - export ANDROID_HOME=$$SDK$$
+      - export NDK_HOME=$$NDK$$
+      - npm ci
+      - cargo tauri android build --apk --target aarch64 armv7 --ci
+    ndk: r28c
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+UpdateCheckData: 'src-tauri/tauri.android.conf.json|"versionCode":\s*(\d+)|package.json|"version":\s*"([\d.]+)"'
+CurrentVersion: 2.5.1
+CurrentVersionCode: 2005001

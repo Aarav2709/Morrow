@@ -3,7 +3,8 @@
   "identifier": "app.morrow",
   "bundle": {
     "android": {
-      "minSdkVersion": 26
+      "minSdkVersion": 26,
+      "versionCode": 2005001
     }
   }
 }

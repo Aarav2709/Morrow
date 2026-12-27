@@ -158,6 +158,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - run: npm test -- src/app/androidVersion.test.ts
       - name: Build the apk
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/morrow-release.jks
