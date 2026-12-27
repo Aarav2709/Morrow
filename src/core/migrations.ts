@@ -4,7 +4,9 @@ import { normalizeButton } from './buttons';
 import type { ButtonDef } from './buttons';
 import { isRecord, validateDoc } from './doc';
 import { normalizeExtra } from './vault/frontmatter';
+import { CARD_RATIO, CARD_SIZE } from './cards';
 import {
+  CARD_IMAGES,
   CHART_KINDS,
   CHART_PALETTES,
   COLORS,
@@ -27,6 +29,7 @@ import {
   OPEN_ROWS_IN,
 } from './model';
 import type {
+  CardsDef,
   ChartDef,
   ChartKind,
   ChartPalette,
@@ -325,7 +328,27 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
     ...(isRecord(raw.groupCalc) ? normalizeGroupCalc(raw.groupCalc) : {}),
     ...(Array.isArray(raw.colorRules) ? normalizeColorRules(raw.colorRules) : {}),
     ...(isRecord(raw.chart) ? { chart: normalizeChart(raw.chart) } : {}),
+    ...(isRecord(raw.cards) ? normalizeCards(raw.cards) : {}),
   };
+}
+
+// how a gallery's cards look, a size or a shape out of reach is brought to the nearest there is
+function normalizeCards(raw: Record<string, unknown>): { cards?: CardsDef } {
+  const within = (value: unknown, { min, max }: { min: number; max: number }) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : undefined;
+  const size = within(raw.size, CARD_SIZE);
+  const ratio = within(raw.ratio, CARD_RATIO);
+  const prop = propRef(raw.imageProp);
+  const image = CARD_IMAGES.find((name) => name === raw.image && (name !== 'property' || prop));
+  const cards: CardsDef = {
+    ...(size !== undefined ? { size } : {}),
+    ...(image ? { image } : {}),
+    ...(image === 'property' && prop ? { imageProp: prop } : {}),
+    ...(raw.fit === 'contain' ? { fit: 'contain' } : {}),
+    ...(ratio !== undefined ? { ratio } : {}),
+    ...(raw.beside === true ? { beside: true } : {}),
+  };
+  return Object.keys(cards).length ? { cards } : {};
 }
 
 // a chart view's chart, with what morrow doesn't know left at its default. a total other than a count needs

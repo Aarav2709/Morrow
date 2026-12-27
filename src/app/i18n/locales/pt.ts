@@ -2964,6 +2964,28 @@ export const pt: TranslationSchema = {
     dropped: 'Só as primeiras {count} linhas são importadas; outras {dropped} ficam de fora.',
     columns: 'Colunas do arquivo',
     column: 'Coluna',
+    cards: {
+      size: 'Tamanho dos cartões',
+      image: 'Imagem',
+      fit: 'Ajuste da imagem',
+      ratio: 'Altura da imagem',
+      place: 'Layout do cartão',
+      reset: 'Redefinir os cartões',
+      images: {
+        auto: 'Automática',
+        cover: 'Capa da página',
+        content: 'Primeira imagem da página',
+        none: 'Sem imagem',
+      },
+      fits: {
+        cover: 'Preencher',
+        contain: 'Inteira',
+      },
+      places: {
+        above: 'Imagem em cima',
+        beside: 'Imagem ao lado',
+      },
+    },
     goesTo: 'Vai para',
     goesToAria: 'Para onde vai {column}',
     asName: 'Nome da linha',

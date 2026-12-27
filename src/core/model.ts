@@ -424,6 +424,27 @@ export interface ViewDef {
   colorRules?: ColorRule[];
   // what a chart view draws, see core/charts
   chart?: ChartDef;
+  // how the cards of a gallery look, see core/cards
+  cards?: CardsDef;
+}
+
+// where the picture on a card comes from: the page's cover, the first picture in its words, a files property
+export const CARD_IMAGES = ['cover', 'content', 'property', 'none'] as const;
+
+// how the cards of a gallery look, whatever is missing is the way they start
+export interface CardsDef {
+  // the least each is wide, in pixels
+  size?: number;
+  // missing takes the first picture there is
+  image?: (typeof CARD_IMAGES)[number];
+  // the files property it comes from, by id
+  imageProp?: string;
+  // the whole picture in its frame rather than filling it
+  fit?: 'contain';
+  // how high the picture is for its width
+  ratio?: number;
+  // the picture beside the words rather than above them
+  beside?: boolean;
 }
 
 // where a row opens when it is clicked: beside its database, or in a window over it

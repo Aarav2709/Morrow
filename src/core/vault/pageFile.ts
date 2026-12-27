@@ -401,6 +401,7 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
           }
         : {}),
       ...(view.chart ? { chart: chartToYaml(view.chart) } : {}),
+      ...(view.cards ? { cards: { ...view.cards } } : {}),
     })),
     ...(database.automations?.length
       ? {

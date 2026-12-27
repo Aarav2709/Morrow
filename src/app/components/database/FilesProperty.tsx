@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import { isPicture } from '../../../core/cards';
 import { fileList, fileName, moveKey, stepKey } from '../../../core/database';
 import type { PageId, PropDef, PropValue } from '../../../core/model';
 import { Lightbox } from '../../editor/Lightbox';
@@ -35,13 +36,8 @@ import type { MenuEntry } from '../Menu';
 import { Dialog } from '../primitives';
 import { setValue } from './data';
 
-const PICTURE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 // the type a chip carries while it is dragged to another place in its cell, files from the system carry Files
 const FILE_DRAG = 'application/x-morrow-file';
-
-export function isPicture(path: string): boolean {
-  return PICTURE.test(path);
-}
 
 // what morrow can show of a file itself: pictures over the window, pdfs, sound and video in a dialog
 function previewKind(path: string): 'picture' | 'pdf' | 'audio' | 'video' | null {

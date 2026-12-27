@@ -35,6 +35,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { cardPicture } from '../../../core/cards';
 import { dateKey } from '../../../core/daily';
 import { dateDays, formatDateValue, moveDateValue, parseDateValue } from '../../../core/dates';
 import { describeClock } from '../../dateValues';
@@ -61,7 +62,6 @@ import {
   valueOf,
   columnTotal,
   totalsFor,
-  fileIdsInProperties,
 } from '../../../core/database';
 import type { RowTint } from '../../../core/database';
 import { foldTree, rowTree } from '../../../core/hierarchy';
@@ -80,7 +80,6 @@ import type {
   ViewDef,
   ViewType,
 } from '../../../core/model';
-import { fileUrl } from '../../platform/attachments';
 import { newId, pickFiles, saveFile } from '../../platform/files';
 import { eventsToIcs, parseIcs } from '../../../core/ics';
 import { toast } from '../../ui';
@@ -119,7 +118,8 @@ import {
   PropertyInput,
   WrappedText,
 } from './PropertyValue';
-import { isPicture } from './FilesProperty';
+import { CardSettings } from './CardSettings';
+import { useCover } from '../Cover';
 import { PropertySettings } from './PropertySettings';
 import { dateLocale, t, tp } from '../../i18n';
 import { namedGroups, propLabel, sortLabel, viewLabel, viewName } from '../../i18n/labels';
@@ -1154,6 +1154,7 @@ function Toolbar({
               </select>
             </label>
           )}
+          {view.type === 'gallery' && <CardSettings dbId={dbId} database={database} view={view} />}
           {['table', 'list', 'gallery', 'board'].includes(view.type) && view.groupBy && (
             <label className="field">
               <span>{view.type === 'board' ? t('database.laneBy') : t('database.subGroupBy')}</span>
@@ -2301,38 +2302,27 @@ function Card({
   row,
   props,
   database,
-  cover,
+  gallery,
   wrap = true,
   tint,
 }: {
   row: PageMeta;
   props: PropDef[];
   database: DatabaseDef;
-  cover?: boolean;
+  // the gallery it is in, which has pictures on its cards
+  gallery?: ViewDef;
   wrap?: boolean;
   // the colours the view's rules give the card and its values
   tint?: RowTint;
 }) {
   const state = useWorkspace();
-  const [image, setImage] = useState<string | null>(null);
-  const firstImage = useMemo(() => {
-    if (!cover) return null;
-    const doc = state.docs[row.id];
-    const node = doc?.content?.find(
-      (child) => child.type === 'image' && typeof child.attrs?.fileId === 'string',
-    );
-    if (node) return String(node.attrs!.fileId);
-    // a row with no picture in its words shows the first one put in its files and media
-    return fileIdsInProperties(row.properties, database).find(isPicture) ?? null;
-  }, [cover, state.docs, row.id, row.properties, database]);
-  const progress = useMemo(() => taskProgress(state.docs[row.id]), [state.docs, row.id]);
-  useEffect(() => {
-    let live = true;
-    if (firstImage) void fileUrl(firstImage).then((url) => live && setImage(url));
-    return () => {
-      live = false;
-    };
-  }, [firstImage]);
+  const doc = state.docs[row.id];
+  const picture = useMemo(
+    () => (gallery ? cardPicture(gallery.cards, row, doc, database) : null),
+    [gallery, row, doc, database],
+  );
+  const { className: gradient, image } = useCover(picture);
+  const progress = useMemo(() => taskProgress(doc), [doc]);
   return (
     <button
       type="button"
@@ -2341,40 +2331,42 @@ function Card({
       data-page-id={row.id}
       onClick={() => openRow(row.id)}
     >
-      {cover && (
-        <span className="db-cover">
-          {image ? <img src={image} alt="" /> : <span className="db-cover-empty" />}
+      {gallery && gallery.cards?.image !== 'none' && (
+        <span className={`db-cover${picture && !image ? ` ${gradient}` : ''}`}>
+          {image && <img src={image} alt="" loading="lazy" draggable={false} />}
         </span>
       )}
-      <span className="db-card-title">
-        {row.icon && <Emoji emoji={row.icon} className="db-card-icon" />}
-        <TintedValue color={tint?.cells[TITLE_PROP]}>{displayTitle(row)}</TintedValue>
-      </span>
-      <span className="db-card-props">
-        {props.map((prop) => (
-          <TintedValue key={prop.id} color={tint?.cells[prop.id]}>
-            <PropertyDisplay
-              prop={prop}
-              value={valueOf(row, prop.id, database)}
-              database={database}
-              row={row}
-            />
-          </TintedValue>
-        ))}
-      </span>
-      {progress.total > 0 && (
-        <span
-          className="db-progress"
-          title={t('database.tasksDone', { done: progress.done, total: progress.total })}
-        >
-          <span className="db-progress-bar">
-            <span style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
-          </span>
-          <span className="db-progress-label">
-            {progress.done}/{progress.total}
-          </span>
+      <span className="db-card-words">
+        <span className="db-card-title">
+          {row.icon && <Emoji emoji={row.icon} className="db-card-icon" />}
+          <TintedValue color={tint?.cells[TITLE_PROP]}>{displayTitle(row)}</TintedValue>
         </span>
-      )}
+        <span className="db-card-props">
+          {props.map((prop) => (
+            <TintedValue key={prop.id} color={tint?.cells[prop.id]}>
+              <PropertyDisplay
+                prop={prop}
+                value={valueOf(row, prop.id, database)}
+                database={database}
+                row={row}
+              />
+            </TintedValue>
+          ))}
+        </span>
+        {progress.total > 0 && (
+          <span
+            className="db-progress"
+            title={t('database.tasksDone', { done: progress.done, total: progress.total })}
+          >
+            <span className="db-progress-bar">
+              <span style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
+            </span>
+            <span className="db-progress-label">
+              {progress.done}/{progress.total}
+            </span>
+          </span>
+        )}
+      </span>
     </button>
   );
 }
@@ -2744,15 +2736,24 @@ function GalleryView({
   wrap: boolean;
 }) {
   const tints = useRowTints(rows, view, database);
+  const { size, ratio, fit, beside } = view.cards ?? {};
   return (
-    <div className="db-gallery">
+    <div
+      className={`db-gallery${ratio ? ' has-shape' : ''}${fit ? ' is-whole' : ''}${beside ? ' is-beside' : ''}`}
+      style={
+        {
+          ...(size ? { '--card': `${size}px` } : {}),
+          ...(ratio ? { '--shape': String(1 / ratio) } : {}),
+        } as React.CSSProperties
+      }
+    >
       {rows.map((row) => (
         <Card
           key={row.id}
           row={row}
           props={props}
           database={database}
-          cover
+          gallery={view}
           wrap={wrap}
           tint={tints.get(row.id)}
         />

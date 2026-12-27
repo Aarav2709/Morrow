@@ -2940,6 +2940,28 @@ export const en = {
     dropped: 'Only the first {count} lines are imported, {dropped} more are left out.',
     columns: 'Columns of the file',
     column: 'Column',
+    cards: {
+      size: 'Card size',
+      image: 'Picture',
+      fit: 'Picture fit',
+      ratio: 'Picture height',
+      place: 'Card layout',
+      reset: 'Reset cards',
+      images: {
+        auto: 'Automatic',
+        cover: 'Page cover',
+        content: 'First picture in the page',
+        none: 'No picture',
+      },
+      fits: {
+        cover: 'Fill',
+        contain: 'Show whole',
+      },
+      places: {
+        above: 'Picture on top',
+        beside: 'Picture at the side',
+      },
+    },
     goesTo: 'Goes to',
     goesToAria: 'Where {column} goes',
     asName: 'Row name',

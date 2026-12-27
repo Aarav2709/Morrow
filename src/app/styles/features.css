@@ -1467,6 +1467,14 @@ span.prop-place-cell {
 .field-inline > input {
   width: 96px;
 }
+.db-slider output {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.db-slider input {
+  width: 100%;
+  accent-color: var(--accent);
+}
 .prop-check {
   display: inline-flex;
   align-items: center;
@@ -1562,8 +1570,39 @@ span.prop-place-cell {
 }
 .db-gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--card, 220px), 100%), 1fr));
   gap: 12px;
+}
+.db-gallery.has-shape .db-cover {
+  height: auto;
+  aspect-ratio: var(--shape);
+}
+.db-gallery.is-whole .db-cover img {
+  object-fit: contain;
+}
+.db-card-words {
+  display: contents;
+}
+/* the picture at the left of the card, as high as the words beside it or higher */
+.db-gallery.is-beside .db-card {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+}
+.db-gallery.is-beside .db-cover {
+  flex: 0 0 38%;
+  align-self: stretch;
+  height: auto;
+  min-height: 84px;
+  margin: -10px 0 -10px -12px;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.db-gallery.is-beside .db-card-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
 .db-list .link-row {
   gap: 10px;
