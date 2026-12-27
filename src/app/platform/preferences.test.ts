@@ -51,6 +51,17 @@ describe('the colours of light and dark mode', () => {
   });
 });
 
+describe('how tags look', () => {
+  it('is soft until another style is picked', async () => {
+    localStorage.setItem('morrow.preferences', JSON.stringify({ colorful: true, tagStyle: 'neon' }));
+    const { getPreferences, setPreferences } = await import('./preferences');
+    expect(getPreferences().tagStyle).toBe('soft');
+    setPreferences({ tagStyle: 'outlined' });
+    vi.resetModules();
+    expect((await import('./preferences')).getPreferences().tagStyle).toBe('outlined');
+  });
+});
+
 describe('what the sidebar shows', () => {
   it('can leave out any section, and shows its links with their names at first', async () => {
     const { getPreferences, setPreferences } = await import('./preferences');

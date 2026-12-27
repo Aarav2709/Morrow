@@ -37,8 +37,8 @@ import { canOpenFolders, desktop, isMobile } from '../platform/desktop';
 import type { BackgroundSettings } from '../platform/desktop';
 import { readBackground, saveBackground, useBackground } from '../background';
 import { shortcutOf } from '../shortcuts';
-import { ACCENTS, PALETTES, setPreferences, usePreferences } from '../platform/preferences';
-import type { Palette as PaletteName, TextScale, FooterSection } from '../platform/preferences';
+import { ACCENTS, PALETTES, setPreferences, TAG_STYLES, usePreferences } from '../platform/preferences';
+import type { Palette as PaletteName, TagStyle, TextScale, FooterSection } from '../platform/preferences';
 import type { PageWidth, StartPage, ThemePreference, TrashDays, WritingFont } from '../platform/preferences';
 import type { AttachmentLayout } from '../../core/vault/paths';
 import { closeDialog, confirmAction, openDialog, toast } from '../ui';
@@ -341,6 +341,14 @@ function AppearanceSettings() {
             label={t('settings.appearance.colourfulPages')}
             checked={prefs.colorful}
             onChange={(colorful) => setPreferences({ colorful })}
+          />
+        </SettingRow>
+        <SettingRow label={t('settings.appearance.tagStyle')} help={t('settings.appearance.tagStyleHelp')}>
+          <Segmented<TagStyle>
+            label={t('settings.appearance.tagStyle')}
+            value={prefs.tagStyle}
+            options={TAG_STYLES.map((style) => [style, t(`settings.appearance.tagStyles.${style}`)])}
+            onChange={(tagStyle) => setPreferences({ tagStyle })}
           />
         </SettingRow>
         <SettingRow label={t('settings.appearance.textSize')}>

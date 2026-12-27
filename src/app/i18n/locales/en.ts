@@ -325,6 +325,13 @@ export const en = {
       },
       colourfulPages: 'Colourful pages',
       colourfulPagesHelp: 'Coloured headings, lists, icons and tags.',
+      tagStyle: 'Tags',
+      tagStyleHelp: 'Right-click a tag to give it a colour of its own.',
+      tagStyles: {
+        soft: 'Soft',
+        filled: 'Filled',
+        outlined: 'Outlined',
+      },
       writingTitle: 'Writing',
       font: 'Font',
       fonts: {
@@ -1787,6 +1794,7 @@ export const en = {
     colour: 'Colour of {tag}',
     automaticColour: 'Automatic',
     changeColour: 'Change colour',
+    style: 'Tag style',
   },
   review: {
     deckCardsOne: '{count} card',

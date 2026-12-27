@@ -331,6 +331,13 @@ export const es: TranslationSchema = {
       },
       colourfulPages: 'Páginas coloridas',
       colourfulPagesHelp: 'Títulos, listas, iconos y etiquetas coloreados.',
+      tagStyle: 'Etiquetas',
+      tagStyleHelp: 'Haz clic derecho en una etiqueta para darle un color propio.',
+      tagStyles: {
+        soft: 'Suaves',
+        filled: 'Rellenas',
+        outlined: 'Con contorno',
+      },
       writingTitle: 'Escritura',
       font: 'Fuente',
       fonts: {
@@ -1801,6 +1808,7 @@ export const es: TranslationSchema = {
     colour: 'Color de {tag}',
     automaticColour: 'Automático',
     changeColour: 'Cambiar el color',
+    style: 'Estilo de las etiquetas',
   },
   review: {
     deckCardsOne: '{count} tarjeta',

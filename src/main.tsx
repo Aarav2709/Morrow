@@ -51,6 +51,7 @@ document.documentElement.dataset.theme = resolvedTheme(getPreferences().theme);
 document.documentElement.dataset.palette = resolvedPalette(getPreferences());
 document.documentElement.dataset.accent = getPreferences().accent;
 document.documentElement.dataset.colorful = getPreferences().colorful ? 'true' : 'false';
+document.documentElement.dataset.tags = getPreferences().tagStyle;
 // the desktop window has no title bar, styles use this to make room for the native buttons
 if (desktop) document.documentElement.dataset.desktop = desktop.platform;
 // the window never scrolls, only the panes inside it. scrolling a heading or a find match into view

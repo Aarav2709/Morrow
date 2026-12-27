@@ -93,6 +93,9 @@ export const ACCENTS = [
 // colour themes for the page and sidebar, each with a light and a dark version
 export const PALETTES = ['default', 'paper', 'sepia', 'nord', 'forest', 'midnight'] as const;
 export type Palette = (typeof PALETTES)[number];
+// how much of its colour a tag shows
+export const TAG_STYLES = ['soft', 'filled', 'outlined'] as const;
+export type TagStyle = (typeof TAG_STYLES)[number];
 export const TEXT_SCALES = [0.9, 1, 1.1, 1.25] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
 export type Accent = (typeof ACCENTS)[number];
@@ -127,6 +130,7 @@ export interface Preferences {
   textScale: TextScale;
   // colourful headings, lists, icons and tags, off by default so the accent stays on buttons and links
   colorful: boolean;
+  tagStyle: TagStyle;
   // what the home page calls you, empty for no name
   name: string;
   // the size each inline canvas was dragged to
@@ -282,6 +286,7 @@ const defaults: Preferences = {
   accentColor: '#c0582f',
   textScale: 1,
   colorful: false,
+  tagStyle: 'soft',
   name: '',
   canvasSizes: {},
   pageWidths: {},
@@ -455,6 +460,7 @@ function read(): Preferences {
       readingMode: parsed.readingMode === true,
       accent: ACCENTS.includes(parsed.accent as Accent) ? parsed.accent! : defaults.accent,
       colorful: parsed.colorful === true,
+      tagStyle: TAG_STYLES.find((style) => style === parsed.tagStyle) ?? 'soft',
       accentColor:
         typeof parsed.accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(parsed.accentColor)
           ? parsed.accentColor

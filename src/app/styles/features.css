@@ -521,10 +521,22 @@
 /* tags */
 
 .tag-chip {
-  color: var(--accent-strong);
-  background: var(--accent-soft);
+  --tag: var(--accent-soft);
+  --tag-text: var(--accent-strong);
+  --tag-solid: var(--accent);
+  --on-solid: var(--bg);
+  color: var(--tag-text);
+  background: var(--tag);
   border-radius: 999px;
   padding: 0 0.4em;
+}
+:root[data-tags='filled'] .tag-chip {
+  color: var(--on-solid);
+  background: var(--tag-solid);
+}
+:root[data-tags='outlined'] .tag-chip {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tag-text) 55%, transparent);
 }
 .prose .tag-chip {
   cursor: text;
@@ -558,7 +570,7 @@
 }
 .tag-remove:hover {
   opacity: 1;
-  background: var(--accent-line);
+  background: color-mix(in srgb, currentColor 22%, transparent);
 }
 .add-tag {
   display: inline-flex;
@@ -600,13 +612,20 @@
   padding: 4px 12px;
   font-size: var(--text-ui);
 }
-.tag-chip.large:hover {
-  background: var(--accent-line);
+button.tag-chip.large:hover {
+  background: color-mix(in srgb, var(--tag-text) 14%, var(--tag));
+}
+:root[data-tags='filled'] button.tag-chip.large:hover {
+  background: color-mix(in srgb, var(--on-solid) 12%, var(--tag-solid));
 }
 .tag-count {
   color: var(--text-faint);
   margin-left: 4px;
   font-size: var(--text-xs);
+}
+.tag-chip .tag-count {
+  color: inherit;
+  opacity: 0.75;
 }
 
 /* popovers that hold forms */

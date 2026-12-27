@@ -543,103 +543,84 @@
 :root[data-colorful='true'] .icon-kind-folder {
   color: color-mix(in srgb, var(--accent) 55%, var(--text-faint));
 }
-:root[data-colorful='true'] .tag-chip.tag-gray {
-  background: var(--solid-gray);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-brown {
-  background: var(--solid-brown);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-orange {
-  background: var(--solid-orange);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-yellow {
-  background: var(--solid-yellow);
-  color: #2b2100;
-}
-:root[data-colorful='true'] .tag-chip.tag-green {
-  background: var(--solid-green);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-blue {
-  background: var(--solid-blue);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-purple {
-  background: var(--solid-purple);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-cyan {
-  background: var(--solid-cyan);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-indigo {
-  background: var(--solid-indigo);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-lime {
-  background: var(--solid-lime);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-pink {
-  background: var(--solid-pink);
-  color: #fff;
-}
-:root[data-colorful='true'] .tag-chip.tag-red {
-  background: var(--solid-red);
-  color: #fff;
-}
 
-/* a colour picked for a tag shows without colourful too, softly like a select option */
+/* the colour of a tag. one picked for it shows without colourful too */
+:root[data-colorful='true'] .tag-chip,
+.tag-chip.tag-picked {
+  --on-solid: #fff;
+}
+:root[data-colorful='true'] .tag-chip.tag-gray,
 .tag-chip.tag-picked.tag-gray {
-  background: var(--c-gray);
-  color: var(--c-gray-text);
+  --tag: var(--c-gray);
+  --tag-text: var(--c-gray-text);
+  --tag-solid: var(--solid-gray);
 }
+:root[data-colorful='true'] .tag-chip.tag-brown,
 .tag-chip.tag-picked.tag-brown {
-  background: var(--c-brown);
-  color: var(--c-brown-text);
+  --tag: var(--c-brown);
+  --tag-text: var(--c-brown-text);
+  --tag-solid: var(--solid-brown);
 }
+:root[data-colorful='true'] .tag-chip.tag-orange,
 .tag-chip.tag-picked.tag-orange {
-  background: var(--c-orange);
-  color: var(--c-orange-text);
+  --tag: var(--c-orange);
+  --tag-text: var(--c-orange-text);
+  --tag-solid: var(--solid-orange);
 }
+:root[data-colorful='true'] .tag-chip.tag-yellow,
 .tag-chip.tag-picked.tag-yellow {
-  background: var(--c-yellow);
-  color: var(--c-yellow-text);
+  --tag: var(--c-yellow);
+  --tag-text: var(--c-yellow-text);
+  --tag-solid: var(--solid-yellow);
+  --on-solid: #2b2100;
 }
+:root[data-colorful='true'] .tag-chip.tag-green,
 .tag-chip.tag-picked.tag-green {
-  background: var(--c-green);
-  color: var(--c-green-text);
+  --tag: var(--c-green);
+  --tag-text: var(--c-green-text);
+  --tag-solid: var(--solid-green);
 }
+:root[data-colorful='true'] .tag-chip.tag-blue,
 .tag-chip.tag-picked.tag-blue {
-  background: var(--c-blue);
-  color: var(--c-blue-text);
+  --tag: var(--c-blue);
+  --tag-text: var(--c-blue-text);
+  --tag-solid: var(--solid-blue);
 }
+:root[data-colorful='true'] .tag-chip.tag-purple,
 .tag-chip.tag-picked.tag-purple {
-  background: var(--c-purple);
-  color: var(--c-purple-text);
+  --tag: var(--c-purple);
+  --tag-text: var(--c-purple-text);
+  --tag-solid: var(--solid-purple);
 }
+:root[data-colorful='true'] .tag-chip.tag-cyan,
 .tag-chip.tag-picked.tag-cyan {
-  background: var(--c-cyan);
-  color: var(--c-cyan-text);
+  --tag: var(--c-cyan);
+  --tag-text: var(--c-cyan-text);
+  --tag-solid: var(--solid-cyan);
 }
+:root[data-colorful='true'] .tag-chip.tag-indigo,
 .tag-chip.tag-picked.tag-indigo {
-  background: var(--c-indigo);
-  color: var(--c-indigo-text);
+  --tag: var(--c-indigo);
+  --tag-text: var(--c-indigo-text);
+  --tag-solid: var(--solid-indigo);
 }
+:root[data-colorful='true'] .tag-chip.tag-lime,
 .tag-chip.tag-picked.tag-lime {
-  background: var(--c-lime);
-  color: var(--c-lime-text);
+  --tag: var(--c-lime);
+  --tag-text: var(--c-lime-text);
+  --tag-solid: var(--solid-lime);
 }
+:root[data-colorful='true'] .tag-chip.tag-pink,
 .tag-chip.tag-picked.tag-pink {
-  background: var(--c-pink);
-  color: var(--c-pink-text);
+  --tag: var(--c-pink);
+  --tag-text: var(--c-pink-text);
+  --tag-solid: var(--solid-pink);
 }
+:root[data-colorful='true'] .tag-chip.tag-red,
 .tag-chip.tag-picked.tag-red {
-  background: var(--c-red);
-  color: var(--c-red-text);
+  --tag: var(--c-red);
+  --tag-text: var(--c-red-text);
+  --tag-solid: var(--solid-red);
 }
 
 /* page covers, gradients drawn in css so they weigh nothing */

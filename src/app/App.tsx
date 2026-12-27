@@ -581,11 +581,12 @@ function useLook(prefs: Preferences) {
     const root = document.documentElement;
     root.dataset.accent = prefs.accent;
     root.dataset.colorful = prefs.colorful ? 'true' : 'false';
+    root.dataset.tags = prefs.tagStyle;
     root.style.setProperty('--text-scale', String(prefs.textScale));
     // a custom accent sets the colour, the softer shades are mixed from it in color.css
     if (prefs.accent === 'custom') root.style.setProperty('--custom-accent', prefs.accentColor);
     else root.style.removeProperty('--custom-accent');
-  }, [prefs.accent, prefs.colorful, prefs.textScale, prefs.accentColor]);
+  }, [prefs.accent, prefs.colorful, prefs.tagStyle, prefs.textScale, prefs.accentColor]);
   useEffect(() => applySpellcheck(prefs.spellcheck), [prefs.spellcheck]);
   useCopyToast();
   useHidePointerWhileTyping();

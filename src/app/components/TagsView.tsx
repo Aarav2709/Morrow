@@ -5,10 +5,12 @@ import type { PageMeta } from '../../core/model';
 import { collectTags, pagesWithTag, tagClass } from '../../core/tags';
 import { ancestorsOf } from '../../core/tree';
 import { normalizeTag } from '../../core/vault/frontmatter';
+import { setPreferences, TAG_STYLES, usePreferences } from '../platform/preferences';
 import { navigate, openPage } from '../router';
 import { run, useWorkspace } from '../workspace';
 import { relativeTime, useShowMore } from './primitives';
 import { t } from '../i18n';
+import { Menu } from './Menu';
 import { PageIcon } from './Sidebar';
 import { TopBar } from './TopBar';
 import { TagColorMenu } from './TagColorMenu';
@@ -18,17 +20,46 @@ export function TagsView() {
   const state = useWorkspace();
   const tags = useMemo(() => collectTags(state), [state]);
   useTagColors();
+  const { tagStyle } = usePreferences();
   const [colouring, setColouring] = useState<{ tag: string; at: DOMRect } | null>(null);
+  const [styling, setStyling] = useState<HTMLElement | null>(null);
   return (
     <div className="view">
-      <TopBar>
+      <TopBar
+        actions={
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('tags.style')}
+            aria-haspopup="menu"
+            title={t('tags.style')}
+            onClick={(event) => setStyling(styling ? null : event.currentTarget)}
+          >
+            <Palette size={16} strokeWidth={1.75} />
+          </button>
+        }
+      >
         <span className="topbar-title">{t('tags.title')}</span>
       </TopBar>
+      {styling && (
+        <Menu
+          anchor={styling}
+          label={t('tags.style')}
+          onClose={() => setStyling(null)}
+          entries={TAG_STYLES.map((style) => ({
+            label: t(`settings.appearance.tagStyles.${style}`),
+            checked: tagStyle === style,
+            onSelect: () => setPreferences({ tagStyle: style }),
+          }))}
+        />
+      )}
       <div className="page-scroll">
         <div className="collection">
           <header className="collection-header">
             <h1>{t('tags.title')}</h1>
-            <p className="muted">{t('tags.subtitle')}</p>
+            <p className="muted">
+              {t('tags.subtitle')} {tags.length > 0 && t('settings.appearance.tagStyleHelp')}
+            </p>
           </header>
           {tags.length === 0 ? (
             <div className="empty-state compact">

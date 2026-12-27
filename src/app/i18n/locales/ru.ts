@@ -330,6 +330,13 @@ export const ru: TranslationSchema = {
       },
       colourfulPages: 'Цветные страницы',
       colourfulPagesHelp: 'Цветные заголовки, списки, значки и теги.',
+      tagStyle: 'Теги',
+      tagStyleHelp: 'Щёлкните тег правой кнопкой, чтобы задать ему свой цвет.',
+      tagStyles: {
+        soft: 'Мягкие',
+        filled: 'Заливка',
+        outlined: 'Контур',
+      },
       writingTitle: 'Текст',
       font: 'Шрифт',
       fonts: {
@@ -1798,6 +1805,7 @@ export const ru: TranslationSchema = {
     colour: 'Цвет {tag}',
     automaticColour: 'Автоматически',
     changeColour: 'Сменить цвет',
+    style: 'Вид тегов',
   },
   review: {
     deckCardsOne: '{count} карточка',
