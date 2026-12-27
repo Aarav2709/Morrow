@@ -4,13 +4,12 @@ import {
   Info,
   MessageSquareText,
   Palette,
+  PanelLeft,
   Puzzle,
   RefreshCw,
   SlidersHorizontal,
   Languages,
   X,
-  GripVertical,
-  Trash2,
   ArrowDown,
   ArrowUp,
   Vault,
@@ -38,37 +37,14 @@ import { canOpenFolders, desktop, isMobile } from '../platform/desktop';
 import type { BackgroundSettings } from '../platform/desktop';
 import { readBackground, saveBackground, useBackground } from '../background';
 import { shortcutOf } from '../shortcuts';
-import {
-  ACCENTS,
-  PALETTES,
-  resolvedTheme,
-  SIDEBAR_FIXED,
-  SIDEBAR_GROUPS,
-  SIDEBAR_MODULES,
-  setPreferences,
-  usePreferences,
-  tidySidebarOrder,
-} from '../platform/preferences';
-import type {
-  Palette as PaletteName,
-  SidebarItem,
-  SidebarModule,
-  TextScale,
-  FooterSection,
-} from '../platform/preferences';
+import { ACCENTS, PALETTES, resolvedTheme, setPreferences, usePreferences } from '../platform/preferences';
+import type { Palette as PaletteName, TextScale, FooterSection } from '../platform/preferences';
 import type { PageWidth, StartPage, ThemePreference, TrashDays, WritingFont } from '../platform/preferences';
 import type { AttachmentLayout } from '../../core/vault/paths';
 import { closeDialog, confirmAction, openDialog, toast } from '../ui';
 import { useVaultLook, useVaultName, VAULT_RENAMED, vaultIcon, vaultName } from '../platform/vault';
 import type { SettingsSection } from '../ui';
 import { chooseVaultFolder, switchVault } from '../vaults';
-import {
-  addSection,
-  moveSection,
-  removeSection,
-  updateSection,
-  useSidebarSections,
-} from '../sidebarSections';
 import { checkForUpdate, installUpdate, useUpdateState } from '../updates';
 import { getSession } from '../workspace';
 import { Dialog, Logo, Switch } from './primitives';
@@ -78,6 +54,7 @@ import { PluginSettings } from './PluginSettings';
 import { Select } from './Select';
 import { ShortcutButton } from './ShortcutButton';
 import { ShortcutSettings } from './ShortcutSettings';
+import { SidebarSettings } from './SidebarSettings';
 import { Segmented, SettingRow, SettingsGroup } from './SettingsRows';
 import { LanguageSettings } from './LanguageSettings';
 import { CloudSettings, NetworkSettings } from './SyncSettings';
@@ -93,6 +70,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'general', key: 'settings.sections.general', icon: SlidersHorizontal },
   { id: 'language', key: 'settings.sections.language', icon: Languages },
   { id: 'appearance', key: 'settings.sections.appearance', icon: Palette },
+  { id: 'sidebar', key: 'settings.sections.sidebar', icon: PanelLeft },
   // a phone has no keyboard to speak of
   ...(isMobile
     ? []
@@ -149,6 +127,7 @@ export function SettingsDialog({ section }: { section?: SettingsSection }) {
         {current === 'general' && <GeneralSettings />}
         {current === 'language' && <LanguageSettings />}
         {current === 'appearance' && <AppearanceSettings />}
+        {current === 'sidebar' && <SidebarSettings />}
         {current === 'shortcuts' && <ShortcutSettings />}
         {current === 'assistant' && <AssistantSettings />}
         {current === 'sync' && (
@@ -432,7 +411,6 @@ function AppearanceSettings() {
         </SettingRow>
       </SettingsGroup>
       <PageParts />
-      <SidebarSettings />
       <CustomCss />
     </>
   );
@@ -534,7 +512,6 @@ function PageParts() {
   );
 }
 
-// which views the sidebar lists
 // what each colour theme looks like in light and in dark: the page, the sidebar and the text, as in palettes.css
 const PALETTE_PREVIEW: Record<PaletteName, Record<'light' | 'dark', [string, string, string]>> = {
   default: { light: ['#ffffff', '#f8f8f7', '#1d1d1f'], dark: ['#191919', '#202020', '#ececec'] },
@@ -544,219 +521,6 @@ const PALETTE_PREVIEW: Record<PaletteName, Record<'light' | 'dark', [string, str
   forest: { light: ['#f4f7f2', '#ebf0e7', '#1f2a1f'], dark: ['#171d18', '#1d241e', '#e2eadf'] },
   midnight: { light: ['#f5f6f8', '#eceef2', '#1d1d1f'], dark: ['#000000', '#0b0b0c', '#e8e8ea'] },
 };
-
-function SidebarSettings() {
-  const { t } = useTranslation();
-  const prefs = usePreferences();
-  const [dragging, setDragging] = useState<SidebarItem | null>(null);
-  const label = (item: SidebarItem): string => {
-    switch (item) {
-      case 'search':
-        return t('common.search');
-      case 'home':
-        return t('settings.general.startPages.home');
-      case 'daily':
-        return t('journal.title');
-      case 'templates':
-        return t('dialogs.templates');
-      case 'files':
-        return t('files.title');
-      case 'custom':
-        return t('sidebar.customSections');
-      case 'pages':
-        return t('sidebar.pagesHeading');
-      case 'settings':
-        return t('settings.title');
-      case 'assistant':
-        return t('settings.sections.assistant');
-      default:
-        return t(`sidebar.${item}` as TranslationKey);
-    }
-  };
-  // an item moves within its own group, before the one it is dropped on or a step up or down
-  const move = (item: SidebarItem, to: SidebarItem | number) => {
-    const order = prefs.sidebarOrder.filter((other) => other !== item);
-    const group = groupOf(item);
-    const members = order.filter((other) => groupOf(other) === group);
-    let target: SidebarItem | undefined;
-    if (typeof to === 'number') {
-      const index = prefs.sidebarOrder.filter((other) => groupOf(other) === group).indexOf(item) + to;
-      if (index < 0 || index > members.length) return;
-      target = members[index];
-      if (!target) {
-        const last = members[members.length - 1];
-        order.splice(last ? order.indexOf(last) + 1 : order.length, 0, item);
-        setPreferences({ sidebarOrder: tidySidebarOrder(order) });
-        return;
-      }
-    } else target = to;
-    if (!target || groupOf(target) !== group) return;
-    order.splice(order.indexOf(target), 0, item);
-    setPreferences({ sidebarOrder: tidySidebarOrder(order) });
-  };
-  const groups: Array<[keyof typeof SIDEBAR_GROUPS, string]> = [
-    ['top', t('settings.sidebar.groupTop')],
-    ['sections', t('settings.sidebar.groupSections')],
-    ['bottom', t('settings.sidebar.groupBottom')],
-  ];
-  return (
-    <>
-      <SettingsGroup title={t('settings.sidebar.title')}>
-        <SettingRow label={t('settings.sidebar.peek')} help={t('settings.sidebar.peekHelp')}>
-          <Switch
-            label={t('settings.sidebar.peek')}
-            checked={prefs.sidebarPeek}
-            onChange={(sidebarPeek) => setPreferences({ sidebarPeek })}
-          />
-        </SettingRow>
-      </SettingsGroup>
-      {groups.map(([group, title]) => (
-        <SettingsGroup key={group} title={title}>
-          {prefs.sidebarOrder
-            .filter((item) => groupOf(item) === group && item !== 'assistant')
-            .map((item) => {
-              const fixed = SIDEBAR_FIXED.includes(item);
-              const module = (SIDEBAR_MODULES as readonly string[]).includes(item)
-                ? (item as SidebarModule)
-                : null;
-              return (
-                <div
-                  key={item}
-                  className={`settings-row sidebar-layout-row${dragging === item ? ' is-dragging' : ''}`}
-                  onDragOver={(event) => {
-                    if (dragging && groupOf(dragging) === group) event.preventDefault();
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    if (dragging && dragging !== item) move(dragging, item);
-                    setDragging(null);
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="icon-button small drag-grip"
-                    draggable
-                    aria-label={t('settings.sidebar.moveAria', { name: label(item) })}
-                    title={t('settings.sidebar.moveHint')}
-                    onDragStart={(event) => {
-                      event.dataTransfer.effectAllowed = 'move';
-                      event.dataTransfer.setData('text/plain', item);
-                      setDragging(item);
-                    }}
-                    onDragEnd={() => setDragging(null)}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-                      event.preventDefault();
-                      move(item, event.key === 'ArrowUp' ? -1 : 1);
-                    }}
-                  >
-                    <GripVertical size={14} />
-                  </button>
-                  <span className="settings-row-label sidebar-layout-label">{label(item)}</span>
-                  <Switch
-                    label={t('settings.sidebar.show', { name: label(item) })}
-                    // your own sections are each shown or hidden below
-                    checked={
-                      fixed || item === 'custom' || (module !== null && !prefs.hiddenModules.includes(module))
-                    }
-                    disabled={fixed || module === null}
-                    onChange={(show) =>
-                      module &&
-                      setPreferences({
-                        hiddenModules: show
-                          ? prefs.hiddenModules.filter((other) => other !== module)
-                          : [...prefs.hiddenModules, module],
-                      })
-                    }
-                  />
-                </div>
-              );
-            })}
-        </SettingsGroup>
-      ))}
-      <CustomSections />
-      <p className="muted small settings-note">{t('settings.sidebar.conditionalHelp')}</p>
-    </>
-  );
-}
-
-// sections of your own in the sidebar, named, shown or hidden and put in order here, filled from a page's
-// menu with Add to a sidebar section
-function CustomSections() {
-  const { t } = useTranslation();
-  const sections = useSidebarSections();
-  return (
-    <SettingsGroup title={t('sidebar.customSections')} help={t('settings.sidebar.customHelp')}>
-      {sections.map((section, index) => (
-        <div key={section.id} className="settings-row sidebar-layout-row">
-          <input
-            className="text-input small settings-input sidebar-layout-label"
-            aria-label={t('settings.sidebar.sectionName')}
-            defaultValue={section.name}
-            onBlur={(event) => {
-              const name = event.target.value.trim();
-              if (name && name !== section.name) void updateSection(section.id, { name });
-            }}
-            onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-          />
-          <span className="muted small">
-            {t('settings.sidebar.sectionPages', { count: section.pages.length })}
-          </span>
-          <button
-            type="button"
-            className="icon-button small"
-            aria-label={t('editor.moveUp')}
-            title={t('editor.moveUp')}
-            disabled={index === 0}
-            onClick={() => void moveSection(section.id, -1)}
-          >
-            <ArrowUp size={14} />
-          </button>
-          <button
-            type="button"
-            className="icon-button small"
-            aria-label={t('editor.moveDown')}
-            title={t('editor.moveDown')}
-            disabled={index === sections.length - 1}
-            onClick={() => void moveSection(section.id, 1)}
-          >
-            <ArrowDown size={14} />
-          </button>
-          <Switch
-            label={t('settings.sidebar.show', { name: section.name })}
-            checked={!section.hidden}
-            onChange={(show) => void updateSection(section.id, { hidden: !show })}
-          />
-          <button
-            type="button"
-            className="icon-button small"
-            aria-label={t('settings.sidebar.deleteSection', { name: section.name })}
-            title={t('settings.sidebar.deleteSection', { name: section.name })}
-            onClick={() => void removeSection(section.id)}
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
-      ))}
-      <SettingRow label={t('settings.sidebar.addSection')} help={t('settings.sidebar.addSectionHelp')}>
-        <button
-          type="button"
-          className="button small"
-          onClick={() => void addSection(t('pageMenu.newSectionName'))}
-        >
-          {t('pageMenu.newSection')}
-        </button>
-      </SettingRow>
-    </SettingsGroup>
-  );
-}
-
-const groupOf = (item: SidebarItem): keyof typeof SIDEBAR_GROUPS =>
-  (SIDEBAR_GROUPS.top as readonly SidebarItem[]).includes(item)
-    ? 'top'
-    : (SIDEBAR_GROUPS.sections as readonly SidebarItem[]).includes(item)
-      ? 'sections'
-      : 'bottom';
 
 // styles of your own, saved in the vault and shown as you type
 function CustomCss() {

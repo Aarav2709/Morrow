@@ -3,7 +3,16 @@ import type { PageId } from '../core/model';
 import type { ImportJob } from './importJob';
 
 export type SettingsSection =
-  'general' | 'language' | 'appearance' | 'shortcuts' | 'assistant' | 'sync' | 'vault' | 'plugins' | 'about';
+  | 'general'
+  | 'language'
+  | 'appearance'
+  | 'sidebar'
+  | 'shortcuts'
+  | 'assistant'
+  | 'sync'
+  | 'vault'
+  | 'plugins'
+  | 'about';
 
 export type Dialog =
   | { kind: 'settings'; section?: SettingsSection }

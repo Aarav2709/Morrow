@@ -427,6 +427,38 @@ kbd,
   opacity: 1;
 }
 
+/* the same links as a row of icons, which leaves the height to the pages */
+.nav-icons {
+  display: flex;
+  gap: 2px;
+}
+.nav-item.is-icon {
+  position: relative;
+  justify-content: center;
+  flex: 1 1 32px;
+  min-width: 32px;
+  max-width: 44px;
+  height: 32px;
+  padding: 0;
+}
+@media (pointer: coarse) {
+  .nav-item.is-icon {
+    min-width: 40px;
+    height: 40px;
+  }
+}
+/* something new in a view that shows as an icon alone */
+.nav-dot {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 5px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-sidebar);
+}
+
 .sidebar-scroll {
   flex: 1;
   overflow-y: auto;

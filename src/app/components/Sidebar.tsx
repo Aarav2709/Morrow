@@ -6,6 +6,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  Ellipsis,
   FileText,
   FileUp,
   Folder,
@@ -35,7 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Fragment, memo, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useDeferredValue, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { canvasMode } from '../../core/canvas';
 import { displayTitle } from '../../core/model';
 import type { PageId, PageMeta, WorkspaceState } from '../../core/model';
@@ -70,8 +71,8 @@ import { useVaultLook, vaultIcon } from '../platform/vault';
 import { chooseVaultFolder, switchVault } from '../vaults';
 import { importMarkdown } from '../importFiles';
 import { createPage, expandPage, movePage, toggleFavorite, trashPage } from '../operations';
-import { getPreferences, setPreferences, SIDEBAR_GROUPS, usePreferences } from '../platform/preferences';
-import type { SidebarItem, SidebarModule } from '../platform/preferences';
+import { getPreferences, setPreferences, sidebarGroupOf, usePreferences } from '../platform/preferences';
+import type { SIDEBAR_GROUPS, SidebarItem, SidebarModule } from '../platform/preferences';
 import { navigate, openPage, useActiveRoute } from '../router';
 import type { Route } from '../router';
 import { pointerPlace, showContextMenu } from '../contextMenu';
@@ -80,7 +81,13 @@ import { getSession, getState, run, useWorkspace } from '../workspace';
 import { Menu } from './Menu';
 import type { MenuAnchor, MenuEntry } from './Menu';
 import { newPageEntries, treePageEntries } from './pageMenu';
-import { favoritesEntries, navItemEntries, pagesEntries, sectionEntries } from './sidebarMenus';
+import {
+  customiseEntry,
+  favoritesEntries,
+  navItemEntries,
+  pagesEntries,
+  sectionEntries,
+} from './sidebarMenus';
 import { Emoji } from './Emoji';
 import { Logo } from './primitives';
 import { PAGE_DRAG_TYPE } from '../editor/PageLink';
@@ -132,17 +139,8 @@ export function PageIcon({ page, open }: { page: PageMeta; open?: boolean }) {
   return <FileText {...props} />;
 }
 
-function NavItem({
-  item,
-  icon: Icon,
-  label,
-  active,
-  onClick,
-  route,
-  hint,
-  count,
-  badge,
-}: {
+// a link of the sidebar, shown with its name in a list or as an icon in a row
+interface NavLink {
   item: SidebarItem;
   icon: LucideIcon;
   label: string;
@@ -154,26 +152,106 @@ function NavItem({
   count?: number;
   // a count that asks to be looked at, such as unread notifications, in the accent rather than muted
   badge?: { count: number; label: string };
-}) {
+}
+
+function NavItem({ link, iconOnly }: { link: NavLink; iconOnly?: boolean }) {
+  const { item, icon: Icon, label, active, onClick, route, hint, count, badge } = link;
+  const unread = badge && badge.count > 0 ? badge : null;
+  // a row of icons has no room for a name or a count, both are in what shows when it is pointed at
+  const tip = iconOnly
+    ? [hint ? `${label} (${hint})` : label, ...(unread ? [unread.label] : count ? [String(count)] : [])].join(
+        ', ',
+      )
+    : undefined;
   return (
     <button
       type="button"
-      className={`nav-item${active ? ' is-active' : ''}`}
+      className={`nav-item${iconOnly ? ' is-icon' : ''}${active ? ' is-active' : ''}`}
       aria-current={active ? 'page' : undefined}
+      aria-label={iconOnly ? (unread ? `${label}, ${unread.label}` : label) : undefined}
+      title={tip}
       onClick={onClick}
       onContextMenu={(event) => showContextMenu(event, label, navItemEntries(item, label, route))}
     >
-      <Icon size={16} strokeWidth={1.75} />
-      <span className="nav-label">{label}</span>
-      {count !== undefined && count > 0 && <span className="nav-count">{count}</span>}
-      {badge && badge.count > 0 && (
-        <span className="nav-badge" aria-label={badge.label}>
-          {badge.count > 99 ? '99+' : badge.count}
-        </span>
+      <Icon size={iconOnly ? 17 : 16} strokeWidth={1.75} />
+      {iconOnly ? (
+        unread && <span className="nav-dot" />
+      ) : (
+        <>
+          <span className="nav-label">{label}</span>
+          {count !== undefined && count > 0 && <span className="nav-count">{count}</span>}
+          {unread && (
+            <span className="nav-badge" aria-label={unread.label}>
+              {unread.count > 99 ? '99+' : unread.count}
+            </span>
+          )}
+          {hint && <kbd className="nav-hint">{hint}</kbd>}
+        </>
       )}
-      {hint && <kbd className="nav-hint">{hint}</kbd>}
     </button>
   );
+}
+
+// how wide an icon of a row is, with the space before the next one. a finger needs more of it than the mouse
+const iconStep = () => (window.matchMedia('(pointer: coarse)').matches ? 42 : 34);
+
+// the links beside each other as icons. the ones the sidebar is too narrow for are in a menu at the end
+function NavIcons({ links }: { links: NavLink[] }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(7);
+  const [more, setMore] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const element = row.current;
+    if (!element) return;
+    const measure = () => setRoom(Math.max(2, Math.floor((element.clientWidth + 2) / iconStep())));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const shown = links.length > room ? links.slice(0, room - 1) : links;
+  const rest = links.slice(shown.length);
+  return (
+    <div ref={row} className="nav-icons">
+      {shown.map((link) => (
+        <NavItem key={link.item} link={link} iconOnly />
+      ))}
+      {rest.length > 0 && (
+        <button
+          type="button"
+          className={`nav-item is-icon${rest.some((link) => link.active) ? ' is-active' : ''}`}
+          aria-haspopup="menu"
+          aria-expanded={more !== null}
+          aria-label={t('sidebar.moreLinks')}
+          title={t('sidebar.moreLinks')}
+          onClick={(event) => setMore(more ? null : event.currentTarget)}
+        >
+          <Ellipsis size={17} strokeWidth={1.75} />
+          {rest.some((link) => link.badge && link.badge.count > 0) && <span className="nav-dot" />}
+        </button>
+      )}
+      {more && (
+        <Menu
+          anchor={more}
+          label={t('sidebar.moreLinks')}
+          onClose={() => setMore(null)}
+          entries={rest.map((link) => ({
+            label: link.label,
+            icon: link.icon,
+            shortcut: link.hint ?? (link.count ? String(link.count) : undefined),
+            checked: link.active,
+            onSelect: link.onClick,
+          }))}
+        />
+      )}
+    </div>
+  );
+}
+
+function NavLinks({ links, asIcons }: { links: Array<NavLink | false>; asIcons: boolean }) {
+  const shown = links.filter((link) => link !== false);
+  if (asIcons) return <NavIcons links={shown} />;
+  return shown.map((link) => <NavItem key={link.item} link={link} />);
 }
 
 // a section's name, which folds the section away and opens it again. a section of your own is renamed right here
@@ -233,11 +311,16 @@ export function Sidebar() {
   );
   // where a favourite being dragged would go, above or below another
   const [favoriteDrop, setFavoriteDrop] = useState<{ id: PageId; zone: 'before' | 'after' } | null>(null);
-  const customSections = useSidebarSections();
+  const allSections = useSidebarSections();
+  const noSections = prefs.hiddenModules.includes('custom');
   // a page put in a section of your own moves there from Pages, with its subpages. a hidden section gives
   // its pages back to Pages, so they never go out of sight
+  const customSections = useMemo(
+    () => (noSections ? [] : allSections.filter((section) => !section.hidden)),
+    [allSections, noSections],
+  );
   const inSections = useMemo(
-    () => new Set(customSections.filter((section) => !section.hidden).flatMap((section) => section.pages)),
+    () => new Set(customSections.flatMap((section) => section.pages)),
     [customSections],
   );
   const [dropSection, setDropSection] = useState<string | null>(null);
@@ -320,119 +403,98 @@ export function Sidebar() {
   };
 
   const order = prefs.sidebarOrder;
-  const inGroup = (group: keyof typeof SIDEBAR_GROUPS, item: SidebarItem) =>
-    (SIDEBAR_GROUPS[group] as readonly SidebarItem[]).includes(item);
-  const topItems: Record<TopItem, React.ReactNode> = {
-    search: shown('search') && (
-      <NavItem
-        item="search"
-        icon={Search}
-        label={t('common.search')}
-        hint={shortcutOf('search')}
-        onClick={() => setUi({ palette: true, mobileSidebar: false })}
-      />
-    ),
-    home: (
-      <NavItem
-        item="home"
-        route={{ name: 'home' }}
-        icon={Home}
-        label={t('settings.general.startPages.home')}
-        active={route.name === 'home'}
-        onClick={go(() => navigate({ name: 'home' }))}
-      />
-    ),
+  const topItems: Record<TopItem, NavLink | false> = {
+    search: shown('search') && {
+      item: 'search',
+      icon: Search,
+      label: t('common.search'),
+      hint: shortcutOf('search'),
+      onClick: () => setUi({ palette: true, mobileSidebar: false }),
+    },
+    home: {
+      item: 'home',
+      route: { name: 'home' },
+      icon: Home,
+      label: t('settings.general.startPages.home'),
+      active: route.name === 'home',
+      onClick: go(() => navigate({ name: 'home' })),
+    },
     // daily notes live in a view of their own, which writes today's note with one click
-    daily: shown('daily') && (
-      <NavItem
-        item="daily"
-        route={{ name: 'journal' }}
-        icon={BookOpen}
-        label={t('journal.title')}
-        active={inJournal}
-        onClick={go(() => navigate({ name: 'journal' }))}
-      />
-    ),
-    tasks: shown('tasks') && (
-      <NavItem
-        item="tasks"
-        route={{ name: 'tasks' }}
-        icon={CheckSquare}
-        label={t('sidebar.tasks')}
-        active={route.name === 'tasks'}
-        count={openTasks}
-        onClick={go(() => navigate({ name: 'tasks' }))}
-      />
-    ),
+    daily: shown('daily') && {
+      item: 'daily',
+      route: { name: 'journal' },
+      icon: BookOpen,
+      label: t('journal.title'),
+      active: inJournal,
+      onClick: go(() => navigate({ name: 'journal' })),
+    },
+    tasks: shown('tasks') && {
+      item: 'tasks',
+      route: { name: 'tasks' },
+      icon: CheckSquare,
+      label: t('sidebar.tasks'),
+      active: route.name === 'tasks',
+      count: openTasks,
+      onClick: go(() => navigate({ name: 'tasks' })),
+    },
     // templates open a view of their own with a search, so dozens of them never crowd the sidebar
-    templates: shown('templates') && (
-      <NavItem
-        item="templates"
-        route={{ name: 'templates' }}
-        icon={LayoutTemplate}
-        label={t('dialogs.templates')}
-        active={route.name === 'templates' || (!!templatesPage && activeId === templatesPage.id)}
-        count={templateCount || undefined}
-        onClick={go(() => navigate({ name: 'templates' }))}
-      />
-    ),
-    tags: shown('tags') && (
-      <NavItem
-        item="tags"
-        route={{ name: 'tags' }}
-        icon={Hash}
-        label={t('sidebar.tags')}
-        active={route.name === 'tags' || route.name === 'tag'}
-        count={tagCount}
-        onClick={go(() => navigate({ name: 'tags' }))}
-      />
-    ),
-    review: shown('review') && (
-      <NavItem
-        item="review"
-        route={{ name: 'review' }}
-        icon={GraduationCap}
-        label={t('sidebar.review')}
-        active={route.name === 'review'}
-        count={dueCount}
-        onClick={go(() => navigate({ name: 'review' }))}
-      />
-    ),
-    graph: shown('graph') && (
-      <NavItem
-        item="graph"
-        route={{ name: 'graph', focus: null }}
-        icon={Network}
-        label={t('sidebar.graph')}
-        active={route.name === 'graph'}
-        onClick={go(() => navigate({ name: 'graph', focus: null }))}
-      />
-    ),
-    files: shown('files') && (
-      <NavItem
-        item="files"
-        route={{ name: 'files' }}
-        icon={Paperclip}
-        label={t('files.title')}
-        active={route.name === 'files'}
-        onClick={go(() => navigate({ name: 'files' }))}
-      />
-    ),
-    assistant: prefs.assistant && (desktop?.assistant || desktop?.acp) && (
-      <NavItem
-        item="assistant"
-        icon={Sparkles}
-        label={t('settings.sections.assistant')}
-        active={prefs.assistantOpen || route.name === 'agent'}
-        onClick={go(() => {
+    templates: shown('templates') && {
+      item: 'templates',
+      route: { name: 'templates' },
+      icon: LayoutTemplate,
+      label: t('dialogs.templates'),
+      active: route.name === 'templates' || (!!templatesPage && activeId === templatesPage.id),
+      count: templateCount || undefined,
+      onClick: go(() => navigate({ name: 'templates' })),
+    },
+    tags: shown('tags') && {
+      item: 'tags',
+      route: { name: 'tags' },
+      icon: Hash,
+      label: t('sidebar.tags'),
+      active: route.name === 'tags' || route.name === 'tag',
+      count: tagCount,
+      onClick: go(() => navigate({ name: 'tags' })),
+    },
+    review: shown('review') && {
+      item: 'review',
+      route: { name: 'review' },
+      icon: GraduationCap,
+      label: t('sidebar.review'),
+      active: route.name === 'review',
+      count: dueCount,
+      onClick: go(() => navigate({ name: 'review' })),
+    },
+    graph: shown('graph') && {
+      item: 'graph',
+      route: { name: 'graph', focus: null },
+      icon: Network,
+      label: t('sidebar.graph'),
+      active: route.name === 'graph',
+      onClick: go(() => navigate({ name: 'graph', focus: null })),
+    },
+    files: shown('files') && {
+      item: 'files',
+      route: { name: 'files' },
+      icon: Paperclip,
+      label: t('files.title'),
+      active: route.name === 'files',
+      onClick: go(() => navigate({ name: 'files' })),
+    },
+    assistant: prefs.assistant &&
+      !!(desktop?.assistant || desktop?.acp) && {
+        item: 'assistant',
+        icon: Sparkles,
+        label: t('settings.sections.assistant'),
+        active: prefs.assistantOpen || route.name === 'agent',
+        onClick: go(() => {
           if (prefs.assistantEngine === 'acp' && desktop?.acp && prefs.acpChatLocation === 'tab') {
             navigate({ name: 'agent' });
           } else {
             setPreferences({ assistantOpen: !prefs.assistantOpen });
           }
-        })}
-      />
-    ),
+        }),
+      },
   };
   // favourites only show once there is something in them
   const sectionItems: Record<SectionItem, React.ReactNode> = {
@@ -512,62 +574,60 @@ export function Sidebar() {
     ),
     // sections of your own, each a list of pages like favourites. an empty one shows too, so a page can be
     // dragged into it from the tree
-    custom: customSections
-      .filter((section) => !section.hidden)
-      .map((section) => {
-        const pages = section.pages
-          .map((id) => state.pages[id])
-          .filter((page): page is PageMeta => !!page && page.trashedAt === null);
-        return (
-          <section
-            key={section.id}
-            className={`sidebar-section${dropSection === section.id ? ' is-drop-target' : ''}`}
-            aria-label={section.name}
-            onDragOver={(event) => {
-              if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
-              // over a page of the section, which shows where the drop goes itself
-              if (event.defaultPrevented) return setDropSection(null);
-              event.preventDefault();
-              // the page tree lets its rows only be moved, a drop asking to link them is refused
-              event.dataTransfer.dropEffect = 'move';
-              setDropSection(section.id);
-            }}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropSection(null);
-            }}
-            onDrop={(event) => {
-              const id = event.dataTransfer.getData(PAGE_DRAG_TYPE);
-              setDropSection(null);
-              if (!id || event.defaultPrevented) return;
-              event.preventDefault();
-              void addPageToSection(section.id, id);
-            }}
-          >
-            {heading(section.id, section.name, () =>
-              sectionEntries(section, () => setRenamingSection(section.id)),
-            )}
-            {isOpen(section.id) && pages.length === 0 && (
-              <p className="sidebar-section-hint">{t('sidebar.sectionEmpty')}</p>
-            )}
-            {/* a tree of its own, each page with its subpages under it, the way Pages shows them */}
-            {isOpen(section.id) && pages.length > 0 && (
-              <PageTree
-                state={state}
-                activeId={activeId}
-                expanded={prefs.expanded}
-                label={section.name}
-                roots={pages.map((page) => page.id)}
-                hidden={inSections}
-                onRootDrop={(id, target, zone) => void placeInSection(section.id, id, target, zone)}
-                onRemoveRoot={(id) => void togglePageInSection(section.id, id)}
-                removeLabel={t('sidebar.removeFromSection', { name: section.name })}
-              />
-            )}
-          </section>
-        );
-      }),
+    custom: customSections.map((section) => {
+      const pages = section.pages
+        .map((id) => state.pages[id])
+        .filter((page): page is PageMeta => !!page && page.trashedAt === null);
+      return (
+        <section
+          key={section.id}
+          className={`sidebar-section${dropSection === section.id ? ' is-drop-target' : ''}`}
+          aria-label={section.name}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
+            // over a page of the section, which shows where the drop goes itself
+            if (event.defaultPrevented) return setDropSection(null);
+            event.preventDefault();
+            // the page tree lets its rows only be moved, a drop asking to link them is refused
+            event.dataTransfer.dropEffect = 'move';
+            setDropSection(section.id);
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropSection(null);
+          }}
+          onDrop={(event) => {
+            const id = event.dataTransfer.getData(PAGE_DRAG_TYPE);
+            setDropSection(null);
+            if (!id || event.defaultPrevented) return;
+            event.preventDefault();
+            void addPageToSection(section.id, id);
+          }}
+        >
+          {heading(section.id, section.name, () =>
+            sectionEntries(section, () => setRenamingSection(section.id)),
+          )}
+          {isOpen(section.id) && pages.length === 0 && (
+            <p className="sidebar-section-hint">{t('sidebar.sectionEmpty')}</p>
+          )}
+          {/* a tree of its own, each page with its subpages under it, the way Pages shows them */}
+          {isOpen(section.id) && pages.length > 0 && (
+            <PageTree
+              state={state}
+              activeId={activeId}
+              expanded={prefs.expanded}
+              label={section.name}
+              roots={pages.map((page) => page.id)}
+              hidden={inSections}
+              onRootDrop={(id, target, zone) => void placeInSection(section.id, id, target, zone)}
+              onRemoveRoot={(id) => void togglePageInSection(section.id, id)}
+              removeLabel={t('sidebar.removeFromSection', { name: section.name })}
+            />
+          )}
+        </section>
+      );
+    }),
     // a page dragged out of a section comes back anywhere on Pages, or right where it is dropped in the tree
-    pages: (
+    pages: shown('pages') && (
       <section
         className={`sidebar-section${dropSection === 'pages' ? ' is-drop-target' : ''}`}
         aria-label={t('sidebar.pagesHeading')}
@@ -614,57 +674,49 @@ export function Sidebar() {
       </section>
     ),
   };
-  const bottomItems: Record<BottomItem, React.ReactNode> = {
-    import: shown('import') && (
-      <NavItem
-        item="import"
-        icon={FileUp}
-        label={t('sidebar.import')}
-        onClick={() => void importMarkdown()}
-      />
-    ),
-    archive: shown('archive') && (archiveCount > 0 || route.name === 'archive') && (
-      <NavItem
-        item="archive"
-        route={{ name: 'archive' }}
-        icon={Archive}
-        label={t('sidebar.archive')}
-        active={route.name === 'archive'}
-        count={archiveCount}
-        onClick={go(() => navigate({ name: 'archive' }))}
-      />
-    ),
+  const bottomItems: Record<BottomItem, NavLink | false> = {
+    import: shown('import') && {
+      item: 'import',
+      icon: FileUp,
+      label: t('sidebar.import'),
+      onClick: () => void importMarkdown(),
+    },
+    archive: shown('archive') &&
+      (archiveCount > 0 || route.name === 'archive') && {
+        item: 'archive',
+        route: { name: 'archive' },
+        icon: Archive,
+        label: t('sidebar.archive'),
+        active: route.name === 'archive',
+        count: archiveCount,
+        onClick: go(() => navigate({ name: 'archive' })),
+      },
     // the trash shows once something is in it
-    trash: shown('trash') && (trashCount > 0 || route.name === 'trash') && (
-      <NavItem
-        item="trash"
-        route={{ name: 'trash' }}
-        icon={Trash2}
-        label={t('sidebar.trash')}
-        active={route.name === 'trash'}
-        count={trashCount}
-        onClick={go(() => navigate({ name: 'trash' }))}
-      />
-    ),
-    notifications: shown('notifications') && (
-      <NavItem
-        item="notifications"
-        route={{ name: 'notifications' }}
-        icon={Bell}
-        label={t('sidebar.notifications')}
-        active={route.name === 'notifications'}
-        badge={{ count: unread, label: tp('notifications.unread', unread, { count: unread }) }}
-        onClick={go(() => navigate({ name: 'notifications' }))}
-      />
-    ),
-    settings: (
-      <NavItem
-        item="settings"
-        icon={Settings}
-        label={t('settings.title')}
-        onClick={() => openDialog({ kind: 'settings' })}
-      />
-    ),
+    trash: shown('trash') &&
+      (trashCount > 0 || route.name === 'trash') && {
+        item: 'trash',
+        route: { name: 'trash' },
+        icon: Trash2,
+        label: t('sidebar.trash'),
+        active: route.name === 'trash',
+        count: trashCount,
+        onClick: go(() => navigate({ name: 'trash' })),
+      },
+    notifications: shown('notifications') && {
+      item: 'notifications',
+      route: { name: 'notifications' },
+      icon: Bell,
+      label: t('sidebar.notifications'),
+      active: route.name === 'notifications',
+      badge: { count: unread, label: tp('notifications.unread', unread, { count: unread }) },
+      onClick: go(() => navigate({ name: 'notifications' })),
+    },
+    settings: {
+      item: 'settings',
+      icon: Settings,
+      label: t('settings.title'),
+      onClick: () => openDialog({ kind: 'settings' }),
+    },
   };
 
   return (
@@ -727,11 +779,12 @@ export function Sidebar() {
       </div>
 
       <nav className="sidebar-nav" aria-label={t('sidebar.main')}>
-        {order
-          .filter((item) => inGroup('top', item))
-          .map((item) => (
-            <Fragment key={item}>{topItems[item as TopItem]}</Fragment>
-          ))}
+        <NavLinks
+          links={order
+            .filter((item) => sidebarGroupOf(item) === 'top')
+            .map((item) => topItems[item as TopItem])}
+          asIcons={prefs.sidebarIcons.top}
+        />
       </nav>
 
       <div
@@ -742,18 +795,19 @@ export function Sidebar() {
         }}
       >
         {order
-          .filter((item) => inGroup('sections', item))
+          .filter((item) => sidebarGroupOf(item) === 'sections')
           .map((item) => (
             <Fragment key={item}>{sectionItems[item as SectionItem]}</Fragment>
           ))}
       </div>
 
       <div className="sidebar-footer">
-        {order
-          .filter((item) => inGroup('bottom', item))
-          .map((item) => (
-            <Fragment key={item}>{bottomItems[item as BottomItem]}</Fragment>
-          ))}
+        <NavLinks
+          links={order
+            .filter((item) => sidebarGroupOf(item) === 'bottom')
+            .map((item) => bottomItems[item as BottomItem])}
+          asIcons={prefs.sidebarIcons.bottom}
+        />
       </div>
       {favoriteMenu && (
         <Menu
@@ -820,6 +874,7 @@ export function Sidebar() {
               icon: Home,
               onSelect: () => navigate({ name: 'home' }),
             },
+            customiseEntry(),
           ]}
         />
       )}

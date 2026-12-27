@@ -48,6 +48,8 @@ export const SIDEBAR_MODULES = [
   'graph',
   'files',
   'favorites',
+  'custom',
+  'pages',
   'templates',
   'import',
   'archive',
@@ -56,7 +58,7 @@ export const SIDEBAR_MODULES = [
 ] as const;
 export type SidebarModule = (typeof SIDEBAR_MODULES)[number];
 // everything in the sidebar in the order it is shown, in three groups: the links at the top, the sections
-// that scroll, and the links at the bottom. home, pages and settings are always there
+// that scroll, and the links at the bottom. home and settings are always there
 export const SIDEBAR_GROUPS = {
   top: ['search', 'home', 'daily', 'tasks', 'templates', 'review', 'tags', 'graph', 'files', 'assistant'],
   sections: ['favorites', 'custom', 'pages'],
@@ -66,7 +68,14 @@ export type SidebarItem =
   | (typeof SIDEBAR_GROUPS.top)[number]
   | (typeof SIDEBAR_GROUPS.sections)[number]
   | (typeof SIDEBAR_GROUPS.bottom)[number];
-export const SIDEBAR_FIXED: readonly SidebarItem[] = ['home', 'pages', 'settings'];
+export type SidebarGroup = keyof typeof SIDEBAR_GROUPS;
+export const sidebarGroupOf = (item: SidebarItem): SidebarGroup =>
+  (SIDEBAR_GROUPS.top as readonly SidebarItem[]).includes(item)
+    ? 'top'
+    : (SIDEBAR_GROUPS.sections as readonly SidebarItem[]).includes(item)
+      ? 'sections'
+      : 'bottom';
+export const SIDEBAR_FIXED: readonly SidebarItem[] = ['home', 'settings'];
 // accent colours, each tuned for light and dark in features.css
 export const ACCENTS = [
   'ember',
@@ -213,6 +222,8 @@ export interface Preferences {
   hiddenModules: SidebarModule[];
   // the order of what the sidebar shows, dragged in settings
   sidebarOrder: SidebarItem[];
+  // whether the links at the top and at the bottom are a row of icons rather than a list with their names
+  sidebarIcons: { top: boolean; bottom: boolean };
   // plugins in a vault only run on a computer where this was turned on
   plugins: boolean;
   // the colour last picked for words, which ctrl shift h puts on again
@@ -331,6 +342,7 @@ const defaults: Preferences = {
   webContent: true,
   hiddenModules: [],
   sidebarOrder: [...SIDEBAR_GROUPS.top, ...SIDEBAR_GROUPS.sections, ...SIDEBAR_GROUPS.bottom],
+  sidebarIcons: { top: false, bottom: false },
   plugins: false,
   lastColor: null,
   shortcuts: {},
@@ -592,6 +604,10 @@ function read(): Preferences {
         ? SIDEBAR_MODULES.filter((module) => parsed.hiddenModules!.includes(module))
         : [],
       sidebarOrder: readSidebarOrder(parsed.sidebarOrder),
+      sidebarIcons: {
+        top: parsed.sidebarIcons?.top === true,
+        bottom: parsed.sidebarIcons?.bottom === true,
+      },
     };
   } catch {
     return defaults;

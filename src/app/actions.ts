@@ -41,6 +41,7 @@ import {
   Plus,
   Search,
   Settings,
+  SlidersHorizontal,
   Star,
   Sparkles,
   Sun,
@@ -691,6 +692,14 @@ export const ACTIONS: Action[] = [
       if (window.matchMedia('(max-width: 800px)').matches) setUi({ mobileSidebar: !getUi().mobileSidebar });
       else setPreferences({ sidebarOpen: !getPreferences().sidebarOpen });
     },
+  },
+  {
+    id: 'view.customiseSidebar',
+    label: 'Customise sidebar',
+    group: 'View',
+    icon: SlidersHorizontal,
+    keywords: 'sections order hide icons compact',
+    run: () => openDialog({ kind: 'settings', section: 'sidebar' }),
   },
   {
     id: 'view.reading',

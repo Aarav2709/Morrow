@@ -1,9 +1,21 @@
 // what a right click on a part of the sidebar itself offers, the pages in it have their page menu
-import { ArrowDown, ArrowUp, ChevronsDownUp, EyeOff, FileUp, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronsDownUp,
+  Ellipsis,
+  EyeOff,
+  FileUp,
+  Pencil,
+  Plus,
+  Rows3,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { t } from '../i18n';
 import { importMarkdown } from '../importFiles';
 import { createPage } from '../operations';
-import { getPreferences, setPreferences, SIDEBAR_MODULES } from '../platform/preferences';
+import { getPreferences, setPreferences, SIDEBAR_MODULES, sidebarGroupOf } from '../platform/preferences';
 import type { SidebarItem, SidebarModule } from '../platform/preferences';
 import { routeHash } from '../router';
 import type { Route } from '../router';
@@ -16,7 +28,7 @@ import {
   updateSection,
 } from '../sidebarSections';
 import type { SidebarSection } from '../sidebarSections';
-import { toast } from '../ui';
+import { openDialog, toast } from '../ui';
 import type { MenuEntry } from './Menu';
 import { newInsideEntries, openElsewhereEntries } from './pageMenu';
 
@@ -44,15 +56,35 @@ function hideEntry(item: SidebarItem, name: string): MenuEntry[] {
   ];
 }
 
-// search, home, tasks and the rest of the list at the top and the bottom
+// everything about the sidebar in one place: what it shows, in which order and how
+export function customiseEntry(): MenuEntry {
+  return {
+    label: t('sidebar.customise'),
+    icon: SlidersHorizontal,
+    onSelect: () => openDialog({ kind: 'settings', section: 'sidebar' }),
+  };
+}
+
+// search, home, tasks and the rest of the links at the top and the bottom
 export function navItemEntries(item: SidebarItem, name: string, route?: Route): MenuEntry[] {
   const open = route ? openElsewhereEntries(routeHash(route)) : [];
-  const hide = hideEntry(item, name);
-  return [...open, ...(open.length > 0 && hide.length > 0 ? [{ separator: true as const }] : []), ...hide];
+  const group = sidebarGroupOf(item) === 'top' ? 'top' : 'bottom';
+  const { sidebarIcons } = getPreferences();
+  return [
+    ...open,
+    ...(open.length > 0 ? [{ separator: true as const }] : []),
+    ...hideEntry(item, name),
+    {
+      label: sidebarIcons[group] ? t('sidebar.withNames') : t('sidebar.asIcons'),
+      icon: sidebarIcons[group] ? Rows3 : Ellipsis,
+      onSelect: () => setPreferences({ sidebarIcons: { ...sidebarIcons, [group]: !sidebarIcons[group] } }),
+    },
+    customiseEntry(),
+  ];
 }
 
 export function favoritesEntries(): MenuEntry[] {
-  return hideEntry('favorites', t('sidebar.favorites'));
+  return [...hideEntry('favorites', t('sidebar.favorites')), customiseEntry()];
 }
 
 // Pages as a whole, by its name or the empty space of the sidebar
@@ -66,6 +98,9 @@ export function pagesEntries(): MenuEntry[] {
       icon: ChevronsDownUp,
       onSelect: () => setPreferences({ expanded: [] }),
     },
+    { separator: true },
+    ...hideEntry('pages', t('sidebar.pagesHeading')),
+    customiseEntry(),
   ];
 }
 
@@ -107,6 +142,7 @@ export function sectionEntries(section: SidebarSection, rename: () => void): Men
         );
       },
     },
+    customiseEntry(),
     { separator: true },
     {
       label: t('sidebar.deleteSection'),

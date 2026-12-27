@@ -34,3 +34,32 @@ describe('the links at the bottom of the sidebar', () => {
     ]);
   });
 });
+
+describe('what the sidebar shows', () => {
+  it('can leave out any section, and shows its links with their names at first', async () => {
+    const { getPreferences, setPreferences } = await import('./preferences');
+    expect(getPreferences().sidebarIcons).toEqual({ top: false, bottom: false });
+    setPreferences({ hiddenModules: ['pages', 'custom', 'favorites'] });
+    vi.resetModules();
+    const again = await import('./preferences');
+    expect(again.getPreferences().hiddenModules.toSorted()).toEqual(['custom', 'favorites', 'pages']);
+  });
+
+  it('reads which rows are icons and nothing else in their place', async () => {
+    localStorage.setItem(
+      'morrow.preferences',
+      JSON.stringify({ sidebarIcons: { top: true, bottom: 'yes', left: true } }),
+    );
+    const { getPreferences } = await import('./preferences');
+    expect(getPreferences().sidebarIcons).toEqual({ top: true, bottom: false });
+  });
+
+  it('knows which group each item belongs to', async () => {
+    const { sidebarGroupOf } = await import('./preferences');
+    expect(
+      ['search', 'assistant', 'custom', 'pages', 'import', 'settings'].map((item) =>
+        sidebarGroupOf(item as Parameters<typeof sidebarGroupOf>[0]),
+      ),
+    ).toEqual(['top', 'top', 'sections', 'sections', 'bottom', 'bottom']);
+  });
+});
