@@ -801,6 +801,7 @@ textarea.text-input.small {
 .db-rule > .select-button {
   flex: 1;
   min-width: 0;
+  max-width: none;
 }
 .db-rule > input[type='checkbox'] {
   flex: none;
@@ -867,6 +868,63 @@ label.option-row {
 }
 .saved-chip-switch {
   justify-content: space-between;
+}
+.saved-or {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  text-transform: lowercase;
+}
+/* conditions one under another, each after the word that joins it to the ones before, and groups of them in a
+   box of their own */
+.filter-tree {
+  display: grid;
+  gap: 8px;
+}
+.filter-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.filter-line > .db-rule,
+.filter-group {
+  flex: 1;
+  min-width: 0;
+}
+.filter-line.is-off > .db-rule,
+.filter-line.is-off > .filter-group {
+  opacity: 0.45;
+}
+.filter-line > .icon-button {
+  margin-top: 3px;
+}
+.filter-joint {
+  flex: 0 0 58px;
+}
+span.filter-joint {
+  padding-right: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 28px;
+  text-align: right;
+}
+/* groups take more room the further they go inside one another */
+.db-panel:has(.filter-group) {
+  width: min(620px, calc(100vw - 24px));
+  max-width: none;
+}
+.db-panel:has(.filter-group .filter-group) {
+  width: min(760px, calc(100vw - 24px));
+}
+.filter-group {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--hover);
+}
+.filter-adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 .saved-add {
   display: inline-flex;
@@ -2679,6 +2737,36 @@ span.prop-place-cell {
 .brand-chevron {
   color: var(--text-faint);
   margin-left: 2px;
+}
+
+@media (max-width: 560px) {
+  /* a condition's word goes above it and its value below, so groups still have room inside one another */
+  .filter-line {
+    flex-wrap: wrap;
+  }
+  .filter-line > .filter-joint {
+    order: -2;
+    flex-basis: auto;
+    width: auto;
+    margin-right: auto;
+  }
+  span.filter-joint {
+    text-align: left;
+  }
+  .filter-line > .icon-button {
+    order: -1;
+  }
+  .filter-line > .db-rule,
+  .filter-group {
+    flex-basis: 100%;
+  }
+  .filter-line > .db-rule {
+    flex-wrap: wrap;
+  }
+  .filter-line > .db-rule > .text-input,
+  .filter-line > .db-rule > .select-button {
+    flex-basis: 40%;
+  }
 }
 
 @media (max-width: 800px) {

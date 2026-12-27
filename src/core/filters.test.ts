@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { matchesFilter, sortedBy, TITLE_PROP, visibleRows, waitsForValue } from './database';
+import { filterApplies, matchesFilter, sortedBy, TITLE_PROP, visibleRows, waitsForValue } from './database';
+import { changeFilters, conditionsOf, copyFilter } from './filters';
+import { normalizeDatabase } from './migrations';
 import { newPageMeta } from './model';
-import type { DatabaseDef, FilterOp, FilterRule, PageMeta, PropValue, ViewDef } from './model';
+import type {
+  DatabaseDef,
+  FilterGroup,
+  FilterNode,
+  FilterOp,
+  FilterRule,
+  PageMeta,
+  PropValue,
+  ViewDef,
+} from './model';
+import { withoutProperty } from './properties';
 import { groupValueOf, withoutStages } from './status';
 import { managedFrontmatter, readPageText, renderPageText } from './vault/pageFile';
 
@@ -142,5 +154,97 @@ describe('filters and sorts that are kept', () => {
     const filters = [rule('stage', 'is', ['idea', groupValueOf('done')]), rule('stage', 'isNot', ['made'])];
     const next = withoutStages({ ...database, views: [{ ...view, filters }] }, 'stage');
     expect(next.views[0]!.filters).toEqual([filters[1]]);
+  });
+});
+
+describe('filters in groups', () => {
+  const group = (id: string, match: 'all' | 'any', ...rules: FilterNode[]): FilterGroup => ({
+    id,
+    match,
+    rules,
+  });
+  const vegan = rule('diet', 'is', ['vegan']);
+  const nuts = rule('diet', 'is', ['nuts']);
+  const long = rule('minutes', 'gt', 20);
+  const quick = rule('minutes', 'lt', 8);
+
+  it('let through what meets any one of them, or all of them', () => {
+    expect(shown({ filters: [quick, long] })).toEqual([]);
+    expect(shown({ filters: [quick, long], filterMatch: 'any' })).toEqual(['Citrus', 'Gravy']);
+    // vegan and made, or long
+    const made = group('g', 'all', vegan, rule('stage', 'is', ['made']));
+    expect(shown({ filters: [made, long], filterMatch: 'any' })).toEqual(['Tahini', 'Gravy']);
+    // vegan, and either nut free or long
+    expect(shown({ filters: [vegan, group('g', 'any', nuts, long)] })).toEqual(['Citrus']);
+    // groups in groups: quick, or long and in february
+    const deep = group('a', 'any', quick, group('b', 'all', long, rule('day', 'gt', '2027-01-31')));
+    expect(shown({ filters: [deep] })).toEqual(['Citrus', 'Gravy']);
+  });
+
+  it('leave out what is off, waiting or empty, wherever it is', () => {
+    const waits = rule(TITLE_PROP, 'contains', '');
+    expect(shown({ filters: [group('g', 'any', waits, quick)] })).toEqual(['Citrus']);
+    expect(shown({ filters: [group('g', 'any', { ...long, off: true }, quick)] })).toEqual(['Citrus']);
+    expect(shown({ filters: [group('g', 'any'), quick] })).toEqual(['Citrus']);
+    expect(shown({ filters: [group('g', 'all', waits), quick], filterMatch: 'any' })).toEqual(['Citrus']);
+    expect(shown({ filters: [{ ...group('g', 'all', quick), off: true }] })).toHaveLength(3);
+    expect(filterApplies(group('g', 'any', waits, group('h', 'all')))).toBe(false);
+  });
+
+  it('are changed, copied and taken away wherever they are', () => {
+    const tree = [vegan, group('g', 'any', quick, group('h', 'all', long))];
+    expect(changeFilters(tree, long.id, () => [])).toEqual([
+      vegan,
+      group('g', 'any', quick, group('h', 'all')),
+    ]);
+    expect(changeFilters(tree, 'h', (node) => (node as FilterGroup).rules)).toEqual([
+      vegan,
+      group('g', 'any', quick, long),
+    ]);
+    let next = 0;
+    const copy = copyFilter(tree[1]!, () => `new-${next++}`) as FilterGroup;
+    expect(copy).toEqual(
+      group('new-0', 'any', { ...quick, id: 'new-1' }, group('new-2', 'all', { ...long, id: 'new-3' })),
+    );
+  });
+
+  it('lose the conditions on a property that is deleted, and go with the last of them', () => {
+    const filters = [group('g', 'any', vegan, quick), group('h', 'all', nuts, group('i', 'any', vegan))];
+    const next = withoutProperty({ ...database, views: [{ ...view, filters }] }, 'diet');
+    expect(next.views[0]!.filters).toEqual([group('g', 'any', quick)]);
+  });
+
+  it('are kept in the file of the database', () => {
+    const filters: FilterNode[] = [
+      vegan,
+      { ...group('g', 'any', quick, { ...group('h', 'all', long), off: true }), name: 'Weekday' },
+    ];
+    const saved: DatabaseDef = { ...database, views: [{ ...view, filters, filterMatch: 'any' }] };
+    const page = newPageMeta({ id: 'db', parentId: null, title: 'Food', kind: 'database', database: saved });
+    const text = renderPageText(Object.fromEntries(managedFrontmatter(page, 'Food', null)), null, 'Body\n');
+    expect(readPageText(text).database?.views).toEqual(saved.views);
+  });
+
+  it('are read from a file without what makes no sense', () => {
+    let deep: unknown = { ...long };
+    for (let level = 0; level < 40; level++) deep = { id: `d${level}`, match: 'all', rules: [deep] };
+    const read = normalizeDatabase({
+      properties: [],
+      views: [
+        {
+          ...view,
+          filterMatch: 'some',
+          filters: [
+            { id: 'g', match: 'maybe', rules: [quick, { id: 'x' }, 'words'] },
+            { match: 'any', rules: [quick] },
+            deep,
+          ],
+        },
+      ],
+    })!.views[0]!;
+    expect(read.filterMatch).toBeUndefined();
+    expect(read.filters[0]).toEqual(group('g', 'all', quick));
+    expect(read.filters).toHaveLength(2);
+    expect(conditionsOf(read.filters)).toEqual([quick]);
   });
 });

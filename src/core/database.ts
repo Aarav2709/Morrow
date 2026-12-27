@@ -12,7 +12,16 @@ import {
   readDateText,
 } from './dates';
 import { looksLikePlaces, placeText } from './place';
-import { AUTO_COLORS, displayTitle, hasOptions, isRowTime, isSourceOf, ROLLUP_CALCS, TOTALS } from './model';
+import {
+  AUTO_COLORS,
+  displayTitle,
+  hasOptions,
+  isFilterGroup,
+  isRowTime,
+  isSourceOf,
+  ROLLUP_CALCS,
+  TOTALS,
+} from './model';
 export { TOTALS } from './model';
 import type {
   ChartDef,
@@ -21,6 +30,7 @@ import type {
   NumberFormat,
   DatabaseDef,
   Total,
+  FilterNode,
   FilterOp,
   FilterRule,
   PageId,
@@ -1148,9 +1158,29 @@ export function sortRows(rows: PageMeta[], sorts: SortRule[], database: Database
   });
 }
 
+// whether a view's filter has any say now, not while it is off or still waiting for what it compares with
+export function filterApplies(node: FilterNode): boolean {
+  if (node.off) return false;
+  return isFilterGroup(node) ? node.rules.some(filterApplies) : !waitsForValue(node);
+}
+
+// whether a row meets filters taken together, those without a say left out. with none left it does
+export function meetsFilters(
+  row: PageMeta,
+  filters: FilterNode[],
+  match: 'all' | 'any',
+  database: DatabaseDef,
+): boolean {
+  const used = filters.filter(filterApplies);
+  const meets = (node: FilterNode): boolean =>
+    isFilterGroup(node)
+      ? meetsFilters(row, node.rules, node.match, database)
+      : matchesFilter(row, node, database);
+  return used.length === 0 || (match === 'any' ? used.some(meets) : used.every(meets));
+}
+
 export function visibleRows(rows: PageMeta[], view: ViewDef, database: DatabaseDef): PageMeta[] {
-  const filters = view.filters.filter((rule) => !rule.off && !waitsForValue(rule));
-  const filtered = rows.filter((row) => filters.every((rule) => matchesFilter(row, rule, database)));
+  const filtered = rows.filter((row) => meetsFilters(row, view.filters, view.filterMatch ?? 'all', database));
   return sortRows(
     filtered,
     view.sorts.filter((sort) => !sort.off),

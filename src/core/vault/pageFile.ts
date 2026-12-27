@@ -8,13 +8,23 @@ import { normalizeDatabase } from '../migrations';
 import {
   AUTO_COLORS,
   COMPUTED_TYPES,
+  isFilterGroup,
   isRowTime,
   displayTitle,
   MAX_ICON_LENGTH,
   MAX_TITLE_LENGTH,
   validCover,
 } from '../model';
-import type { ChartDef, DatabaseDef, PageKind, PageMeta, PropDef, PropValue, SelectOption } from '../model';
+import type {
+  ChartDef,
+  DatabaseDef,
+  FilterNode,
+  PageKind,
+  PageMeta,
+  PropDef,
+  PropValue,
+  SelectOption,
+} from '../model';
 import { guessStatusGroup } from '../status';
 import { formatUniqueId, parseUniqueId } from '../uniqueId';
 import {
@@ -313,6 +323,15 @@ function scalarText(value: unknown): string | null {
   return null;
 }
 
+// a filter, with the ones in it when it is a group, only saying it is off when it is
+function filterToYaml({ off, ...filter }: FilterNode): Record<string, unknown> {
+  return {
+    ...filter,
+    ...(isFilterGroup(filter) ? { rules: filter.rules.map(filterToYaml) } : {}),
+    ...(off ? { off } : {}),
+  };
+}
+
 function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
   return {
     properties: database.properties.map((prop) => ({
@@ -358,7 +377,8 @@ function databaseToYaml(database: DatabaseDef): Record<string, unknown> {
       id: view.id,
       name: view.name,
       type: view.type,
-      ...(view.filters.length ? { filters: view.filters.map((filter) => ({ ...filter })) } : {}),
+      ...(view.filters.length ? { filters: view.filters.map(filterToYaml) } : {}),
+      ...(view.filterMatch === 'any' ? { filterMatch: 'any' } : {}),
       ...(view.sorts.length ? { sorts: view.sorts.map((sort) => ({ ...sort })) } : {}),
       ...(view.groupBy ? { groupBy: view.groupBy } : {}),
       ...(view.groupBy && view.groupStep !== undefined ? { groupStep: view.groupStep } : {}),

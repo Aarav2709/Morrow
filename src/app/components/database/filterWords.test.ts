@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CREATED_PROP, TITLE_PROP } from '../../../core/database';
 import type { DatabaseDef, FilterOp, PropValue } from '../../../core/model';
 import { groupValueOf } from '../../../core/status';
-import { describeFilter, propName } from './filterWords';
+import { describeFilter, describeFilters, propName } from './filterWords';
 
 const database: DatabaseDef = {
   titleName: 'Dish',
@@ -52,6 +52,26 @@ describe('what a filter says on its button', () => {
     expect(words(TITLE_PROP, 'contains', '')).toBe('');
     expect(words('stage', 'is', null)).toBe('is empty');
     expect(words('price', 'isNot', '')).toBe('is not empty');
+  });
+
+  it('writes a group in one line', () => {
+    expect(
+      describeFilters(
+        [
+          { id: 'a', prop: 'stage', op: 'is', value: ['idea'] },
+          {
+            id: 'b',
+            match: 'all',
+            rules: [
+              { id: 'c', prop: 'ready', op: 'checked', value: null },
+              { id: 'd', prop: TITLE_PROP, op: 'contains', value: '' },
+            ],
+          },
+        ],
+        'any',
+        database,
+      ),
+    ).toBe('Stage: Idea or (Ready: is checked and Dish)');
   });
 
   it('goes by the name of its property', () => {

@@ -4,6 +4,7 @@ import { contactType } from './contact';
 import { readDateText } from './dates';
 import { looksLikePlaces } from './place';
 import { colorRulesWithout, newView } from './database';
+import { keepConditions } from './filters';
 import { isSourceOf } from './model';
 import type { DatabaseDef, PageId, PageMeta, PropDef, PropType, PropValue } from './model';
 import { childrenOf } from './tree';
@@ -172,7 +173,7 @@ export function withoutProperty({ layout, ...database }: DatabaseDef, propId: st
     properties: database.properties.filter((prop) => prop.id !== propId),
     views: database.views.map((view) => ({
       ...view,
-      filters: view.filters.filter((rule) => rule.prop !== propId),
+      filters: keepConditions(view.filters, (rule) => rule.prop !== propId),
       sorts: view.sorts.filter((sort) => sort.prop !== propId),
       hidden: view.hidden.filter((id) => id !== propId),
       groupBy: view.groupBy === propId ? null : view.groupBy,

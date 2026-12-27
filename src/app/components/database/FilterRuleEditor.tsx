@@ -178,7 +178,6 @@ export function FilterRuleEditor({
   onChange,
   onRemove,
   removeLabel,
-  lead,
   spread,
 }: {
   database: DatabaseDef;
@@ -186,8 +185,6 @@ export function FilterRuleEditor({
   onChange: (patch: Partial<FilterRule>) => void;
   onRemove?: () => void;
   removeLabel?: string;
-  // what comes before it in its row
-  lead?: ReactNode;
   // has its options listed under it rather than behind a button
   spread?: boolean;
 }) {
@@ -210,7 +207,6 @@ export function FilterRuleEditor({
     };
   const row = (
     <div className={`db-rule${rule.op === 'relative' || rule.op === 'between' ? ' is-long' : ''}`}>
-      {lead}
       <select
         className="text-input small"
         aria-label={t('database.property')}

@@ -9,8 +9,16 @@ import {
   waitsForValue,
 } from '../../../core/database';
 import { parseRelativeDays } from '../../../core/dates';
-import { hasOptions, isRowTime } from '../../../core/model';
-import type { DatabaseDef, FilterOp, FilterRule, PropDef, PropType, PropValue } from '../../../core/model';
+import { hasOptions, isFilterGroup, isRowTime } from '../../../core/model';
+import type {
+  DatabaseDef,
+  FilterNode,
+  FilterOp,
+  FilterRule,
+  PropDef,
+  PropType,
+  PropValue,
+} from '../../../core/model';
 import { statusGroupFromValue } from '../../../core/status';
 import { describeDateValue } from '../../dateValues';
 import { dateLocale, t } from '../../i18n';
@@ -72,4 +80,16 @@ export function describeFilter(rule: FilterRule, database: DatabaseDef): string 
   if (value === null || value === '') return says(op === 'is' ? 'empty' : 'notEmpty');
   const words = valueWords(prop, type, value);
   return op === 'is' ? words : `${says(op)} ${words}`;
+}
+
+// the conditions of a group in one line, the groups in it in brackets
+export function describeFilters(filters: FilterNode[], match: 'all' | 'any', database: DatabaseDef): string {
+  const joint = t(match === 'any' ? 'database.filterOr' : 'database.filterAnd').toLowerCase();
+  return filters
+    .map((node) =>
+      isFilterGroup(node)
+        ? `(${describeFilters(node.rules, node.match, database)})`
+        : [propName(database, node.prop), describeFilter(node, database)].filter(Boolean).join(': '),
+    )
+    .join(` ${joint} `);
 }

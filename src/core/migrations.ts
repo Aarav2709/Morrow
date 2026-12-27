@@ -38,6 +38,7 @@ import type {
   DatabaseDef,
   DateUnit,
   DocNode,
+  FilterNode,
   FilterOp,
   FilterRule,
   GroupCalc,
@@ -285,9 +286,8 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
     id: raw.id,
     name: nameOf(raw.name, ''),
     type: raw.type as ViewType,
-    filters: records(raw.filters).flatMap((filter) =>
-      normalizeFilters([filter]).map((rule) => ({ ...rule, ...switchedOff(filter) })),
-    ),
+    filters: normalizeViewFilters(raw.filters),
+    ...(raw.filterMatch === 'any' ? { filterMatch: 'any' as const } : {}),
     sorts: records(raw.sorts).flatMap((sort) => {
       const prop = propRef(sort.prop);
       return prop
@@ -356,6 +356,28 @@ function normalizeCards(raw: Record<string, unknown>): { cards?: CardsDef } {
 }
 
 const switchedOff = (raw: Record<string, unknown>) => (raw.off === true ? { off: true } : {});
+
+// groups inside one another past this are left out, no one could follow them
+const MAX_GROUPS_READ = 12;
+
+// a view's filters, conditions and groups of them
+function normalizeViewFilters(raw: unknown, depth = 0): FilterNode[] {
+  return records(raw).flatMap((filter): FilterNode[] => {
+    if (!Array.isArray(filter.rules))
+      return normalizeFilters([filter]).map((rule) => ({ ...rule, ...switchedOff(filter) }));
+    if (!validId(filter.id) || depth === MAX_GROUPS_READ) return [];
+    const name = nameOf(filter.name, '');
+    return [
+      {
+        id: filter.id,
+        match: filter.match === 'any' ? 'any' : 'all',
+        rules: normalizeViewFilters(filter.rules, depth + 1),
+        ...(name ? { name } : {}),
+        ...switchedOff(filter),
+      },
+    ];
+  });
+}
 
 // a chart view's chart, with what morrow doesn't know left at its default. a total other than a count needs
 // the property it works out over

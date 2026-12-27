@@ -1,51 +1,26 @@
 // the filters and sorts of a view, in its tools' panels and as buttons under its tabs that switch each on and
 // off without losing it
-import { ArrowDown, ArrowUp, CaseSensitive, ChevronDown, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CaseSensitive, ChevronDown, Group, ListFilter, Plus, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CREATED_PROP, TITLE_PROP, UPDATED_PROP, waitsForValue } from '../../../core/database';
-import type { DatabaseDef, FilterRule, PageId, SortRule, ViewDef } from '../../../core/model';
-import { t } from '../../i18n';
+import { CREATED_PROP, filterApplies, TITLE_PROP, UPDATED_PROP } from '../../../core/database';
+import { conditionsOf } from '../../../core/filters';
+import { isFilterGroup } from '../../../core/model';
+import type { DatabaseDef, FilterGroup, FilterRule, SortRule } from '../../../core/model';
+import { t, tp } from '../../i18n';
 import { sortLabel } from '../../i18n/labels';
-import { newId } from '../../platform/files';
 import { Menu } from '../Menu';
 import type { MenuEntry } from '../Menu';
 import { Popover } from '../Popover';
 import { Switch } from '../primitives';
 import { updateView } from './data';
-import { FilterRuleEditor, newCondition } from './FilterRuleEditor';
-import { describeFilter, propName } from './filterWords';
+import { FilterRuleEditor } from './FilterRuleEditor';
+import { addFilter, changeFilter, FilterTree, makeGroup, removeFilter, switched } from './FilterTree';
+import type { Shown } from './FilterTree';
+import { describeFilter, describeFilters, propName } from './filterWords';
+import { DraftInput } from './PropertyValue';
 import { PROP_ICONS } from './propIcons';
-
-interface Shown {
-  dbId: PageId;
-  database: DatabaseDef;
-  view: ViewDef;
-}
-
-function changeFilter({ dbId, view }: Shown, id: string, patch: Partial<FilterRule>): void {
-  updateView(dbId, view.id, (current) => ({
-    ...current,
-    filters: current.filters.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)),
-  }));
-}
-
-function removeFilter({ dbId, view }: Shown, id: string): void {
-  updateView(dbId, view.id, (current) => ({
-    ...current,
-    filters: current.filters.filter((rule) => rule.id !== id),
-  }));
-}
-
-function addFilter({ dbId, database, view }: Shown, prop: string): string {
-  const id = newId();
-  updateView(dbId, view.id, (current) => ({
-    ...current,
-    filters: [...current.filters, { id, ...newCondition(database, prop) }],
-  }));
-  return id;
-}
 
 function changeSort({ dbId, view }: Shown, index: number, patch: Partial<SortRule>): void {
   updateView(dbId, view.id, (current) => ({
@@ -64,9 +39,6 @@ function removeSort({ dbId, view }: Shown, index: number): void {
 function addSort({ dbId, view }: Shown, prop: string): void {
   updateView(dbId, view.id, (current) => ({ ...current, sorts: [...current.sorts, { prop, dir: 'asc' }] }));
 }
-
-// only one that is off says so in the file
-const switched = (on: boolean) => ({ off: on ? undefined : true });
 
 // the properties rows can be filtered by, a button holds no value
 const iconOf = (database: DatabaseDef, id: string): LucideIcon => {
@@ -125,32 +97,10 @@ function SortFields({ sort, index, ...shown }: Shown & { sort: SortRule; index: 
 }
 
 export function FilterPanel(shown: Shown) {
-  const { database, view } = shown;
   return (
     <>
-      {view.filters.length === 0 && <p className="muted small">{t('database.noFilters')}</p>}
-      {view.filters.map((rule) => (
-        <FilterRuleEditor
-          key={rule.id}
-          database={database}
-          rule={rule}
-          lead={
-            <input
-              type="checkbox"
-              aria-label={t('database.useFilter')}
-              title={t('database.useFilter')}
-              checked={!rule.off}
-              onChange={(event) => changeFilter(shown, rule.id, switched(event.target.checked))}
-            />
-          }
-          removeLabel={t('database.removeFilter')}
-          onChange={(patch) => changeFilter(shown, rule.id, patch)}
-          onRemove={() => removeFilter(shown, rule.id)}
-        />
-      ))}
-      <button type="button" className="link-button" onClick={() => addFilter(shown, TITLE_PROP)}>
-        <Plus size={13} /> {t('database.addAFilter')}
-      </button>
+      {shown.view.filters.length === 0 && <p className="muted small">{t('database.noFilters')}</p>}
+      <FilterTree {...shown} />
     </>
   );
 }
@@ -202,6 +152,8 @@ function SavedChip({
   onRemove,
   useLabel,
   removeLabel,
+  more,
+  wide,
   children,
 }: {
   icon: LucideIcon;
@@ -218,6 +170,10 @@ function SavedChip({
   onRemove: () => void;
   useLabel: string;
   removeLabel: string;
+  // another thing to do with it, before removing it
+  more?: ReactNode;
+  // needs the room of a group's conditions
+  wide?: boolean;
   children: ReactNode;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -260,22 +216,30 @@ function SavedChip({
         )}
       </span>
       {open && anchor && (
-        <Popover anchor={anchor} onClose={() => onOpen(false)} label={label} className="db-panel">
+        <Popover
+          anchor={anchor}
+          onClose={() => onOpen(false)}
+          label={label}
+          className={`db-panel${wide ? ' is-wide' : ''}`}
+        >
           {children}
           <label className="field-inline saved-chip-switch">
             <span>{useLabel}</span>
             <Switch label={useLabel} checked={on} onChange={onSwitch} />
           </label>
-          <button
-            type="button"
-            className="link-button small"
-            onClick={() => {
-              onOpen(false);
-              onRemove();
-            }}
-          >
-            {removeLabel}
-          </button>
+          <div className="filter-adds">
+            {more}
+            <button
+              type="button"
+              className="link-button small"
+              onClick={() => {
+                onOpen(false);
+                onRemove();
+              }}
+            >
+              {removeLabel}
+            </button>
+          </div>
         </Popover>
       )}
     </>
@@ -292,6 +256,46 @@ export function FilterBar({ editable, ...shown }: Shown & { editable: boolean })
   const opens = (key: string | number) => ({
     open: open === key,
     onOpen: (next: boolean) => setOpen((current) => (next ? key : current === key ? null : current)),
+  });
+  const ruleChip = (rule: FilterRule) => ({
+    icon: iconOf(database, rule.prop),
+    name: propName(database, rule.prop),
+    words: describeFilter(rule, database),
+    removeLabel: t('database.removeFilter'),
+    more: (
+      <button type="button" className="link-button small" onClick={() => setOpen(makeGroup(shown, rule))}>
+        {t('database.makeFilterGroup')}
+      </button>
+    ),
+    children: (
+      <FilterRuleEditor
+        database={database}
+        rule={rule}
+        spread
+        onChange={(patch) => changeFilter(shown, rule.id, patch)}
+      />
+    ),
+  });
+  const groupChip = (group: FilterGroup) => ({
+    icon: ListFilter,
+    name: group.name ?? tp('database.filterRules', conditionsOf([group]).length),
+    hint: describeFilters(group.rules, group.match, database),
+    removeLabel: t('database.removeFilterGroup'),
+    wide: true,
+    children: (
+      <>
+        <DraftInput
+          type="text"
+          label={t('database.filterName')}
+          className="text-input small"
+          value={group.name ?? ''}
+          placeholder={t('database.filterName')}
+          editable
+          onCommit={(name) => changeFilter(shown, group.id, { name: name.trim().slice(0, 200) || undefined })}
+        />
+        <FilterTree {...shown} group={group} depth={1} />
+      </>
+    ),
   });
   return (
     <div className="saved-bar" role="group" aria-label={t('database.savedFilters')}>
@@ -314,28 +318,22 @@ export function FilterBar({ editable, ...shown }: Shown & { editable: boolean })
           </div>
         </SavedChip>
       ))}
-      {view.filters.map((rule) => (
-        <SavedChip
-          key={rule.id}
-          icon={iconOf(database, rule.prop)}
-          name={propName(database, rule.prop)}
-          words={describeFilter(rule, database)}
-          on={!rule.off}
-          waiting={waitsForValue(rule)}
-          editable={editable}
-          {...opens(rule.id)}
-          onSwitch={(on) => changeFilter(shown, rule.id, switched(on))}
-          onRemove={() => removeFilter(shown, rule.id)}
-          useLabel={t('database.useFilter')}
-          removeLabel={t('database.removeFilter')}
-        >
-          <FilterRuleEditor
-            database={database}
-            rule={rule}
-            spread
-            onChange={(patch) => changeFilter(shown, rule.id, patch)}
+      {view.filters.map((node, index) => (
+        <Fragment key={node.id}>
+          {index > 0 && view.filterMatch === 'any' && (
+            <span className="saved-or">{t('database.filterOr')}</span>
+          )}
+          <SavedChip
+            {...(isFilterGroup(node) ? groupChip(node) : ruleChip(node))}
+            on={!node.off}
+            waiting={!filterApplies({ ...node, off: false })}
+            editable={editable}
+            {...opens(node.id)}
+            onSwitch={(on) => changeFilter(shown, node.id, switched(on))}
+            onRemove={() => removeFilter(shown, node.id)}
+            useLabel={t('database.useFilter')}
           />
-        </SavedChip>
+        </Fragment>
       ))}
       {editable &&
         (['filter', 'sort'] as const).map((what) => (
@@ -356,7 +354,17 @@ export function FilterBar({ editable, ...shown }: Shown & { editable: boolean })
           entries={
             adding.what === 'filter'
               ? // it opens at once, to say what it should let through
-                propEntries(database, filterable(database), (id) => setOpen(addFilter(shown, id)))
+                [
+                  ...propEntries(database, filterable(database), (prop) =>
+                    setOpen(addFilter(shown, { prop })),
+                  ),
+                  { separator: true },
+                  {
+                    label: t('database.filterGroup'),
+                    icon: Group,
+                    onSelect: () => setOpen(addFilter(shown, 'group')),
+                  },
+                ]
               : propEntries(database, sortable(database), (id) => addSort(shown, id))
           }
         />

@@ -43,6 +43,7 @@ import { knownZone } from '../../zones';
 import {
   numericProp,
   arrangeGroups,
+  filterApplies,
   groupKey,
   canGroupBy,
   groupRows,
@@ -58,7 +59,6 @@ import {
   wrapsValues,
   VIEW_LABELS,
   visibleRows,
-  waitsForValue,
   newView,
   valueOf,
   columnTotal,
@@ -863,7 +863,7 @@ function Toolbar({
   const [panel, setPanel] = useState<{ kind: ToolPanel; anchor: HTMLElement } | null>(null);
   const open = (kind: ToolPanel) => (event: React.MouseEvent<HTMLElement>) =>
     setPanel({ kind, anchor: event.currentTarget });
-  const filters = view.filters.filter((rule) => !rule.off && !waitsForValue(rule)).length;
+  const filters = view.filters.filter(filterApplies).length;
   const sorts = view.sorts.filter((sort) => !sort.off).length;
   return (
     <div className="db-tools">

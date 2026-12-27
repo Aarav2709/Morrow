@@ -1,6 +1,7 @@
 // a status property: one option of a list, as with a select, where every option sits in one of three fixed
 // stages, so progress, rollups, filters and automations can tell how far along a row is whatever its options
 // are called
+import { conditionsOf, keepConditions } from './filters';
 import { AUTO_COLORS, STATUS_GROUPS } from './model';
 import type { ColorName, DatabaseDef, PropDef, PropValue, SelectOption, StatusGroup, ViewDef } from './model';
 
@@ -160,7 +161,7 @@ export function withoutStages(database: DatabaseDef, propId: string): DatabaseDe
   return {
     ...database,
     views: database.views.map((view) => {
-      const filters = view.filters.filter((rule) => !staged(rule.prop, rule.value));
+      const filters = keepConditions(view.filters, (rule) => !staged(rule.prop, rule.value));
       const total = view.totals?.[propId];
       const stale = total === 'complete' || total === 'percentComplete';
       // a colour rule loses its conditions on a stage, and goes when it has none left
@@ -172,7 +173,8 @@ export function withoutStages(database: DatabaseDef, propId: string): DatabaseDe
       const recoloured =
         colorRules?.some((rule, index) => rule !== view.colorRules![index]) ||
         colorRules?.length !== view.colorRules?.length;
-      if (filters.length === view.filters.length && !stale && !recoloured) return view;
+      const filtered = conditionsOf(filters).length !== conditionsOf(view.filters).length;
+      if (!filtered && !stale && !recoloured) return view;
       const next: ViewDef = { ...view, filters };
       if (recoloured) {
         if (colorRules?.length) next.colorRules = colorRules;

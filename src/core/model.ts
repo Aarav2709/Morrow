@@ -268,6 +268,20 @@ export interface FilterRule {
   off?: boolean;
 }
 
+// conditions tested together, all of them or any one, with groups of others among them
+export interface FilterGroup {
+  id: string;
+  match: 'all' | 'any';
+  rules: FilterNode[];
+  // what it is called, how many conditions it has when missing
+  name?: string;
+  off?: boolean;
+}
+export type FilterNode = FilterRule | FilterGroup;
+export function isFilterGroup(node: FilterNode): node is FilterGroup {
+  return 'rules' in node;
+}
+
 // colours a row, or one of its cells, while it matches every condition, or any one of them when match is any.
 // the first rule that matches a row or a cell gives it its colour
 export interface ColorRule {
@@ -384,7 +398,9 @@ export interface ViewDef {
   id: string;
   name: string;
   type: ViewType;
-  filters: FilterRule[];
+  // the rows shown match all of these, or any one of them when filterMatch is any
+  filters: FilterNode[];
+  filterMatch?: 'any';
   sorts: SortRule[];
   groupBy: string | null;
   // a second property each group is split by again, as lanes across a board
