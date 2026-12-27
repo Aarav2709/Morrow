@@ -825,7 +825,7 @@ export function Sidebar() {
         <Menu
           anchor={newMenu}
           label={t('common.add')}
-          entries={newPageEntries(null)}
+          entries={newPageEntries()}
           onClose={() => setNewMenu(null)}
         />
       )}

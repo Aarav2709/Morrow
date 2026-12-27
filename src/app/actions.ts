@@ -282,7 +282,7 @@ export const ACTIONS: Action[] = [
     icon: LayoutTemplate,
     shortcut: 'Alt+T',
     keywords: 'template',
-    run: () => openDialog({ kind: 'template', parentId: null }),
+    run: () => openDialog({ kind: 'template' }),
   },
   {
     id: 'go.templates',

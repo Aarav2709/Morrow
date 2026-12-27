@@ -42,7 +42,7 @@ export type Dialog =
       onCancel?: () => void;
     }
   // pick a template for a new page
-  | { kind: 'template'; parentId: PageId | null }
+  | { kind: 'template'; parentId?: PageId | null }
   | { kind: 'encrypt'; pageId: PageId }
   | { kind: 'pair' }
   | { kind: 'capture' }

@@ -688,16 +688,16 @@ export function PageEditor({
                   .join(' / '),
               })),
           // a daily note's subpages are out of the tree with the journal, so a page made from a link in
-          // one goes to the top of the vault, where the tree shows it
+          // one goes where new pages go, where the tree shows it
           createPage: (title) =>
             createPage({
-              parentId: getState().pages[pageId]?.dailyDate ? null : pageId,
+              parentId: getState().pages[pageId]?.dailyDate ? undefined : pageId,
               title,
               open: false,
             }),
           createsSubpage: () => !getState().pages[pageId]?.dailyDate,
           resolveTarget: (target) => resolveLinkTarget(getState(), target),
-          // obsidian makes a missing linked page at the top of the vault, so does morrow
+          // obsidian makes a missing linked page where new notes go, so does morrow
           createFromTarget: (target) => createPage({ title: target.split('/').pop() || target, open: false }),
           openTag: (tag) => navigate({ name: 'tag', tag }),
           renderEmbed: (id, target) => embedHtml(id, pageId, target),

@@ -24,6 +24,7 @@ export const es: TranslationSchema = {
     open: 'Abrir',
     remove: 'Eliminar',
     clear: 'Borrar',
+    choosePage: 'Elige una página…',
   },
   sidebar: {
     sectionEmpty: 'Arrastra páginas aquí o añádelas desde el menú de una página',
@@ -242,6 +243,10 @@ export const es: TranslationSchema = {
       whenOpens: 'Al abrir Morrow',
       whenOpensHelp:
         '{shortcutDaily} abre la nota de hoy, {shortcutCapture} apunta en ella desde cualquier app.',
+      startPage: 'Página que se abre',
+      newPagesIn: 'Las páginas nuevas van en',
+      newPagesInHelp:
+        'Las que creas con el atajo o con el + junto a Páginas. Con un clic derecho en la barra lateral se crean ahí mismo.',
       autoDaily: 'Crear la nota de hoy sola',
       autoDailyHelp: 'Si está apagado, Morrow abre en el inicio los días sin nota, hasta que crees una.',
       launchAtStartup: 'Abrir Morrow al iniciar el equipo',
@@ -264,6 +269,7 @@ export const es: TranslationSchema = {
         today: 'Nota de hoy',
         home: 'Inicio',
         last: 'Donde lo dejé',
+        page: 'Una página',
       },
     },
     sidebar: {

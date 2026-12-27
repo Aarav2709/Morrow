@@ -58,9 +58,10 @@ import { dateLocale, t, tp, useTranslation } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import { Menu } from './Menu';
 import type { MenuEntry } from './Menu';
+import { pageOptions } from './PageChoice';
 import { relativeTime } from './primitives';
 import { SearchPicker } from './SearchPicker';
-import { pageIcon, PageIcon } from './Sidebar';
+import { PageIcon } from './Sidebar';
 import { TopBar } from './TopBar';
 import { TaskList } from './Views';
 
@@ -586,17 +587,10 @@ function EditBar({ shown }: { shown: (block: HomeBlock) => Shown | null }) {
           label={t('home.addPage')}
           placeholder={t('dialogs.move.placeholder')}
           value=""
-          options={livePages(pages)
-            .filter(
-              (page) => page.kind !== 'folder' && !home.some((block) => block.id === pageBlockId(page.id)),
-            )
-            .map((page) => ({
-              value: page.id,
-              label: displayTitle(page),
-              icon: pageIcon(page),
-              keywords: ancestorsOf(pages, page.id).map(displayTitle).join(' '),
-            }))
-            .sort((a, b) => a.label.localeCompare(b.label))}
+          options={pageOptions(
+            pages,
+            (page) => page.kind !== 'folder' && !home.some((block) => block.id === pageBlockId(page.id)),
+          )}
           onPick={(id) => add(pageBlockId(id))}
           onClose={() => setPicker(null)}
         />

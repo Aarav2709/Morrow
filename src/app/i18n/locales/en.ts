@@ -22,6 +22,7 @@ export const en = {
     open: 'Open',
     remove: 'Remove',
     clear: 'Clear',
+    choosePage: 'Choose a page…',
   },
   sidebar: {
     sectionEmpty: "Drag pages here, or add them from a page's menu",
@@ -237,6 +238,10 @@ export const en = {
       yourNamePlaceholder: 'Optional',
       whenOpens: 'When Morrow opens',
       whenOpensHelp: "{shortcutDaily} opens today's note, {shortcutCapture} jots into it from any app.",
+      startPage: 'Page to open',
+      newPagesIn: 'New pages go in',
+      newPagesInHelp:
+        'Pages made with the shortcut or the + beside Pages. A right click in the sidebar makes one right there.',
       autoDaily: "Make today's note by itself",
       autoDailyHelp: 'When off, Morrow opens on home on a day without a note, until you make one.',
       launchAtStartup: 'Open Morrow when the computer starts',
@@ -258,6 +263,7 @@ export const en = {
         today: "Today's note",
         home: 'Home',
         last: 'Where I left off',
+        page: 'A page',
       },
     },
     sidebar: {

@@ -40,6 +40,7 @@ import { shortcutOf } from '../shortcuts';
 import { ACCENTS, PALETTES, setPreferences, TAG_STYLES, usePreferences } from '../platform/preferences';
 import type { Palette as PaletteName, TagStyle, TextScale, FooterSection } from '../platform/preferences';
 import type { PageWidth, StartPage, ThemePreference, TrashDays, WritingFont } from '../platform/preferences';
+import type { PageMeta } from '../../core/model';
 import type { AttachmentLayout } from '../../core/vault/paths';
 import { closeDialog, confirmAction, openDialog, toast } from '../ui';
 import { useVaultLook, useVaultName, VAULT_RENAMED, vaultIcon, vaultName } from '../platform/vault';
@@ -55,6 +56,7 @@ import { Select } from './Select';
 import { ShortcutButton } from './ShortcutButton';
 import { ShortcutSettings } from './ShortcutSettings';
 import { SidebarSettings } from './SidebarSettings';
+import { PageChoice } from './PageChoice';
 import { Segmented, SettingRow, SettingsGroup } from './SettingsRows';
 import { LanguageSettings } from './LanguageSettings';
 import { CloudSettings, NetworkSettings } from './SyncSettings';
@@ -144,6 +146,14 @@ export function SettingsDialog({ section }: { section?: SettingsSection }) {
   );
 }
 
+// there is nothing to open in a folder
+const isNotFolder = (page: PageMeta) => page.kind !== 'folder';
+
+// the days of the journal and the templates have places of their own, and a page inside them is not in the tree
+// or is a template itself
+const holdsNewPages = (page: PageMeta, above: PageMeta[]) =>
+  page.kind !== 'canvas' && ![page, ...above].some(({ kind }) => kind === 'journal' || kind === 'templates');
+
 function GeneralSettings() {
   const { t } = useTranslation();
   const prefs = usePreferences();
@@ -182,8 +192,30 @@ function GeneralSettings() {
               : [['today', t('settings.general.startPages.today')] as [StartPage, string]]),
             ['home', t('settings.general.startPages.home')],
             ['last', t('settings.general.startPages.last')],
+            ['page', t('settings.general.startPages.page')],
           ]}
           onChange={(startPage) => setPreferences({ startPage })}
+        />
+      </SettingRow>
+      {prefs.startPage === 'page' && (
+        <SettingRow label={t('settings.general.startPage')}>
+          <PageChoice
+            label={t('settings.general.startPage')}
+            value={prefs.startPageId}
+            asks={!prefs.startPageId}
+            wanted={isNotFolder}
+            onPick={(startPageId) => setPreferences({ startPageId })}
+          />
+        </SettingRow>
+      )}
+      <SettingRow label={t('settings.general.newPagesIn')} help={t('settings.general.newPagesInHelp')}>
+        <PageChoice
+          label={t('settings.general.newPagesIn')}
+          value={prefs.newPagesIn}
+          none={t('dialogs.move.topLevel')}
+          foldersFirst
+          wanted={holdsNewPages}
+          onPick={(newPagesIn) => setPreferences({ newPagesIn })}
         />
       </SettingRow>
       {!prefs.hiddenModules.includes('daily') && (

@@ -123,7 +123,7 @@ export function TemplatesView() {
                       <button
                         type="button"
                         className="button small"
-                        onClick={() => createFromTemplate(page.id, null)}
+                        onClick={() => createFromTemplate(page.id)}
                       >
                         <FilePlus2 size={14} /> {t('templatesView.use')}
                       </button>

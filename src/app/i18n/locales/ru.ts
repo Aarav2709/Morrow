@@ -24,6 +24,7 @@ export const ru: TranslationSchema = {
     open: 'Открыть',
     remove: 'Убрать',
     clear: 'Очистить',
+    choosePage: 'Выберите страницу…',
   },
   sidebar: {
     sectionEmpty: 'Перетащите сюда страницы или добавьте их из меню страницы',
@@ -241,6 +242,10 @@ export const ru: TranslationSchema = {
       whenOpens: 'При запуске Morrow',
       whenOpensHelp:
         '{shortcutDaily} открывает заметку на сегодня, {shortcutCapture} — быстрая запись в неё из любого приложения.',
+      startPage: 'Какую страницу открывать',
+      newPagesIn: 'Где создавать новые страницы',
+      newPagesInHelp:
+        'Созданные сочетанием клавиш или кнопкой + рядом со страницами. Щелчок правой кнопкой в боковой панели создаёт страницу прямо там.',
       autoDaily: 'Создавать заметку на сегодня автоматически',
       autoDailyHelp:
         'Если выключено, в день без заметки Morrow открывается на главной, пока вы её не создадите.',
@@ -264,6 +269,7 @@ export const ru: TranslationSchema = {
         today: 'Заметка на сегодня',
         home: 'Главная',
         last: 'Там, где я остановился',
+        page: 'Страница',
       },
     },
     sidebar: {

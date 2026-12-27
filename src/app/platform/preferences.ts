@@ -33,7 +33,7 @@ export interface Reminder {
   task?: string;
 }
 // what morrow shows when it opens: today's note, the home page, or where you left off
-export type StartPage = 'today' | 'home' | 'last';
+export type StartPage = 'today' | 'home' | 'last' | 'page';
 export type WeekStart = 0 | 1 | 6;
 export type FooterSection = 'open' | 'folded' | 'hidden';
 const FOOTER_SECTIONS: readonly FooterSection[] = ['open', 'folded', 'hidden'];
@@ -163,6 +163,10 @@ export interface Preferences {
   // how much of a split tab the first side takes
   splitShare: number;
   startPage: StartPage;
+  // the page morrow opens on when startPage is a page
+  startPageId: string | null;
+  // where a page goes that was made without saying where, null for the top level
+  newPagesIn: string | null;
   // the welcome steps were gone through, or morrow was in use before they existed
   onboarded: boolean;
   // the day calendars start their weeks on, 0 for sunday, 1 for monday, 6 for saturday
@@ -256,6 +260,8 @@ const OF_PAGES = [
   'hiddenOutlines',
   'shownOutlines',
   'reminders',
+  'startPageId',
+  'newPagesIn',
 ] as const;
 
 function defaultLocale(): SupportedLocale {
@@ -303,6 +309,8 @@ const defaults: Preferences = {
   reminders: [],
   splitShare: 0.5,
   startPage: 'today',
+  startPageId: null,
+  newPagesIn: null,
   onboarded: false,
   weekStart: 1,
   calloutIcon: null,
@@ -506,9 +514,11 @@ function read(): Preferences {
       ) as Record<string, PageWidth>,
       splitShare:
         typeof parsed.splitShare === 'number' ? Math.min(0.8, Math.max(0.2, parsed.splitShare)) : 0.5,
-      startPage: ['today', 'home', 'last'].includes(parsed.startPage as string)
+      startPage: ['today', 'home', 'last', 'page'].includes(parsed.startPage as string)
         ? parsed.startPage!
         : defaults.startPage,
+      startPageId: typeof parsed.startPageId === 'string' ? parsed.startPageId : null,
+      newPagesIn: typeof parsed.newPagesIn === 'string' ? parsed.newPagesIn : null,
       // preferences saved before the welcome existed mean morrow is already in use
       onboarded: parsed.onboarded !== false,
       autoDaily: parsed.autoDaily !== false,

@@ -15,7 +15,7 @@ import { PageIcon } from './Sidebar';
 import { t } from '../i18n';
 import { tr } from '../i18n/rich';
 
-export function TemplateDialog({ parentId }: { parentId: PageId | null }) {
+export function TemplateDialog({ parentId }: { parentId?: PageId | null }) {
   const state = useWorkspace();
   const templates = listTemplates(state);
   const container = findTemplatesPage(state);

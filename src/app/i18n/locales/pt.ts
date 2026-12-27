@@ -24,6 +24,7 @@ export const pt: TranslationSchema = {
     open: 'Abrir',
     remove: 'Remover',
     clear: 'Limpar',
+    choosePage: 'Escolha uma página…',
   },
   sidebar: {
     sectionEmpty: 'Arraste páginas para cá ou adicione pelo menu de uma página',
@@ -242,6 +243,10 @@ export const pt: TranslationSchema = {
       whenOpens: 'Ao abrir o Morrow',
       whenOpensHelp:
         '{shortcutDaily} abre a nota de hoje, {shortcutCapture} anota nela de qualquer aplicativo.',
+      startPage: 'Página que abre',
+      newPagesIn: 'Páginas novas vão para',
+      newPagesInHelp:
+        'As que você cria com o atalho ou com o + ao lado de Páginas. Com um clique direito na barra lateral elas são criadas ali mesmo.',
       autoDaily: 'Criar a nota de hoje sozinha',
       autoDailyHelp: 'Desligado, o Morrow abre no início nos dias sem nota, até você criar uma.',
       launchAtStartup: 'Abrir o Morrow quando o computador iniciar',
@@ -264,6 +269,7 @@ export const pt: TranslationSchema = {
         today: 'Nota de hoje',
         home: 'Início',
         last: 'Onde parei',
+        page: 'Uma página',
       },
     },
     sidebar: {
@@ -332,7 +338,7 @@ export const pt: TranslationSchema = {
       colourfulPages: 'Páginas coloridas',
       colourfulPagesHelp: 'Títulos, listas, ícones e etiquetas coloridos.',
       tagStyle: 'Etiquetas',
-      tagStyleHelp: 'Clique com o botão direito numa etiqueta para lhe dar uma cor própria.',
+      tagStyleHelp: 'Clique com o botão direito em uma etiqueta para dar a ela uma cor própria.',
       tagStyles: {
         soft: 'Suaves',
         filled: 'Preenchidas',

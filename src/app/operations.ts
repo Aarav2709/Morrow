@@ -62,7 +62,7 @@ import {
   workspaceMarkdownFiles,
 } from '../core/portability';
 import type { BackupFile } from '../core/portability';
-import { childrenOf, descendantsOf, isEffectivelyTrashed, livePages } from '../core/tree';
+import { activePages, childrenOf, descendantsOf, isEffectivelyTrashed, livePages } from '../core/tree';
 import { commitEditors } from './editor/commits';
 import { storeFiles } from './platform/attachments';
 import { desktop } from './platform/desktop';
@@ -92,8 +92,16 @@ function newCanvas(kind: NewPageKind): CanvasData | null {
   return kind === 'canvas' ? emptyCanvas() : null;
 }
 
+// where a page goes that was made without saying where, such as with the shortcut. a folder is what other pages
+// are put in, so it starts at the top level whatever is picked
+export function placeForNewPages(kind: NewPageKind = 'page'): PageId | null {
+  const picked = kind === 'folder' ? null : getPreferences().newPagesIn;
+  return picked && activePages(getState().pages).some((page) => page.id === picked) ? picked : null;
+}
+
 export function createPage(
   options: {
+    // null for the top level, left out for the place picked in settings
     parentId?: PageId | null;
     title?: string;
     index?: number;
@@ -102,8 +110,8 @@ export function createPage(
   } = {},
 ): PageId | null {
   const id = newId();
-  const parentId = options.parentId ?? null;
   const kind = options.kind ?? 'page';
+  const parentId = options.parentId === undefined ? placeForNewPages(kind) : options.parentId;
   const canvas = newCanvas(kind);
   const result = run({
     type: 'page.create',
@@ -411,7 +419,10 @@ export function applyTemplateTo(pageId: PageId, templateId: PageId): boolean {
   return true;
 }
 
-export function createFromTemplate(templateId: PageId, parentId: PageId | null): PageId | null {
+export function createFromTemplate(
+  templateId: PageId,
+  parentId: PageId | null = placeForNewPages(),
+): PageId | null {
   const state = getState();
   const template = state.pages[templateId];
   if (!template) return null;

@@ -352,6 +352,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.search-picker-detail {
+  margin-left: 8px;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
 .search-picker-check {
   color: var(--accent);
 }
@@ -3382,6 +3387,15 @@ span.prop-place-cell {
 .settings-input {
   width: 220px;
 }
+.page-choice {
+  max-width: 220px;
+}
+.page-choice > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .settings-row .button.primary:disabled {
   background: transparent;
   border-color: var(--border-strong);
@@ -3485,6 +3499,9 @@ span.prop-place-cell {
   }
   .settings-row-control .palette-swatches {
     justify-content: flex-start;
+  }
+  .settings-row-control .segmented {
+    flex-wrap: wrap;
   }
 }
 

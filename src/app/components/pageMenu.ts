@@ -86,8 +86,9 @@ import type { MenuEntry } from './Menu';
 import { menuGroup } from './menuGroup';
 import { addSection, getSidebarSections, togglePageInSection } from '../sidebarSections';
 
-// the kinds of page a person can make from the sidebar or a page's menu
-export function newPageEntries(parentId: PageId | null): MenuEntry[] {
+// the kinds of page a person can make from the sidebar or a page's menu. without a place they go where new
+// pages were set to go
+export function newPageEntries(parentId?: PageId | null): MenuEntry[] {
   return [
     { label: t('sidebar.page'), icon: FileText, onSelect: () => createPage({ parentId }) },
     {
@@ -99,7 +100,7 @@ export function newPageEntries(parentId: PageId | null): MenuEntry[] {
   ];
 }
 
-function otherPageEntries(parentId: PageId | null): MenuEntry[] {
+function otherPageEntries(parentId?: PageId | null): MenuEntry[] {
   return [
     {
       label: t('sidebar.database'),

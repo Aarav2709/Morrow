@@ -10,7 +10,12 @@ export interface PickerOption {
   icon?: LucideIcon;
   // more words it is found by, such as ts for typescript
   keywords?: string;
+  // said faintly beside it, such as where a page is, and it is found by that too
+  detail?: string;
 }
+
+// a long list is drawn this far, the rest is found by typing
+const DRAWN = 200;
 
 // a list to pick one thing from, with a box to find it by typing, drawn like morrow's menus. the arrows move
 // through what is shown, enter picks, escape closes
@@ -37,20 +42,26 @@ export function SearchPicker({
   const [query, setQuery] = useState('');
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase();
-    if (!words) return options;
+    if (!words) {
+      const picked = options.findIndex((option) => option.value === value);
+      const first = options.slice(0, DRAWN);
+      return picked < DRAWN ? first : [options[picked]!, ...first];
+    }
     const own = typed?.(query.trim());
     const starts = options.filter((option) => option.label.toLowerCase().startsWith(words));
     const rest = options.filter(
       (option) =>
         !starts.includes(option) &&
-        `${option.label} ${option.value} ${option.keywords ?? ''}`.toLowerCase().includes(words),
+        `${option.label} ${option.value} ${option.keywords ?? ''} ${option.detail ?? ''}`
+          .toLowerCase()
+          .includes(words),
     );
-    return [...(own ? [own] : []), ...starts, ...rest];
-  }, [options, query, typed]);
+    return [...(own ? [own] : []), ...starts, ...rest].slice(0, DRAWN);
+  }, [options, query, typed, value]);
   const [active, setActive] = useState(() =>
     Math.max(
       0,
-      options.findIndex((option) => option.value === value),
+      shown.findIndex((option) => option.value === value),
     ),
   );
   const list = useRef<HTMLUListElement>(null);
@@ -106,7 +117,10 @@ export function SearchPicker({
               onClick={() => pick(option)}
             >
               {Icon && <Icon size={14} />}
-              <span className="search-picker-label">{option.label}</span>
+              <span className="search-picker-label">
+                {option.label}
+                {option.detail && <span className="search-picker-detail">{option.detail}</span>}
+              </span>
               {option.value === value && <Check size={14} className="search-picker-check" />}
             </li>
           );

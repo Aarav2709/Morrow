@@ -27,6 +27,7 @@ import { commitEditors, ownsUndo, undoRedo } from './editor/commits';
 import { captureFilesToToday, captureToToday, ensureToday, writeAutoBackup } from './operations';
 import { dateKey, findDailyNote } from '../core/daily';
 import { displayTitle } from '../core/model';
+import { activePages } from '../core/tree';
 import { startAutoSync, syncWith } from './sync';
 import { startUpdateChecks } from './updates';
 import { desktop, isMac, watchTitleBar } from './platform/desktop';
@@ -545,9 +546,13 @@ function useStartPage() {
     started = true;
     // a window opened at a particular place, or a brand new vault showing its guide, stays as it is
     if ((window.location.hash && window.location.hash !== '#/') || getSession().firstRun) return;
-    const { startPage: start, hiddenModules, autoDaily } = getPreferences();
+    const { startPage: start, startPageId, hiddenModules, autoDaily } = getPreferences();
     if (start === 'last') goBack('main');
-    else if (start === 'today' && !hiddenModules.includes('daily')) {
+    else if (start === 'page') {
+      // home when it is gone
+      if (startPageId && activePages(getState().pages).some((page) => page.id === startPageId))
+        navigate({ name: 'page', id: startPageId, find: null }, { replace: true, pane: 'main' });
+    } else if (start === 'today' && !hiddenModules.includes('daily')) {
       // with notes made by hand only, a day without one opens on home rather than making an empty note
       const id = autoDaily ? ensureToday() : (findDailyNote(getState(), dateKey(new Date()))?.id ?? null);
       if (id) navigate({ name: 'page', id, find: null }, { replace: true, pane: 'main' });
