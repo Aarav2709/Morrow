@@ -248,6 +248,14 @@ export const en = {
       launchAtStartupHelp: 'So reminders go off without opening Morrow first.',
       startMinimized: 'Start minimized',
       startMinimizedHelp: 'Morrow waits in the taskbar rather than opening its window.',
+      startInTrayHelp: 'Morrow waits in the system tray rather than opening its window.',
+      startInMenuBarHelp: 'Morrow waits in the menu bar rather than opening its window.',
+      keepRunning: 'Keep running when the window is closed',
+      keepRunningHelp:
+        'Morrow waits in the system tray, so it opens at once and quick capture and reminders go on. Quit it from there.',
+      keepRunningMacHelp:
+        'Morrow waits in the menu bar, so it opens at once and quick capture and reminders go on. Quit it from there.',
+      trayOpen: 'Open Morrow',
       quickCapture: 'Quick capture from anywhere',
       quickCaptureHelp:
         "{shortcut} in any app brings up a small box for a note that goes to today's note, without the Morrow window.",
@@ -961,6 +969,7 @@ export const en = {
       view_theme: 'Switch light or dark theme',
       view_settings: 'Settings',
       view_shortcuts: 'Keyboard shortcuts',
+      app_quit: 'Quit Morrow',
     },
   },
   page: {
@@ -2931,15 +2940,6 @@ export const en = {
     bulkModeAdd: 'Add',
     bulkModeRemove: 'Remove',
     noEditableProperties: 'Add a property first to edit selected pages.',
-  },
-  csvImport: {
-    title: 'Import {file}',
-    databaseName: 'Database name',
-    intro:
-      'Choose where each column of the file goes: the name of each row, a property, a new property or nowhere.',
-    dropped: 'Only the first {count} lines are imported, {dropped} more are left out.',
-    columns: 'Columns of the file',
-    column: 'Column',
     cards: {
       size: 'Card size',
       image: 'Picture',
@@ -2962,6 +2962,15 @@ export const en = {
         beside: 'Picture at the side',
       },
     },
+  },
+  csvImport: {
+    title: 'Import {file}',
+    databaseName: 'Database name',
+    intro:
+      'Choose where each column of the file goes: the name of each row, a property, a new property or nowhere.',
+    dropped: 'Only the first {count} lines are imported, {dropped} more are left out.',
+    columns: 'Columns of the file',
+    column: 'Column',
     goesTo: 'Goes to',
     goesToAria: 'Where {column} goes',
     asName: 'Row name',

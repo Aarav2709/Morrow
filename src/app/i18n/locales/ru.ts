@@ -253,6 +253,14 @@ export const ru: TranslationSchema = {
       launchAtStartupHelp: 'Чтобы напоминания срабатывали, даже если Morrow ещё не открыт.',
       startMinimized: 'Запускать свёрнутым',
       startMinimizedHelp: 'Morrow ждёт на панели задач, не открывая окно.',
+      startInTrayHelp: 'Morrow ждёт в области уведомлений, не открывая окно.',
+      startInMenuBarHelp: 'Morrow ждёт в строке меню, не открывая окно.',
+      keepRunning: 'Продолжать работу после закрытия окна',
+      keepRunningHelp:
+        'Morrow ждёт в области уведомлений: открывается сразу, а быстрые заметки и напоминания продолжают работать. Завершить его можно оттуда.',
+      keepRunningMacHelp:
+        'Morrow ждёт в строке меню: открывается сразу, а быстрые заметки и напоминания продолжают работать. Завершить его можно оттуда.',
+      trayOpen: 'Открыть Morrow',
       quickCapture: 'Быстрая запись откуда угодно',
       quickCaptureHelp:
         '{shortcut} в любом приложении открывает небольшое окно для записи, которая попадает в заметку на сегодня, без окна Morrow.',
@@ -971,6 +979,7 @@ export const ru: TranslationSchema = {
       view_theme: 'Переключить светлую или тёмную тему',
       view_settings: 'Настройки',
       view_shortcuts: 'Сочетания клавиш',
+      app_quit: 'Завершить Morrow',
     },
   },
   page: {
@@ -2947,15 +2956,6 @@ export const ru: TranslationSchema = {
     bulkModeAdd: 'Добавить',
     bulkModeRemove: 'Убрать',
     noEditableProperties: 'Сначала добавьте свойство, чтобы изменять выбранные страницы.',
-  },
-  csvImport: {
-    title: 'Импорт {file}',
-    databaseName: 'Название базы данных',
-    intro:
-      'Выберите, куда пойдёт каждый столбец файла: в название строки, в свойство, в новое свойство или никуда.',
-    dropped: 'Импортируются только первые строки ({count}), остальные ({dropped}) пропускаются.',
-    columns: 'Столбцы файла',
-    column: 'Столбец',
     cards: {
       size: 'Размер карточек',
       image: 'Картинка',
@@ -2978,6 +2978,15 @@ export const ru: TranslationSchema = {
         beside: 'Картинка сбоку',
       },
     },
+  },
+  csvImport: {
+    title: 'Импорт {file}',
+    databaseName: 'Название базы данных',
+    intro:
+      'Выберите, куда пойдёт каждый столбец файла: в название строки, в свойство, в новое свойство или никуда.',
+    dropped: 'Импортируются только первые строки ({count}), остальные ({dropped}) пропускаются.',
+    columns: 'Столбцы файла',
+    column: 'Столбец',
     goesTo: 'Куда',
     goesToAria: 'Куда пойдёт {column}',
     asName: 'Название строки',

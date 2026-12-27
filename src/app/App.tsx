@@ -285,6 +285,8 @@ function useLifecycle() {
         await writeAutoBackup();
         return;
       }
+      // the window was closed with morrow kept running, which may be the last it is seen before the computer is off
+      if (id === 'app.putAway') return flush();
       if (id.startsWith('page:')) {
         if (getState().pages[id.slice(5)]) openPage(id.slice(5));
         return;

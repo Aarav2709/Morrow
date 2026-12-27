@@ -257,6 +257,8 @@ export interface DesktopMcpApi {
 export interface BackgroundSettings {
   launchAtStartup: boolean;
   startMinimized: boolean;
+  // closing the window leaves morrow in the system tray
+  keepRunning: boolean;
   quickCapture: boolean;
   // the keys quick capture is on in every app, see systemKeys. empty for none
   captureShortcut: string;
@@ -482,6 +484,10 @@ export interface DesktopBridge {
   // opening with the computer, perhaps minimized, and the quick capture box from any app
   backgroundSettings?(): Promise<BackgroundSettings>;
   setBackgroundSettings?(settings: BackgroundSettings): Promise<BackgroundSettings>;
+  // the words of the tray icon's menu, in the language the interface is in
+  setTrayLabels?(labels: { open: string; capture: string; quit: string }): Promise<void>;
+  // ends morrow itself, when closing the window only puts it away
+  quit?(): Promise<void>;
   // the quick capture box: a note from it, sent to the main window, and the box put away
   captureSubmit?(text: string): Promise<void>;
   hideCapture?(): Promise<void>;

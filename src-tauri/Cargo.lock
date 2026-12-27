@@ -2727,6 +2727,7 @@ dependencies = [
  "if-addrs",
  "image",
  "keyring",
+ "libloading",
  "mime_guess",
  "notify",
  "pbkdf2",

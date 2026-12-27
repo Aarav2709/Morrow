@@ -17,6 +17,8 @@ mod paths;
 mod search;
 mod spell;
 mod sync;
+#[cfg(desktop)]
+mod tray;
 mod updates;
 mod vault;
 
@@ -247,6 +249,8 @@ struct BackgroundSettings {
     // morrow opens when the computer starts
     launch_at_startup: bool,
     start_minimized: bool,
+    #[serde(default)]
+    keep_running: bool,
     quick_capture: bool,
     capture_shortcut: String,
     // quick capture is on but the system did not give morrow its keys
@@ -295,6 +299,7 @@ fn background_settings<R: Runtime>(app: AppHandle<R>) -> BackgroundSettings {
     BackgroundSettings {
         launch_at_startup,
         start_minimized: saved.start_minimized,
+        keep_running: saved.keep_running,
         quick_capture: saved.quick_capture,
         capture_shortcut: saved.capture_shortcut,
         capture_failed,
@@ -308,6 +313,7 @@ fn set_background_settings<R: Runtime>(
 ) -> Res<BackgroundSettings> {
     let now = background::Background {
         start_minimized: settings.start_minimized,
+        keep_running: settings.keep_running,
         quick_capture: settings.quick_capture,
         capture_shortcut: settings.capture_shortcut,
     };
@@ -326,8 +332,23 @@ fn set_background_settings<R: Runtime>(
             }
         }
         listen_for_capture(&app, &before, &now);
+        tray::show(&app, now.keep_running).map_err(|error| error.to_string())?;
     }
     Ok(background_settings(app))
+}
+
+// the words of the tray icon's menu, in the language the interface is in
+#[cfg(desktop)]
+#[tauri::command]
+fn tray_labels<R: Runtime>(app: AppHandle<R>, labels: tray::Labels) -> Res<()> {
+    tray::set_labels(&app, labels).map_err(|error| error.to_string())
+}
+
+// ends morrow from inside it, when closing the window only puts it away
+#[cfg(desktop)]
+#[tauri::command]
+fn quit<R: Runtime>(app: AppHandle<R>) {
+    tray::quit(&app);
 }
 
 // addresses handed to the system: web pages to the browser, mailto: to the mail app and tel: to the call app
@@ -2076,6 +2097,44 @@ fn info_script() -> String {
     format!("Object.defineProperty(window, '__MORROW_INFO__', {{ value: Object.freeze({info}) }});")
 }
 
+// closes the window without ending morrow. what was written is saved, as the computer may be turned off next
+#[cfg(desktop)]
+fn put_away<R: Runtime>(app: &AppHandle<R>) {
+    command(app, "app.putAway");
+    let Some(window) = main_window(app) else {
+        return;
+    };
+    // hiding a full screen window on a mac leaves a black screen behind, so it goes back to its size first
+    #[cfg(target_os = "macos")]
+    if window.is_fullscreen().unwrap_or(false) {
+        let _ = window.set_fullscreen(false);
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+            let _ = window.hide();
+        });
+        return;
+    }
+    let _ = window.hide();
+}
+
+// started with the computer and asked to stay out of the way, morrow waits in the tray when it is kept there and
+// in the taskbar otherwise
+#[cfg(desktop)]
+fn show_first<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Result<()> {
+    if background::launched_at_login() && background::read().start_minimized {
+        if tray::shown(app) {
+            return Ok(());
+        }
+        let _ = window.minimize();
+    }
+    window.show()
+}
+
+#[cfg(not(desktop))]
+fn show_first<R: Runtime>(_app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Result<()> {
+    window.show()
+}
+
 fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let handle = app.clone();
     let file = app
@@ -2133,15 +2192,17 @@ fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // the window shows at once in the colour of the app rather than after the page's first paint, so opening
     // morrow never looks like nothing happened
     if !(cfg!(debug_assertions) && std::env::var("MORROW_HIDDEN").as_deref() == Ok("1")) {
-        // started with the computer and asked to stay out of the way, it waits in the taskbar
-        #[cfg(desktop)]
-        if background::launched_at_login() && background::read().start_minimized {
-            let _ = window.minimize();
-        }
-        window.show()?;
+        show_first(app, &window)?;
     }
     let closing = app.clone();
     window.on_window_event(move |event| {
+        // the quick capture box is a window as well, hidden since it was last used. left on its own it would keep
+        // morrow running with nothing to open, and starting morrow again would only find that one
+        #[cfg(desktop)]
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            closing.exit(0);
+            return;
+        }
         // the interface writes pending edits and a backup before the window closes, for five seconds at most
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             if READY_TO_CLOSE.load(Ordering::SeqCst) {
@@ -2149,6 +2210,11 @@ fn create_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 return;
             }
             api.prevent_close();
+            #[cfg(desktop)]
+            if tray::keeps_running(&closing) {
+                put_away(&closing);
+                return;
+            }
             command(&closing, "app.prepareToClose");
             let later = closing.clone();
             tauri::async_runtime::spawn(async move {
@@ -2257,6 +2323,9 @@ pub fn run() {
                 if !alone {
                     let saved = background::read();
                     listen_for_capture(app.handle(), &saved, &saved);
+                    if let Err(error) = tray::show(app.handle(), saved.keep_running) {
+                        eprintln!("the tray icon could not be shown: {error}");
+                    }
                 }
                 app.handle().plugin(tauri_plugin_autostart::init(
                     tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -2294,6 +2363,10 @@ pub fn run() {
             capture_hide,
             background_settings,
             set_background_settings,
+            #[cfg(desktop)]
+            tray_labels,
+            #[cfg(desktop)]
+            quit,
             show_data_folder,
             show_backups,
             write_backup,
@@ -2387,6 +2460,11 @@ pub fn run() {
                 for file in urls.iter().filter_map(|url| url.to_file_path().ok()) {
                     open_given(_app, &file);
                 }
+            }
+            // its icon in the dock brings back a window that was put away
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = &event {
+                bring_forward(_app);
             }
             if let tauri::RunEvent::Exit = event {
                 #[cfg(desktop)]

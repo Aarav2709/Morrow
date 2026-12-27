@@ -253,6 +253,14 @@ export const pt: TranslationSchema = {
       launchAtStartupHelp: 'Assim os lembretes tocam sem precisar abrir o Morrow antes.',
       startMinimized: 'Iniciar minimizado',
       startMinimizedHelp: 'O Morrow espera na barra de tarefas em vez de abrir a janela.',
+      startInTrayHelp: 'O Morrow espera na bandeja do sistema em vez de abrir a janela.',
+      startInMenuBarHelp: 'O Morrow espera na barra de menus em vez de abrir a janela.',
+      keepRunning: 'Continuar aberto ao fechar a janela',
+      keepRunningHelp:
+        'O Morrow espera na bandeja do sistema: abre na hora, e a captura rápida e os lembretes continuam. Para encerrar, use o ícone de lá.',
+      keepRunningMacHelp:
+        'O Morrow espera na barra de menus: abre na hora, e a captura rápida e os lembretes continuam. Para encerrar, use o ícone de lá.',
+      trayOpen: 'Abrir o Morrow',
       quickCapture: 'Captura rápida de qualquer lugar',
       quickCaptureHelp:
         '{shortcut} em qualquer app abre uma pequena caixa para uma nota que vai para a nota de hoje, sem a janela do Morrow.',
@@ -973,6 +981,7 @@ export const pt: TranslationSchema = {
       view_theme: 'Alternar tema claro ou escuro',
       view_settings: 'Configurações',
       view_shortcuts: 'Atalhos de teclado',
+      app_quit: 'Sair do Morrow',
     },
   },
   page: {
@@ -2955,15 +2964,6 @@ export const pt: TranslationSchema = {
     bulkModeAdd: 'Adicionar',
     bulkModeRemove: 'Remover',
     noEditableProperties: 'Adicione uma propriedade primeiro para editar as páginas selecionadas.',
-  },
-  csvImport: {
-    title: 'Importar {file}',
-    databaseName: 'Nome do banco de dados',
-    intro:
-      'Escolha para onde vai cada coluna do arquivo: o nome de cada linha, uma propriedade, uma propriedade nova ou lugar nenhum.',
-    dropped: 'Só as primeiras {count} linhas são importadas; outras {dropped} ficam de fora.',
-    columns: 'Colunas do arquivo',
-    column: 'Coluna',
     cards: {
       size: 'Tamanho dos cartões',
       image: 'Imagem',
@@ -2986,6 +2986,15 @@ export const pt: TranslationSchema = {
         beside: 'Imagem ao lado',
       },
     },
+  },
+  csvImport: {
+    title: 'Importar {file}',
+    databaseName: 'Nome do banco de dados',
+    intro:
+      'Escolha para onde vai cada coluna do arquivo: o nome de cada linha, uma propriedade, uma propriedade nova ou lugar nenhum.',
+    dropped: 'Só as primeiras {count} linhas são importadas; outras {dropped} ficam de fora.',
+    columns: 'Colunas do arquivo',
+    column: 'Coluna',
     goesTo: 'Vai para',
     goesToAria: 'Para onde vai {column}',
     asName: 'Nome da linha',

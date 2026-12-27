@@ -40,6 +40,7 @@ import {
   Moon,
   PanelLeft,
   Plus,
+  Power,
   Search,
   Settings,
   SlidersHorizontal,
@@ -67,6 +68,7 @@ import {
   toggleFavorite,
   trashPage,
 } from './operations';
+import { keepsRunning } from './background';
 import { desktop, isMac } from './platform/desktop';
 import {
   activeHash,
@@ -767,6 +769,16 @@ export const ACTIONS: Action[] = [
     shortcut: 'Mod+/',
     keywords: 'help keys',
     run: () => openDialog({ kind: 'shortcuts' }),
+  },
+  {
+    id: 'app.quit',
+    label: 'Quit Morrow',
+    group: 'General',
+    icon: Power,
+    keywords: 'exit close tray background',
+    // closing the window does it otherwise
+    enabled: () => keepsRunning(),
+    run: () => void desktop?.quit?.(),
   },
 ];
 

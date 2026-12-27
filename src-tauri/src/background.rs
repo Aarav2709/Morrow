@@ -12,6 +12,8 @@ const CAPTURE_SHORTCUT: &str = "CommandOrControl+Alt+M";
 #[serde(rename_all = "camelCase", default)]
 pub struct Background {
     pub start_minimized: bool,
+    // closing the window leaves morrow in the system tray
+    pub keep_running: bool,
     pub quick_capture: bool,
     // the keys it is on in every app, empty for none
     pub capture_shortcut: String,
@@ -21,6 +23,7 @@ impl Default for Background {
     fn default() -> Self {
         Self {
             start_minimized: false,
+            keep_running: false,
             quick_capture: true,
             capture_shortcut: CAPTURE_SHORTCUT.into(),
         }

@@ -309,6 +309,9 @@ export function tauriBridge(): DesktopBridge | null {
           backgroundSettings: () => invoke<BackgroundSettings>('background_settings'),
           setBackgroundSettings: (settings: BackgroundSettings) =>
             invoke<BackgroundSettings>('set_background_settings', { settings }),
+          setTrayLabels: (labels: { open: string; capture: string; quit: string }) =>
+            invoke<void>('tray_labels', { labels }),
+          quit: () => invoke<void>('quit'),
           captureSubmit: (text: string) => invoke<void>('capture_submit', { text }),
           hideCapture: () => invoke<void>('capture_hide'),
           onCaptureText: (listener: (text: string) => void) =>

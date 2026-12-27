@@ -33,7 +33,7 @@ import {
 } from '../operations';
 import { importMarkdown } from '../importFiles';
 import { formatBytes } from '../platform/attachments';
-import { canOpenFolders, desktop, isMobile } from '../platform/desktop';
+import { canOpenFolders, desktop, isMac, isMobile } from '../platform/desktop';
 import type { BackgroundSettings } from '../platform/desktop';
 import { readBackground, saveBackground, useBackground } from '../background';
 import { shortcutOf } from '../shortcuts';
@@ -257,7 +257,11 @@ function BackgroundRows() {
       {settings.launchAtStartup && (
         <SettingRow
           label={t('settings.general.startMinimized')}
-          help={t('settings.general.startMinimizedHelp')}
+          help={
+            settings.keepRunning
+              ? t(isMac ? 'settings.general.startInMenuBarHelp' : 'settings.general.startInTrayHelp')
+              : t('settings.general.startMinimizedHelp')
+          }
         >
           <Switch
             label={t('settings.general.startMinimized')}
@@ -266,6 +270,16 @@ function BackgroundRows() {
           />
         </SettingRow>
       )}
+      <SettingRow
+        label={t('settings.general.keepRunning')}
+        help={t(isMac ? 'settings.general.keepRunningMacHelp' : 'settings.general.keepRunningHelp')}
+      >
+        <Switch
+          label={t('settings.general.keepRunning')}
+          checked={settings.keepRunning}
+          onChange={(keepRunning) => save({ keepRunning })}
+        />
+      </SettingRow>
       <SettingRow
         label={t('settings.general.quickCapture')}
         help={

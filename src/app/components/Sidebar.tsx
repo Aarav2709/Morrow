@@ -25,6 +25,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Power,
   Search,
   Settings,
   Sparkles,
@@ -64,8 +65,9 @@ import {
 import { useReviewLog } from '../review';
 import { useUnreadCount } from '../notifications';
 import { runAction } from '../actions';
+import { keepsRunning } from '../background';
 import { shortcutOf, withKeys } from '../shortcuts';
-import { t, useTranslation } from '../i18n';
+import { t, tAction, useTranslation } from '../i18n';
 import { canOpenFolders, desktop } from '../platform/desktop';
 import { useVaultLook, vaultIcon } from '../platform/vault';
 import { chooseVaultFolder, switchVault } from '../vaults';
@@ -875,6 +877,12 @@ export function Sidebar() {
               onSelect: () => navigate({ name: 'home' }),
             },
             customiseEntry(),
+            ...(keepsRunning()
+              ? [
+                  { separator: true as const },
+                  { label: tAction('app.quit'), icon: Power, onSelect: () => runAction('app.quit') },
+                ]
+              : []),
           ]}
         />
       )}
