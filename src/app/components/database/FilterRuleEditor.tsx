@@ -1,4 +1,6 @@
-import { X } from 'lucide-react';
+import { ChevronsUpDown, X } from 'lucide-react';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { filterNeedsValue, filterOpsFor, propType, TITLE_PROP } from '../../../core/database';
 import {
   formatRelativeDays,
@@ -7,11 +9,14 @@ import {
   RELATIVE_WAYS,
   type RelativeDays,
 } from '../../../core/dates';
-import type { DatabaseDef, FilterOp, FilterRule, PropValue } from '../../../core/model';
+import type { DatabaseDef, FilterOp, FilterRule, PropDef, PropValue } from '../../../core/model';
 import { hasOptions, isRowTime, STATUS_GROUPS } from '../../../core/model';
-import { groupValueOf, orderedOptions } from '../../../core/status';
+import { groupValueOf, optionGroup, orderedOptions } from '../../../core/status';
 import { t } from '../../i18n';
 import { filterLabel, statusGroupLabel } from '../../i18n/labels';
+import { Popover } from '../Popover';
+import { describeFilter } from './filterWords';
+import { Chip } from './PropertyValue';
 
 // past, this or next, how many and of what
 function RelativeInputs({ value, onChange }: { value: PropValue; onChange: (value: string) => void }) {
@@ -60,6 +65,111 @@ function RelativeInputs({ value, onChange }: { value: PropValue; onChange: (valu
   );
 }
 
+// a new condition on a property, which lets every row through until it has what it compares with
+export function newCondition(database: DatabaseDef, prop: string): Pick<FilterRule, 'prop' | 'op' | 'value'> {
+  const type = propType(database, prop) ?? 'text';
+  const op = filterOpsFor(type === 'title' ? 'text' : type)[0]!;
+  return { prop, op, value: filterNeedsValue(op) ? nothingFor(op) : null };
+}
+
+// what a condition compares with while that is still to be filled in. is and is not would go by whether the
+// row has a value if they were left with none at all
+const nothingFor = (op: FilterOp): PropValue => (op === 'is' || op === 'isNot' ? [] : '');
+
+// the options a condition takes, any of which will do. a status can be tested for a whole stage as well
+function OptionChecks({
+  prop,
+  picked,
+  onChange,
+}: {
+  prop: PropDef;
+  picked: string[];
+  onChange: (picked: string[]) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const options = orderedOptions(prop);
+  const wanted = query.trim().toLowerCase();
+  const box = (id: string, name: ReactNode) => (
+    <li key={id}>
+      <label className="option-row">
+        <input
+          type="checkbox"
+          checked={picked.includes(id)}
+          onChange={(event) =>
+            onChange(event.target.checked ? [...picked, id] : picked.filter((item) => item !== id))
+          }
+        />
+        {name}
+      </label>
+    </li>
+  );
+  const shown = options.filter((option) => option.name.toLowerCase().includes(wanted));
+  return (
+    <>
+      {options.length > 8 && (
+        <input
+          className="text-input small"
+          placeholder={t('database.findOption')}
+          aria-label={t('database.findOption')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+      <ul className="option-list">
+        {prop.type === 'status'
+          ? STATUS_GROUPS.flatMap((group) => [
+              !wanted &&
+                box(groupValueOf(group), t('database.statusAnyIn', { stage: statusGroupLabel(group) })),
+              ...shown
+                .filter((option) => optionGroup(option) === group)
+                .map((option) => box(option.id, <Chip option={option} />)),
+            ])
+          : shown.map((option) => box(option.id, <Chip option={option} />))}
+      </ul>
+    </>
+  );
+}
+
+function OptionsButton({
+  database,
+  rule,
+  ...checks
+}: {
+  database: DatabaseDef;
+  rule: FilterRule;
+  prop: PropDef;
+  picked: string[];
+  onChange: (picked: string[]) => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const names = checks.picked.length ? describeFilter({ ...rule, op: 'is' }, database) : '';
+  return (
+    <>
+      <button
+        type="button"
+        className="select-button"
+        aria-label={t('database.value')}
+        aria-haspopup="dialog"
+        aria-expanded={anchor !== null}
+        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+      >
+        <span className={names ? '' : 'select-placeholder'}>{names || t('database.choose')}</span>
+        <ChevronsUpDown size={14} />
+      </button>
+      {anchor && (
+        <Popover
+          anchor={anchor}
+          onClose={() => setAnchor(null)}
+          label={t('database.chooseAria', { name: checks.prop.name })}
+          className="option-picker"
+        >
+          <OptionChecks {...checks} />
+        </Popover>
+      )}
+    </>
+  );
+}
+
 // one condition on a row, a property, how it is tested and what against, used by a view's filters and by its
 // colour rules
 export function FilterRuleEditor({
@@ -68,12 +178,18 @@ export function FilterRuleEditor({
   onChange,
   onRemove,
   removeLabel,
+  lead,
+  spread,
 }: {
   database: DatabaseDef;
   rule: FilterRule;
   onChange: (patch: Partial<FilterRule>) => void;
-  onRemove: () => void;
-  removeLabel: string;
+  onRemove?: () => void;
+  removeLabel?: string;
+  // what comes before it in its row
+  lead?: ReactNode;
+  // has its options listed under it rather than behind a button
+  spread?: boolean;
 }) {
   // a button holds no value to filter by
   const names = [
@@ -85,20 +201,21 @@ export function FilterRuleEditor({
   const ops = filterOpsFor(type === 'title' ? 'text' : type);
   // a rollup's value is typed as what it works out, a number or a day
   const valueType = prop?.type === 'rollup' && type !== 'title' ? type : prop?.type;
-  return (
+  const pick = prop &&
+    hasOptions(prop.type) &&
+    filterNeedsValue(rule.op) && {
+      prop,
+      picked: [rule.value ?? []].flat().map(String).filter(Boolean),
+      onChange: (picked: string[]) => onChange({ value: picked }),
+    };
+  const row = (
     <div className={`db-rule${rule.op === 'relative' || rule.op === 'between' ? ' is-long' : ''}`}>
+      {lead}
       <select
         className="text-input small"
         aria-label={t('database.property')}
         value={rule.prop}
-        onChange={(event) => {
-          const nextType = propType(database, event.target.value) ?? 'text';
-          onChange({
-            prop: event.target.value,
-            op: filterOpsFor(nextType === 'title' ? 'text' : nextType)[0]!,
-            value: null,
-          });
-        }}
+        onChange={(event) => onChange(newCondition(database, event.target.value))}
       >
         {names.map((item) => (
           <option key={item.id} value={item.id}>
@@ -117,11 +234,16 @@ export function FilterRuleEditor({
           const day = parseRelativeDays(kept) ? null : kept;
           onChange({
             op,
-            ...(op === 'relative'
-              ? { value: formatRelativeDays({ way: 'past', count: 1, unit: 'week' }) }
-              : op === 'between'
-                ? { value: [String(day ?? ''), ''] }
-                : { value: day }),
+            value:
+              op === 'relative'
+                ? formatRelativeDays({ way: 'past', count: 1, unit: 'week' })
+                : op === 'between'
+                  ? [String(day ?? ''), '']
+                  : prop && hasOptions(prop.type)
+                    ? rule.value
+                    : filterNeedsValue(op) && (day === null || day === '')
+                      ? nothingFor(op)
+                      : day,
           });
         }}
       >
@@ -156,27 +278,8 @@ export function FilterRuleEditor({
       {filterNeedsValue(rule.op) &&
         rule.op !== 'relative' &&
         rule.op !== 'between' &&
-        (prop && hasOptions(prop.type) ? (
-          <select
-            className="text-input small"
-            aria-label={t('database.value')}
-            value={String(rule.value ?? '')}
-            onChange={(event) => onChange({ value: event.target.value || null })}
-          >
-            <option value="">{t('database.choose')}</option>
-            {/* a status can be filtered by a whole stage as well as by one option */}
-            {prop.type === 'status' &&
-              STATUS_GROUPS.map((group) => (
-                <option key={group} value={groupValueOf(group)}>
-                  {t('database.statusAnyIn', { stage: statusGroupLabel(group) })}
-                </option>
-              ))}
-            {orderedOptions(prop).map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </select>
+        (pick ? (
+          !spread && <OptionsButton database={database} rule={rule} {...pick} />
         ) : (
           <input
             className="text-input small"
@@ -189,19 +292,30 @@ export function FilterRuleEditor({
                   : 'text'
             }
             value={rule.value === null ? '' : String(rule.value)}
-            onChange={(event) =>
+            onChange={({ target }) =>
               onChange({
                 value:
-                  valueType === 'number' && event.target.value
-                    ? Number(event.target.value)
-                    : event.target.value,
+                  target.value === ''
+                    ? nothingFor(rule.op)
+                    : valueType === 'number'
+                      ? Number(target.value)
+                      : target.value,
               })
             }
           />
         ))}
-      <button type="button" className="icon-button tiny" aria-label={removeLabel} onClick={onRemove}>
-        <X size={13} />
-      </button>
+      {onRemove && (
+        <button type="button" className="icon-button tiny" aria-label={removeLabel} onClick={onRemove}>
+          <X size={13} />
+        </button>
+      )}
     </div>
+  );
+  if (!spread || !pick) return row;
+  return (
+    <>
+      {row}
+      <OptionChecks {...pick} />
+    </>
   );
 }

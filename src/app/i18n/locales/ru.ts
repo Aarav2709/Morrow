@@ -2790,6 +2790,13 @@ export const ru: TranslationSchema = {
     choose: 'Выбрать',
     removeFilter: 'Убрать фильтр',
     addAFilter: 'Добавить фильтр',
+    useFilter: 'Использовать этот фильтр',
+    useSort: 'Использовать эту сортировку',
+    switchOn: 'Нажмите, чтобы включить',
+    switchOff: 'Нажмите, чтобы выключить',
+    changeNamed: 'Изменить: {name}',
+    savedFilters: 'Фильтры и сортировки',
+    findOption: 'Найти вариант',
     colors: 'Цвета',
     colorRules: 'Правила цвета',
     noColorRules:

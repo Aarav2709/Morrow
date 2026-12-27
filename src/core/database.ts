@@ -1002,7 +1002,21 @@ function compareValues(a: PropValue, b: PropValue, prop: PropDef | undefined): n
   });
 }
 
+// whether a condition is still missing what it compares with. is and is not have a meaning without it, that a
+// row has no value or has one, so those are only waiting while a list of options has none picked
+export function waitsForValue({ op, value }: FilterRule): boolean {
+  if (!filterNeedsValue(op)) return false;
+  if (op === 'relative') return !parseRelativeDays(value);
+  if (op === 'between') return !Array.isArray(value) || value.length < 2 || value.includes('');
+  if (Array.isArray(value)) return value.length === 0;
+  return op !== 'is' && op !== 'isNot' && (value === null || value === '');
+}
+
 export function matchesFilter(page: PageMeta, rule: FilterRule, database: DatabaseDef): boolean {
+  if (Array.isArray(rule.value) && (rule.op === 'is' || rule.op === 'isNot')) {
+    const any = rule.value.some((value) => matchesFilter(page, { ...rule, op: 'is', value }, database));
+    return any === (rule.op === 'is');
+  }
   const prop = database.properties.find((candidate) => candidate.id === rule.prop);
   const value = valueOf(page, rule.prop, database);
   const text = formatValue(prop, value).toLowerCase();
@@ -1135,8 +1149,21 @@ export function sortRows(rows: PageMeta[], sorts: SortRule[], database: Database
 }
 
 export function visibleRows(rows: PageMeta[], view: ViewDef, database: DatabaseDef): PageMeta[] {
-  const filtered = rows.filter((row) => view.filters.every((rule) => matchesFilter(row, rule, database)));
-  return sortRows(filtered, view.sorts, database);
+  const filters = view.filters.filter((rule) => !rule.off && !waitsForValue(rule));
+  const filtered = rows.filter((row) => filters.every((rule) => matchesFilter(row, rule, database)));
+  return sortRows(
+    filtered,
+    view.sorts.filter((sort) => !sort.off),
+    database,
+  );
+}
+
+// the sorts of a view once it is sorted by one property alone, the others kept for later
+export function sortedBy(sorts: SortRule[], prop: string, dir: SortRule['dir']): SortRule[] {
+  return [
+    { prop, dir },
+    ...sorts.filter((sort) => sort.prop !== prop).map((sort) => ({ ...sort, off: true })),
+  ];
 }
 
 // the colour a row takes as a whole and the colours of single cells of it, by column key
@@ -1154,9 +1181,7 @@ export function matchesColorRule(row: PageMeta, rule: ColorRule, database: Datab
   const ready = rule.conditions.filter(
     (condition) =>
       !filterNeedsValue(condition.op) ||
-      (condition.value !== null &&
-        condition.value !== '' &&
-        !(Array.isArray(condition.value) && condition.value.includes(''))),
+      (condition.value !== null && condition.value !== '' && !waitsForValue(condition)),
   );
   if (ready.length === 0) return false;
   const test = (condition: FilterRule) => matchesFilter(row, condition, database);

@@ -10,6 +10,7 @@ import {
   optionsFromValues,
   progressMax,
   rowsOf,
+  sortedBy,
   valueOf,
 } from '../../../core/database';
 import { FORMULA_NAMES } from '../../../core/formula';
@@ -535,7 +536,7 @@ export function PropertySettings({
               onClick={() => {
                 updateView(dbId, view!.id, (current) => ({
                   ...current,
-                  sorts: [{ prop: prop.id, dir: 'asc' }],
+                  sorts: sortedBy(current.sorts, prop.id, 'asc'),
                 }));
                 onClose();
               }}
@@ -551,7 +552,7 @@ export function PropertySettings({
                 onClick={() => {
                   updateView(dbId, view!.id, (current) => ({
                     ...current,
-                    sorts: [{ prop: prop.id, dir: 'desc' }],
+                    sorts: sortedBy(current.sorts, prop.id, 'desc'),
                   }));
                   onClose();
                 }}

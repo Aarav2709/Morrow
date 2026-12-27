@@ -155,7 +155,8 @@ export function stepStatusOption(options: SelectOption[], id: string, by: -1 | 1
 // filters, colour rules, automations and column totals that go by a stage mean nothing once the property is no longer a
 // status, and a filter left on one would hide every row, so they go with the type
 export function withoutStages(database: DatabaseDef, propId: string): DatabaseDef {
-  const staged = (prop: string, value: PropValue) => prop === propId && statusGroupFromValue(value) !== null;
+  const staged = (prop: string, value: PropValue) =>
+    prop === propId && [value].flat().some((item) => statusGroupFromValue(item) !== null);
   return {
     ...database,
     views: database.views.map((view) => {

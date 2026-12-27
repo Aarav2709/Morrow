@@ -262,7 +262,10 @@ export interface FilterRule {
   // a property id, or title
   prop: string;
   op: FilterOp;
+  // is and is not can have several options, any of which will do
   value: PropValue;
+  // a view's own filter that is kept for later but not used
+  off?: boolean;
 }
 
 // colours a row, or one of its cells, while it matches every condition, or any one of them when match is any.
@@ -280,6 +283,8 @@ export interface SortRule {
   // a property id, or title, created or updated
   prop: string;
   dir: 'asc' | 'desc';
+  // kept for later but not used
+  off?: boolean;
 }
 
 export type ViewType =

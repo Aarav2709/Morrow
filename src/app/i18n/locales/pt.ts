@@ -2798,6 +2798,13 @@ export const pt: TranslationSchema = {
     choose: 'Escolher',
     removeFilter: 'Remover o filtro',
     addAFilter: 'Adicionar um filtro',
+    useFilter: 'Usar este filtro',
+    useSort: 'Usar esta ordenação',
+    switchOn: 'Clique para ativar',
+    switchOff: 'Clique para desativar',
+    changeNamed: 'Alterar {name}',
+    savedFilters: 'Filtros e ordenações',
+    findOption: 'Buscar uma opção',
     colors: 'Cores',
     colorRules: 'Regras de cor',
     noColorRules:

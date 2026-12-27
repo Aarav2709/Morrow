@@ -797,18 +797,98 @@ textarea.text-input.small {
   align-items: center;
   gap: 6px;
 }
-.db-rule > .text-input {
+.db-rule > .text-input,
+.db-rule > .select-button {
   flex: 1;
   min-width: 0;
+}
+.db-rule > input[type='checkbox'] {
+  flex: none;
+}
+.db-panel:has(> .db-rule) {
+  min-width: min(300px, calc(100vw - 24px));
+}
+label.option-row {
+  cursor: pointer;
+}
+/* the filters and sorts a view keeps. the name of each switches it on and off, the arrow changes it */
+.saved-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -2px 0 10px;
+}
+.saved-chip {
+  display: inline-flex;
+  max-width: min(100%, 320px);
+  height: 26px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.saved-chip.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.saved-chip button {
+  color: inherit;
+}
+.saved-chip button:hover:not(:disabled),
+.saved-add:hover {
+  background: var(--hover);
+}
+.saved-chip-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0 2px 0 8px;
+}
+.saved-chip-name:last-child {
+  padding-right: 8px;
+}
+.saved-chip-name > svg {
+  flex: none;
+}
+.saved-chip-name > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.saved-chip-edit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px 0 4px;
+}
+.saved-chip-switch {
+  justify-content: space-between;
+}
+.saved-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }
 /* a stretch of days or one counted from today takes a second line */
 .db-rule.is-long {
   flex-wrap: wrap;
 }
-.db-rule.is-long > select:nth-child(-n + 2) {
+.db-rule.is-long > .text-input {
+  flex-basis: 30%;
+}
+.db-rule.is-long > select:nth-of-type(-n + 2) {
   flex-basis: 40%;
 }
-.db-rule > .db-rule-count {
+.db-rule.is-long > .db-rule-count {
   flex: 0 0 56px;
 }
 /* a new relation's choices sit under its name and type */

@@ -58,6 +58,7 @@ import {
   wrapsValues,
   VIEW_LABELS,
   visibleRows,
+  waitsForValue,
   newView,
   valueOf,
   columnTotal,
@@ -102,7 +103,7 @@ import { BulkEditBar, toggleRowSelection } from './BulkEdit';
 import { GroupCalcButton, Grouped, Limited, shownTotal, totalLabel } from './Grouped';
 import { AutomationsPanel } from './AutomationsPanel';
 import { ColorRulesPanel, TintedValue, tintStyle, titleTint, useRowTints } from './ColorRules';
-import { FilterRuleEditor } from './FilterRuleEditor';
+import { FilterBar, FilterPanel, SortPanel } from './Filters';
 import { ChartSettings, ChartView } from './ChartView';
 import { DashboardView } from './DashboardView';
 import { DatabaseSettings } from './DatabaseSettings';
@@ -122,7 +123,7 @@ import { CardSettings } from './CardSettings';
 import { useCover } from '../Cover';
 import { PropertySettings } from './PropertySettings';
 import { dateLocale, t, tp } from '../../i18n';
-import { namedGroups, propLabel, sortLabel, viewLabel, viewName } from '../../i18n/labels';
+import { namedGroups, propLabel, viewLabel, viewName } from '../../i18n/labels';
 
 const VIEW_ICONS: Record<ViewType, LucideIcon> = {
   table: Table2,
@@ -424,6 +425,15 @@ export function DatabaseView({
         {givenTabs ?? tabs}
         <Toolbar dbId={page.id} database={database} view={view} rows={allRows} editable={editable} />
       </div>
+      {view.type !== 'form' && (
+        <FilterBar
+          key={`saved-${view.id}`}
+          dbId={page.id}
+          database={database}
+          view={view}
+          editable={editable}
+        />
+      )}
       {editable && <ColumnSuggestion dbId={page.id} database={database} rows={allRows} />}
       {selectedRows.length > 0 && (
         <BulkEditBar
@@ -853,11 +863,8 @@ function Toolbar({
   const [panel, setPanel] = useState<{ kind: ToolPanel; anchor: HTMLElement } | null>(null);
   const open = (kind: ToolPanel) => (event: React.MouseEvent<HTMLElement>) =>
     setPanel({ kind, anchor: event.currentTarget });
-  const names = [
-    { id: TITLE_PROP, name: database.titleName || t('database.name'), type: 'text' as const },
-    // a button holds no value to filter or sort by
-    ...database.properties.filter((prop) => prop.type !== 'button'),
-  ];
+  const filters = view.filters.filter((rule) => !rule.off && !waitsForValue(rule)).length;
+  const sorts = view.sorts.filter((sort) => !sort.off).length;
   return (
     <div className="db-tools">
       {/* a form shows no rows, so there is nothing to filter or sort */}
@@ -865,21 +872,21 @@ function Toolbar({
         <>
           <button
             type="button"
-            className={`text-tool${view.filters.length ? ' is-active' : ''}`}
+            className={`text-tool${filters ? ' is-active' : ''}`}
             onClick={open('filter')}
             disabled={!editable}
           >
             <Filter size={13} /> {t('database.filter')}
-            {view.filters.length ? ` ${view.filters.length}` : ''}
+            {filters ? ` ${filters}` : ''}
           </button>
           <button
             type="button"
-            className={`text-tool${view.sorts.length ? ' is-active' : ''}`}
+            className={`text-tool${sorts ? ' is-active' : ''}`}
             onClick={open('sort')}
             disabled={!editable}
           >
             <ArrowDownUp size={13} /> {t('database.sort')}
-            {view.sorts.length ? ` ${view.sorts.length}` : ''}
+            {sorts ? ` ${sorts}` : ''}
           </button>
         </>
       )}
@@ -958,41 +965,7 @@ function Toolbar({
           label={t('database.filters')}
           className="db-panel"
         >
-          {view.filters.length === 0 && <p className="muted small">{t('database.noFilters')}</p>}
-          {view.filters.map((rule) => (
-            <FilterRuleEditor
-              key={rule.id}
-              database={database}
-              rule={rule}
-              removeLabel={t('database.removeFilter')}
-              onChange={(patch) =>
-                updateView(dbId, view.id, (current) => ({
-                  ...current,
-                  filters: current.filters.map((item) =>
-                    item.id === rule.id ? { ...item, ...patch } : item,
-                  ),
-                }))
-              }
-              onRemove={() =>
-                updateView(dbId, view.id, (current) => ({
-                  ...current,
-                  filters: current.filters.filter((item) => item.id !== rule.id),
-                }))
-              }
-            />
-          ))}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() =>
-              updateView(dbId, view.id, (current) => ({
-                ...current,
-                filters: [...current.filters, { id: newId(), prop: TITLE_PROP, op: 'contains', value: '' }],
-              }))
-            }
-          >
-            <Plus size={13} /> {t('database.addAFilter')}
-          </button>
+          <FilterPanel dbId={dbId} database={database} view={view} />
         </Popover>
       )}
       {panel?.kind === 'sort' && (
@@ -1002,78 +975,7 @@ function Toolbar({
           label={t('database.sorting')}
           className="db-panel"
         >
-          {view.sorts.length === 0 && <p className="muted small">{t('database.noSorts')}</p>}
-          {view.sorts.map((sort, index) => (
-            <div key={`${sort.prop}-${index}`} className="db-rule">
-              <select
-                className="text-input small"
-                aria-label={t('database.sortBy')}
-                value={sort.prop}
-                onChange={(event) =>
-                  updateView(dbId, view.id, (current) => ({
-                    ...current,
-                    sorts: current.sorts.map((item, i) =>
-                      i === index ? { ...item, prop: event.target.value } : item,
-                    ),
-                  }))
-                }
-              >
-                {[
-                  ...names,
-                  { id: 'created', name: t('database.created') },
-                  { id: 'updated', name: t('database.edited') },
-                ].map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="text-input small"
-                aria-label={t('database.direction')}
-                value={sort.dir}
-                onChange={(event) =>
-                  updateView(dbId, view.id, (current) => ({
-                    ...current,
-                    sorts: current.sorts.map((item, i) =>
-                      i === index ? { ...item, dir: event.target.value === 'desc' ? 'desc' : 'asc' } : item,
-                    ),
-                  }))
-                }
-              >
-                {(['desc', 'asc'] as const).map((dir) => (
-                  <option key={dir} value={dir}>
-                    {sortLabel(database, sort.prop, dir)}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="icon-button tiny"
-                aria-label={t('database.removeSort')}
-                onClick={() =>
-                  updateView(dbId, view.id, (current) => ({
-                    ...current,
-                    sorts: current.sorts.filter((_item, i) => i !== index),
-                  }))
-                }
-              >
-                <X size={13} />
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() =>
-              updateView(dbId, view.id, (current) => ({
-                ...current,
-                sorts: [...current.sorts, { prop: TITLE_PROP, dir: 'asc' }],
-              }))
-            }
-          >
-            <Plus size={13} /> {t('database.addASort')}
-          </button>
+          <SortPanel dbId={dbId} database={database} view={view} />
         </Popover>
       )}
       {panel?.kind === 'layout' && view.type === 'chart' && (

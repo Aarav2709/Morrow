@@ -2774,6 +2774,13 @@ export const en = {
     choose: 'Choose',
     removeFilter: 'Remove filter',
     addAFilter: 'Add a filter',
+    useFilter: 'Use this filter',
+    useSort: 'Use this sort',
+    switchOn: 'Click to switch on',
+    switchOff: 'Click to switch off',
+    changeNamed: 'Change {name}',
+    savedFilters: 'Filters and sorts',
+    findOption: 'Find an option',
     colors: 'Colours',
     colorRules: 'Colour rules',
     noColorRules:

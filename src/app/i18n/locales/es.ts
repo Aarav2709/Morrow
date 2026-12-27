@@ -2801,6 +2801,13 @@ export const es: TranslationSchema = {
     choose: 'Elegir',
     removeFilter: 'Quitar el filtro',
     addAFilter: 'Añadir un filtro',
+    useFilter: 'Usar este filtro',
+    useSort: 'Usar este orden',
+    switchOn: 'Haz clic para activar',
+    switchOff: 'Haz clic para desactivar',
+    changeNamed: 'Cambiar {name}',
+    savedFilters: 'Filtros y órdenes',
+    findOption: 'Buscar una opción',
     colors: 'Colores',
     colorRules: 'Reglas de color',
     noColorRules:

@@ -285,10 +285,14 @@ function normalizeView(raw: Record<string, unknown>): ViewDef | null {
     id: raw.id,
     name: nameOf(raw.name, ''),
     type: raw.type as ViewType,
-    filters: normalizeFilters(raw.filters),
+    filters: records(raw.filters).flatMap((filter) =>
+      normalizeFilters([filter]).map((rule) => ({ ...rule, ...switchedOff(filter) })),
+    ),
     sorts: records(raw.sorts).flatMap((sort) => {
       const prop = propRef(sort.prop);
-      return prop ? [{ prop, dir: sort.dir === 'desc' ? ('desc' as const) : ('asc' as const) }] : [];
+      return prop
+        ? [{ prop, dir: sort.dir === 'desc' ? ('desc' as const) : ('asc' as const), ...switchedOff(sort) }]
+        : [];
     }),
     groupBy: propRef(raw.groupBy),
     ...(propRef(raw.subGroupBy) ? { subGroupBy: propRef(raw.subGroupBy) } : {}),
@@ -350,6 +354,8 @@ function normalizeCards(raw: Record<string, unknown>): { cards?: CardsDef } {
   };
   return Object.keys(cards).length ? { cards } : {};
 }
+
+const switchedOff = (raw: Record<string, unknown>) => (raw.off === true ? { off: true } : {});
 
 // a chart view's chart, with what morrow doesn't know left at its default. a total other than a count needs
 // the property it works out over
