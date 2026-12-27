@@ -104,6 +104,8 @@ export interface UiState {
   focusMode: boolean;
   // page shown as its markdown source instead of in the editor
   sourceMode: PageId | null;
+  // home being laid out: its parts can be moved, made wider, added and taken away
+  homeEditing: boolean;
 }
 
 let state: UiState = {
@@ -119,6 +121,7 @@ let state: UiState = {
   focusTitle: null,
   focusMode: false,
   sourceMode: null,
+  homeEditing: false,
 };
 const listeners = new Set<() => void>();
 let toastId = 0;

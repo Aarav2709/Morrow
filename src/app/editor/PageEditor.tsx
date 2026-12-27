@@ -84,6 +84,8 @@ interface Props {
   onExitTop: (text?: string) => void;
   onDirty: (dirty: boolean) => void;
   onReady?: (editor: Editor) => void;
+  // one of several pages in view, such as a card on a canvas, where a key is only for the one being written in
+  embedded?: boolean;
 }
 
 const COMMIT_DELAY_MS = 250;
@@ -511,7 +513,17 @@ function typedLink(query: string): PickerOption | null {
   return href ? { value: href, label: href, icon: Link2 } : null;
 }
 
-export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onDirty, onReady }: Props) {
+export function PageEditor({
+  pageId,
+  doc,
+  editable,
+  find,
+  anchor,
+  onExitTop,
+  onDirty,
+  onReady,
+  embedded = false,
+}: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [blockMenu, setBlockMenu] = useState<BlockMenuRequest | null>(null);
   const [textMenu, setTextMenu] = useState<TextMenuRequest | null>(null);
@@ -975,7 +987,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
   // ctrl or cmd f from anywhere on the page opens the find bar, in the side of a split being used
   useEffect(() => {
     const open = () => {
-      if (pane !== targetPane() || !editor || editor.isDestroyed) return;
+      if (pane !== targetPane() || !editor || editor.isDestroyed || (embedded && !editor.isFocused)) return;
       const { from, to, empty } = editor.state.selection;
       const picked = empty ? '' : editor.state.doc.textBetween(from, to, '\n');
       // a picked word or line, never a run of blocks
@@ -984,7 +996,7 @@ export function PageEditor({ pageId, doc, editable, find, anchor, onExitTop, onD
     };
     window.addEventListener('morrow:find', open);
     return () => window.removeEventListener('morrow:find', open);
-  }, [pane, editor]);
+  }, [pane, editor, embedded]);
 
   if (!editor) return <div className="editor-loading" aria-hidden="true" />;
 

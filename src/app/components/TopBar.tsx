@@ -237,11 +237,14 @@ export function TopBar({
   page,
   editing,
   menu,
+  actions,
   children,
 }: {
   page?: PageMeta;
   editing?: boolean;
   menu?: () => MenuEntry[];
+  // buttons of a view's own, beside the ones every view has
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
   const state = useWorkspace();
@@ -339,6 +342,7 @@ export function TopBar({
             <MoreHorizontal size={18} strokeWidth={1.75} />
           </button>
         )}
+        {actions}
         <SplitButtons />
       </div>
       {anchor && menu && (

@@ -28,6 +28,7 @@ import {
   History,
   Home,
   LayoutDashboard,
+  LayoutGrid,
   Waypoints,
   LayoutTemplate,
   BookOpen,
@@ -507,6 +508,17 @@ export const ACTIONS: Action[] = [
     icon: Home,
     shortcut: 'Alt+H',
     run: () => navigate({ name: 'home' }),
+  },
+  {
+    id: 'view.customiseHome',
+    label: 'Customise home',
+    group: 'View',
+    icon: LayoutGrid,
+    keywords: 'layout widgets parts order hide pinned',
+    run: () => {
+      navigate({ name: 'home' });
+      setUi({ homeEditing: true });
+    },
   },
   {
     id: 'go.journal',

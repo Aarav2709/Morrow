@@ -5,6 +5,8 @@ import { COLORS } from '../../core/model';
 import type { ColorName } from '../../core/model';
 import { ATTACHMENT_LAYOUTS } from '../../core/vault/paths';
 import type { AttachmentLayout } from '../../core/vault/paths';
+import { HOME_START, homeWithoutPages, readHome } from '../homeLayout';
+import type { HomeBlock } from '../homeLayout';
 import {
   followOpenVault,
   OPEN_VAULT_KEY,
@@ -222,6 +224,8 @@ export interface Preferences {
   hiddenModules: SidebarModule[];
   // the order of what the sidebar shows, dragged in settings
   sidebarOrder: SidebarItem[];
+  // what home shows, in order, see homeLayout
+  home: HomeBlock[];
   // whether the links at the top and at the bottom are a row of icons rather than a list with their names
   sidebarIcons: { top: boolean; bottom: boolean };
   // plugins in a vault only run on a computer where this was turned on
@@ -343,6 +347,7 @@ const defaults: Preferences = {
   hiddenModules: [],
   sidebarOrder: [...SIDEBAR_GROUPS.top, ...SIDEBAR_GROUPS.sections, ...SIDEBAR_GROUPS.bottom],
   sidebarIcons: { top: false, bottom: false },
+  home: [...HOME_START],
   plugins: false,
   lastColor: null,
   shortcuts: {},
@@ -604,6 +609,7 @@ function read(): Preferences {
         ? SIDEBAR_MODULES.filter((module) => parsed.hiddenModules!.includes(module))
         : [],
       sidebarOrder: readSidebarOrder(parsed.sidebarOrder),
+      home: readHome(parsed.home),
       sidebarIcons: {
         top: parsed.sidebarIcons?.top === true,
         bottom: parsed.sidebarIcons?.bottom === true,
@@ -660,7 +666,7 @@ export function openPreferences(vault: string, known: string[]): void {
 export function startPreferences(vault: string): void {
   try {
     if (localStorage.getItem(vaultKey(KEY, vault)) !== null) return;
-    const start: Partial<Preferences> = { ...current };
+    const start: Partial<Preferences> = { ...current, home: homeWithoutPages(current.home) };
     for (const key of OF_PAGES) delete start[key];
     localStorage.setItem(vaultKey(KEY, vault), JSON.stringify(start));
   } catch {

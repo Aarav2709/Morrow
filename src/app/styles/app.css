@@ -1345,24 +1345,147 @@ button.crumb:hover {
   justify-content: space-between;
   gap: 12px 24px;
 }
-.home-columns {
-  display: grid;
-  gap: 36px;
+/* six columns, and a block is as many of them wide as it was set to */
+.home-blocks {
+  --gap: 24px;
+  --column: calc((100% - 5 * var(--gap)) / 6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px var(--gap);
 }
-@container (min-width: 900px) {
-  .home-columns.has-tasks {
-    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-    align-items: start;
-  }
-  .home-columns.has-tasks .home-section + .home-section {
-    margin-top: 0;
-  }
-  .home-columns.has-tasks .home-cards {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+.home-block {
+  --span: 6;
+  flex: 0 0 calc(var(--column) * var(--span) + var(--gap) * (var(--span) - 1) - 1px);
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  container-type: inline-size;
+}
+/* another part of its row has nothing to show, so its room is taken up */
+.home-block.is-filling {
+  flex-grow: var(--span);
+}
+.home-block.width-wide {
+  --span: 4;
+}
+.home-block.width-half {
+  --span: 3;
+}
+.home-block.width-narrow {
+  --span: 2;
+}
+@container (max-width: 760px) {
+  .home-block {
+    flex-basis: 100%;
   }
 }
-.home-columns + .home-section {
-  margin-top: 36px;
+
+/* home being laid out */
+.home-edit-bar {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+.home-edit-bar p {
+  flex: 1 1 260px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.home-blocks.is-editing .home-block {
+  padding: 6px 12px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+/* the parts are moved around now, not used */
+.home-blocks.is-editing .home-section {
+  pointer-events: none;
+}
+.home-block-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -6px 8px;
+}
+.home-block-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.home-block.is-dragging {
+  opacity: 0.45;
+}
+.home-block.drop-before::before,
+.home-block.drop-after::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--gap) / -2 - 2px);
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.home-block.drop-after::before {
+  left: auto;
+  right: calc(var(--gap) / -2 - 2px);
+}
+.home-block.width-full.drop-before::before,
+.home-block.width-full.drop-after::before {
+  inset: -18px 0 auto;
+  width: auto;
+  height: 3px;
+}
+.home-block.width-full.drop-after::before {
+  inset: auto 0 -18px;
+}
+
+/* a page put on home */
+.home-page {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+.home-page-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px 8px;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  text-align: left;
+  font-weight: 600;
+}
+.home-page-title:hover {
+  color: var(--accent);
+}
+.home-page-title span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* room on the left for the handle beside each block */
+.home-page-body {
+  max-height: 560px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 20px 16px 40px;
+}
+.embedded-page .prose {
+  min-height: 3em;
 }
 
 .home-date {
@@ -1378,10 +1501,6 @@ button.crumb:hover {
   font-weight: 600;
   letter-spacing: -0.02em;
   margin-top: 6px;
-}
-
-.home-section + .home-section {
-  margin-top: 36px;
 }
 
 .home-empty {

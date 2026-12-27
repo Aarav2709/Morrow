@@ -881,7 +881,6 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  margin: 24px 0 32px;
 }
 .home-stat {
   display: flex;
@@ -912,7 +911,7 @@ button.home-stat:hover {
 }
 .home-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 12px;
 }
 .home-card {
@@ -981,7 +980,7 @@ button.home-stat:hover {
 .heatmap-months,
 .heatmap {
   display: grid;
-  grid-template-columns: repeat(53, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--weeks, 53), minmax(0, 1fr));
   gap: 3px;
 }
 .heatmap-months {
@@ -1037,12 +1036,7 @@ button.home-stat:hover {
 .heatmap-day.level-future {
   background: transparent;
 }
-.home-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-}
-.home-memory .section-label {
+.home-section .section-label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1066,7 +1060,8 @@ button.home-stat:hover {
 .rediscover:hover {
   background: var(--accent-line);
 }
-@media (max-width: 800px) {
+/* the figures by how wide their part of home is, not the window */
+@container (max-width: 560px) {
   .home-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
