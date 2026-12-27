@@ -105,7 +105,9 @@ export interface CanvasSize {
 export interface Preferences {
   locale: SupportedLocale;
   theme: ThemePreference;
+  // the colours of light mode, and the ones dark mode switches to
   palette: Palette;
+  darkPalette: Palette;
   font: WritingFont;
   width: PageWidth;
   sidebarOpen: boolean;
@@ -266,6 +268,7 @@ const defaults: Preferences = {
   locale: defaultLocale(),
   theme: 'system',
   palette: 'default',
+  darkPalette: 'default',
   font: 'sans',
   width: 'comfortable',
   sidebarOpen: true,
@@ -442,6 +445,9 @@ function read(): Preferences {
         : defaults.locale,
       theme: ['system', 'light', 'dark'].includes(parsed.theme as string) ? parsed.theme! : defaults.theme,
       palette: PALETTES.find((palette) => palette === parsed.palette) ?? 'default',
+      // one was picked for both modes before each had its own
+      darkPalette:
+        PALETTES.find((palette) => palette === (parsed.darkPalette ?? parsed.palette)) ?? 'default',
       font: ['serif', 'sans', 'mono'].includes(parsed.font as string) ? parsed.font! : defaults.font,
       width: PAGE_WIDTHS.find((width) => width === parsed.width) ?? 'comfortable',
       sidebarOpen: parsed.sidebarOpen !== false,
@@ -703,6 +709,10 @@ export function resolvedTheme(theme: ThemePreference): 'light' | 'dark' {
   return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches
     ? 'dark'
     : 'light';
+}
+
+export function resolvedPalette(prefs: Pick<Preferences, 'theme' | 'palette' | 'darkPalette'>): Palette {
+  return resolvedTheme(prefs.theme) === 'dark' ? prefs.darkPalette : prefs.palette;
 }
 
 export function validTimeZone(zone: string): boolean {

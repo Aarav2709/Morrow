@@ -33,7 +33,7 @@ import { newId } from './app/platform/files';
 import { openedPage, setSingleFile, takeOpened } from './app/platform/openedFile';
 import { routeHash } from './app/router';
 import { desktopVaultBridge } from './app/platform/vault';
-import { resolvedTheme, getPreferences, openPreferences } from './app/platform/preferences';
+import { resolvedPalette, resolvedTheme, getPreferences, openPreferences } from './app/platform/preferences';
 import { toast } from './app/ui';
 import { setSession } from './app/workspace';
 import { startPlugins } from './app/plugins';
@@ -48,6 +48,7 @@ type BootState =
 
 // the theme is applied before react renders so there is no flash
 document.documentElement.dataset.theme = resolvedTheme(getPreferences().theme);
+document.documentElement.dataset.palette = resolvedPalette(getPreferences());
 document.documentElement.dataset.accent = getPreferences().accent;
 document.documentElement.dataset.colorful = getPreferences().colorful ? 'true' : 'false';
 // the desktop window has no title bar, styles use this to make room for the native buttons

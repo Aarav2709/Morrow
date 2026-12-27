@@ -35,6 +35,22 @@ describe('the links at the bottom of the sidebar', () => {
   });
 });
 
+describe('the colours of light and dark mode', () => {
+  it('are the one theme picked for both before each had its own', async () => {
+    localStorage.setItem('morrow.preferences', JSON.stringify({ palette: 'nord' }));
+    const { getPreferences } = await import('./preferences');
+    expect(getPreferences()).toMatchObject({ palette: 'nord', darkPalette: 'nord' });
+  });
+
+  it('change over with the mode', async () => {
+    const { getPreferences, resolvedPalette, setPreferences } = await import('./preferences');
+    setPreferences({ palette: 'paper', darkPalette: 'midnight', theme: 'light' });
+    expect(resolvedPalette(getPreferences())).toBe('paper');
+    setPreferences({ theme: 'dark' });
+    expect(resolvedPalette(getPreferences())).toBe('midnight');
+  });
+});
+
 describe('what the sidebar shows', () => {
   it('can leave out any section, and shows its links with their names at first', async () => {
     const { getPreferences, setPreferences } = await import('./preferences');

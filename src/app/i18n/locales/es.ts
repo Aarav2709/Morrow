@@ -298,7 +298,10 @@ export const es: TranslationSchema = {
         light: 'Claro',
         dark: 'Oscuro',
       },
-      colourTheme: 'Tema de color',
+      colourThemes: {
+        light: 'Colores en modo claro',
+        dark: 'Colores en modo oscuro',
+      },
       palettes: {
         default: 'Predeterminado',
         paper: 'Papel',

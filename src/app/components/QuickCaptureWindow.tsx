@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { CUSTOM_CSS_KEY } from '../customCss';
 import { desktop } from '../platform/desktop';
-import { getPreferences, resolvedTheme } from '../platform/preferences';
+import { getPreferences, resolvedPalette, resolvedTheme } from '../platform/preferences';
 import { Logo } from './primitives';
 
 // the box takes the look the app has: its theme, colours, accent, the writing font and your own styles. the
@@ -13,7 +13,7 @@ function applyLook(): string {
   const root = document.documentElement;
   const theme = resolvedTheme(prefs.theme);
   root.dataset.theme = theme;
-  root.dataset.palette = prefs.palette;
+  root.dataset.palette = resolvedPalette(prefs);
   root.dataset.accent = prefs.accent;
   root.style.colorScheme = theme;
   let style = document.getElementById('morrow-custom-css');

@@ -37,7 +37,7 @@ import { canOpenFolders, desktop, isMobile } from '../platform/desktop';
 import type { BackgroundSettings } from '../platform/desktop';
 import { readBackground, saveBackground, useBackground } from '../background';
 import { shortcutOf } from '../shortcuts';
-import { ACCENTS, PALETTES, resolvedTheme, setPreferences, usePreferences } from '../platform/preferences';
+import { ACCENTS, PALETTES, setPreferences, usePreferences } from '../platform/preferences';
 import type { Palette as PaletteName, TextScale, FooterSection } from '../platform/preferences';
 import type { PageWidth, StartPage, ThemePreference, TrashDays, WritingFont } from '../platform/preferences';
 import type { AttachmentLayout } from '../../core/vault/paths';
@@ -284,39 +284,12 @@ function AppearanceSettings() {
             onChange={(theme) => setPreferences({ theme })}
           />
         </SettingRow>
-        <SettingRow label={t('settings.appearance.colourTheme')}>
-          <div
-            className="palette-swatches"
-            role="radiogroup"
-            aria-label={t('settings.appearance.colourTheme')}
-          >
-            {PALETTES.map((palette) => {
-              const label = t(`settings.appearance.palettes.${palette}` as TranslationKey);
-              const [page, side, text] = PALETTE_PREVIEW[palette][resolvedTheme(prefs.theme)]!;
-              return (
-                <button
-                  key={palette}
-                  type="button"
-                  role="radio"
-                  aria-checked={prefs.palette === palette}
-                  aria-label={label}
-                  title={label}
-                  className="palette-swatch"
-                  onClick={() => setPreferences({ palette })}
-                >
-                  <span className="palette-preview" style={{ background: page }}>
-                    <span style={{ background: side }} />
-                    <span className="palette-lines">
-                      <i style={{ background: text }} />
-                      <i style={{ background: text }} />
-                    </span>
-                  </span>
-                  <span className="palette-name">{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </SettingRow>
+        <PaletteRow mode="light" picked={prefs.palette} onPick={(palette) => setPreferences({ palette })} />
+        <PaletteRow
+          mode="dark"
+          picked={prefs.darkPalette}
+          onPick={(darkPalette) => setPreferences({ darkPalette })}
+        />
         <SettingRow label={t('settings.appearance.accentColour')}>
           <div
             className="accent-swatches"
@@ -521,6 +494,51 @@ const PALETTE_PREVIEW: Record<PaletteName, Record<'light' | 'dark', [string, str
   forest: { light: ['#f4f7f2', '#ebf0e7', '#1f2a1f'], dark: ['#171d18', '#1d241e', '#e2eadf'] },
   midnight: { light: ['#f5f6f8', '#eceef2', '#1d1d1f'], dark: ['#000000', '#0b0b0c', '#e8e8ea'] },
 };
+
+// light and dark have their own, and changing between the two brings the right one along
+function PaletteRow({
+  mode,
+  picked,
+  onPick,
+}: {
+  mode: 'light' | 'dark';
+  picked: PaletteName;
+  onPick: (palette: PaletteName) => void;
+}) {
+  const { t } = useTranslation();
+  const name = t(`settings.appearance.colourThemes.${mode}`);
+  return (
+    <SettingRow label={name}>
+      <div className="palette-swatches" role="radiogroup" aria-label={name}>
+        {PALETTES.map((palette) => {
+          const label = t(`settings.appearance.palettes.${palette}`);
+          const [page, side, text] = PALETTE_PREVIEW[palette][mode];
+          return (
+            <button
+              key={palette}
+              type="button"
+              role="radio"
+              aria-checked={picked === palette}
+              aria-label={label}
+              title={label}
+              className="palette-swatch"
+              onClick={() => onPick(palette)}
+            >
+              <span className="palette-preview" style={{ background: page }}>
+                <span style={{ background: side }} />
+                <span className="palette-lines">
+                  <i style={{ background: text }} />
+                  <i style={{ background: text }} />
+                </span>
+              </span>
+              <span className="palette-name">{label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </SettingRow>
+  );
+}
 
 // styles of your own, saved in the vault and shown as you type
 function CustomCss() {

@@ -935,8 +935,10 @@ export async function exportPagePdf(id: PageId): Promise<void> {
   root.classList.add('is-printing');
   // paper is white, so a dark theme prints in the light one, with dark text
   const theme = root.dataset.theme;
+  const palette = root.dataset.palette;
   const scheme = root.style.colorScheme;
   root.dataset.theme = 'light';
+  root.dataset.palette = getPreferences().palette;
   root.style.colorScheme = 'light';
   // nothing selected or focused shows up on paper
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -969,6 +971,7 @@ export async function exportPagePdf(id: PageId): Promise<void> {
       else element.setAttribute('spellcheck', was);
     }
     if (theme) root.dataset.theme = theme;
+    if (palette) root.dataset.palette = palette;
     root.style.colorScheme = scheme;
   }
 }

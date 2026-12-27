@@ -292,7 +292,10 @@ export const en = {
         light: 'Light',
         dark: 'Dark',
       },
-      colourTheme: 'Colour theme',
+      colourThemes: {
+        light: 'Colours in light mode',
+        dark: 'Colours in dark mode',
+      },
       palettes: {
         default: 'Default',
         paper: 'Paper',

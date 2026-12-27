@@ -297,7 +297,10 @@ export const ru: TranslationSchema = {
         light: 'Светлая',
         dark: 'Тёмная',
       },
-      colourTheme: 'Цветовая тема',
+      colourThemes: {
+        light: 'Цвета в светлом режиме',
+        dark: 'Цвета в тёмном режиме',
+      },
       palettes: {
         default: 'Стандартная',
         paper: 'Бумага',

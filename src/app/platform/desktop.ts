@@ -602,7 +602,7 @@ export function watchTitleBar(): void {
   watching = true;
   new MutationObserver(paintTitleBar).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['class', 'data-theme', 'style'],
+    attributeFilter: ['class', 'data-theme', 'data-palette', 'style'],
     childList: true,
     subtree: true,
   });

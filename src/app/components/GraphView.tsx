@@ -557,7 +557,7 @@ export function GraphView({ focus }: { focus: PageId | null }) {
     });
     theme.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-theme', 'data-accent', 'data-colorful'],
+      attributeFilter: ['data-theme', 'data-palette', 'data-accent', 'data-colorful'],
     });
     return () => {
       gone = true;

@@ -33,6 +33,7 @@ import { desktop, isMac, watchTitleBar } from './platform/desktop';
 import {
   applySpellcheck,
   getPreferences,
+  resolvedPalette,
   resolvedTheme,
   setPreferences,
   usePreferences,
@@ -79,13 +80,13 @@ const GraphView = lazy(() =>
   import('./components/GraphView').then((module) => ({ default: module.GraphView })),
 );
 
-function useTheme(theme: 'system' | 'light' | 'dark', palette: Palette) {
+function useTheme(theme: 'system' | 'light' | 'dark', palette: Palette, darkPalette: Palette) {
   useEffect(() => {
     const apply = () => {
       const resolved = resolvedTheme(theme);
       const root = document.documentElement;
       root.dataset.theme = resolved;
-      root.dataset.palette = palette;
+      root.dataset.palette = resolvedPalette({ theme, palette, darkPalette });
       root.style.colorScheme = resolved;
       // the window behind the page, and on a phone the strips around it, take the page's colour
       const page = getComputedStyle(root).getPropertyValue('--bg').trim();
@@ -96,7 +97,7 @@ function useTheme(theme: 'system' | 'light' | 'dark', palette: Palette) {
     const media = matchMedia('(prefers-color-scheme: dark)');
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [theme, palette]);
+  }, [theme, palette, darkPalette]);
 }
 
 function useGlobalShortcuts() {
@@ -575,7 +576,7 @@ function useOpenedFiles() {
 }
 
 function useLook(prefs: Preferences) {
-  useTheme(prefs.theme, prefs.palette);
+  useTheme(prefs.theme, prefs.palette, prefs.darkPalette);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.accent = prefs.accent;

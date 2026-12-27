@@ -3460,6 +3460,13 @@ span.prop-place-cell {
   .settings-row:not(.is-stacked) {
     flex-wrap: wrap;
   }
+  .settings-row-control {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .settings-row-control .palette-swatches {
+    justify-content: flex-start;
+  }
 }
 
 .switch {
