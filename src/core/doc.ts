@@ -161,25 +161,46 @@ export function cloneDoc(doc: DocNode): DocNode {
   return JSON.parse(JSON.stringify(doc)) as DocNode;
 }
 
-// every stored file a document points at, through images and attachments
+// the cards of a canvas that show a file of the vault, a canvas is a page with this one block in it
+const isFileCard = (card: unknown): card is { file: string } =>
+  isRecord(card) && card.type === 'file' && typeof card.file === 'string';
+
+// every stored file a document points at, through images, attachments and the cards of a canvas
 export function fileIdsInDoc(doc: DocNode): string[] {
   const ids = new Set<string>();
   walkWithComments(doc, (node) => {
     if ((node.type === 'image' || node.type === 'fileAttachment') && typeof node.attrs?.fileId === 'string') {
       ids.add(node.attrs.fileId);
+    } else if (node.type === 'canvas' && Array.isArray(node.attrs?.nodes)) {
+      for (const card of node.attrs.nodes) if (isFileCard(card)) ids.add(card.file);
     }
   });
   return [...ids];
 }
 
-// points images and attachments at new file ids, for files that were stored under a different id
+// points images, attachments and cards at new file ids, for files that were stored under a different id
 export function remapFileIds(doc: DocNode, ids: ReadonlyMap<string, string>): DocNode {
   if (ids.size === 0) return doc;
+  return mapFiles(doc, (id) => ids.get(id) ?? null);
+}
+
+// the same with a say in what else changes on an image or an attachment that gets another file
+export function mapFiles(
+  doc: DocNode,
+  at: (id: string) => string | null,
+  also: (node: DocNode) => Record<string, unknown> = () => ({}),
+): DocNode {
   const visit = (node: DocNode): DocNode => {
     let next = mapComments(node, visit);
     if ((node.type === 'image' || node.type === 'fileAttachment') && typeof node.attrs?.fileId === 'string') {
-      const id = ids.get(node.attrs.fileId);
-      if (id) next = { ...node, attrs: { ...node.attrs, fileId: id } };
+      const id = at(node.attrs.fileId);
+      if (id) next = { ...next, attrs: { ...node.attrs, ...also(node), fileId: id } };
+    } else if (node.type === 'canvas' && Array.isArray(node.attrs?.nodes)) {
+      const cards = node.attrs.nodes.map((card: unknown) => {
+        const file = isFileCard(card) ? at(card.file) : null;
+        return file ? { ...(card as object), file } : card;
+      });
+      next = { ...next, attrs: { ...node.attrs, nodes: cards } };
     }
     return next.content ? { ...next, content: next.content.map(visit) } : next;
   };

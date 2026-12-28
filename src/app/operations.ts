@@ -33,6 +33,7 @@ import type {
   WorkspaceState,
 } from '../core/model';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
+import { filesOnPage } from '../core/files';
 import { buildSite, commentsHtml, docToHtml, standalonePage } from '../core/site';
 import type { RenderContext } from '../core/site';
 import {
@@ -688,20 +689,7 @@ export function emptyTrash(count: number): void {
   });
 }
 
-// the images and files the pages hold, in their words and in a row's files properties
-function filesOf(ids: PageId[]): Set<FileId> {
-  const state = getState();
-  return new Set(
-    ids.flatMap((id) => {
-      const page = state.pages[id];
-      const doc = state.docs[id];
-      return [
-        ...(doc ? fileIdsInDoc(doc) : []),
-        ...(page ? fileIdsInProperties(page.properties, findDatabaseOf(state, page)?.database) : []),
-      ];
-    }),
-  );
-}
+const filesOf = (ids: PageId[]): Set<FileId> => new Set(ids.flatMap((id) => filesOnPage(getState(), id)));
 
 // once pages are deleted for good, the files only they used are deleted from the attachments folder too.
 // a file another page, the trash or a page version still uses stays

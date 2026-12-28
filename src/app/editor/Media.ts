@@ -4,6 +4,7 @@ import type { Node as ProseNode, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { FileMeta } from '../../core/model';
+import { withoutExtension, writtenAlt } from '../../core/files';
 import { mimeType } from '../../core/importer';
 import { pageIdFromHref } from '../../core/links';
 import { downloadFile, fileUrl, formatBytes, storeFiles } from '../platform/attachments';
@@ -246,16 +247,6 @@ function linkAround(element: Element): string | null {
   return /^https?:/i.test(href) && !/\.(png|jpe?g|gif|webp|svg|avif)([?#]|$)/i.test(href) ? href : null;
 }
 
-// a picture gets its file's name for alt text when it is put in, which says nothing about what it shows
-export function writtenAlt({ attrs }: ProseNode): string {
-  const alt = String(attrs.alt ?? '').trim();
-  const name = String(attrs.fileId ?? '')
-    .split('/')
-    .pop()!;
-  const stem = name.replace(/\.[^.]+$/, '');
-  return [name, stem, stem.replace(/(-cropped)?( \d+)?$/, '')].includes(alt) ? '' : alt;
-}
-
 type NodePos = () => number | undefined;
 
 interface Sizes {
@@ -420,7 +411,7 @@ function pictureNotes(
   let alt = '';
   const showAlt = (updated: ProseNode) => {
     const { attrs } = updated;
-    alt = writtenAlt(updated);
+    alt = writtenAlt(updated.attrs.alt, updated.attrs.fileId);
     img.alt = String(attrs.alt ?? '');
     badge.classList.toggle('has-alt', !!alt);
     badge.title = alt || t('editor.altAdd');
@@ -505,7 +496,7 @@ export async function replacePicture(editor: Editor, pos: number, file: File): P
     toast(t('editor.replaceMoved'), { tone: 'error' });
     return;
   }
-  const alt = writtenAlt(node) || stored.name.replace(/\.[^.]+$/, '');
+  const alt = writtenAlt(node.attrs.alt, node.attrs.fileId) || withoutExtension(stored.name);
   editor.view.dispatch(
     editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, fileId: stored.id, src: null, alt }),
   );
@@ -831,7 +822,7 @@ function safeHost(src: string): string {
 export function mediaNodes(files: FileMeta[]) {
   return files.map((file) =>
     file.type.startsWith('image/')
-      ? { type: 'image', attrs: { fileId: file.id, alt: file.name.replace(/\.[^.]+$/, '') } }
+      ? { type: 'image', attrs: { fileId: file.id, alt: withoutExtension(file.name) } }
       : { type: 'fileAttachment', attrs: { fileId: file.id, name: file.name, size: file.size } },
   );
 }

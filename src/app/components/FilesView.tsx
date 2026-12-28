@@ -9,8 +9,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { fileIdsInProperties, findDatabaseOf } from '../../core/database';
-import { fileIdsInDoc } from '../../core/doc';
+import { filesOnPage } from '../../core/files';
 import { displayTitle } from '../../core/model';
 import type { FileMeta, PageMeta } from '../../core/model';
 import { livePages } from '../../core/tree';
@@ -53,14 +52,8 @@ export function FilesView() {
   const usedBy = useMemo(() => {
     const map = new Map<string, PageMeta[]>();
     for (const page of livePages(state.pages)) {
-      const doc = state.docs[page.id];
-      // a file a row holds only in a files property is used by that row too
-      const held = [
-        ...(doc ? fileIdsInDoc(doc) : []),
-        ...fileIdsInProperties(page.properties, findDatabaseOf(state, page)?.database),
-      ];
       // by where each file is now, its folder may have been renamed with a page
-      for (const fileId of new Set(held)) {
+      for (const fileId of new Set(filesOnPage(state, page.id))) {
         const id = getSession().currentFileId(fileId);
         map.set(id, [...(map.get(id) ?? []), page]);
       }

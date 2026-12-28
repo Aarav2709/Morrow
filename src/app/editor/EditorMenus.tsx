@@ -72,6 +72,7 @@ import { columnAt, moveColumn, removeAll } from './ColumnGrip';
 import { columnShares, setColumnShares } from './ColumnResize';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { writtenAlt } from '../../core/files';
 import { pageIdFromHref } from '../../core/links';
 import { COLORS } from '../../core/model';
 import type { ColorName } from '../../core/model';
@@ -86,7 +87,7 @@ import { copyText, desktop, isMac, openExternal } from '../platform/desktop';
 import { attachSelection } from '../assistant/selection';
 import { pickFiles } from '../platform/files';
 import { foldSection } from './foldSection';
-import { replacePicture, writtenAlt } from './Media';
+import { replacePicture } from './Media';
 import { getPreferences, setPreferences, usePreferences } from '../platform/preferences';
 import { activeRoute, openPage } from '../router';
 import { moveBlock, selectedTextBlocks } from './BlockHandle';
@@ -1760,7 +1761,10 @@ export function blockMenuEntries(
                 ),
             },
             {
-              label: picture && writtenAlt(picture) ? t('editor.altEdit') : t('editor.altAdd'),
+              label:
+                picture && writtenAlt(picture.attrs.alt, picture.attrs.fileId)
+                  ? t('editor.altEdit')
+                  : t('editor.altAdd'),
               icon: Accessibility,
               onSelect: () =>
                 editor.view.dom.dispatchEvent(
