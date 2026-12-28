@@ -781,6 +781,7 @@ textarea.text-input.small {
 }
 .db-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }
@@ -2895,7 +2896,7 @@ span.prop-place-cell {
     left: 12px;
   }
   .db-bar {
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: stretch;
   }
 }
