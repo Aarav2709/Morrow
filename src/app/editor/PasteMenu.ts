@@ -6,6 +6,7 @@ import type { Editor } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { t } from '../i18n';
+import { vaultFileAt } from '../platform/desktop';
 import { mediaKind, postId, youtubeId } from './Media';
 import { insertLinkAs } from './WebBlocks';
 
@@ -21,6 +22,8 @@ export function unquote(text: string): string {
 
 export function pastedKind(text: string): PastedKind | null {
   if (!text || /\s/.test(text) || text.length > 2000) return null;
+  // a file of the vault itself, put on the page as that file
+  if (vaultFileAt(text)) return null;
   if (/^https?:\/\//i.test(text)) {
     if (youtubeId(text)) return 'youtube';
     if (postId(text)) return 'post';

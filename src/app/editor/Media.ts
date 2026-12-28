@@ -7,8 +7,16 @@ import type { FileMeta } from '../../core/model';
 import { withoutExtension, writtenAlt } from '../../core/files';
 import { mimeType } from '../../core/importer';
 import { pageIdFromHref } from '../../core/links';
-import { downloadFile, fileUrl, formatBytes, storeFiles } from '../platform/attachments';
-import { desktop, nativeFileUrl, openExternal } from '../platform/desktop';
+import {
+  downloadFile,
+  fileAt,
+  fileUrl,
+  formatBytes,
+  mayHoldCopiedPicture,
+  pictureOnClipboard,
+  storeFiles,
+} from '../platform/attachments';
+import { desktop, nativeFileUrl, openExternal, vaultFileAt } from '../platform/desktop';
 import { activeRoute } from '../router';
 import { BlocksSelection } from './BlocksSelection';
 import { getSession } from '../workspace';
@@ -69,14 +77,16 @@ export const Image = Node.create({
     return [
       { tag: 'img[data-file-id]' },
       { tag: 'img[data-src]' },
-      // a picture pasted from the web or another app, such as notion, saved into the vault once it lands
+      // a picture pasted from the web or another app, such as notion, saved into the vault once it lands. one
+      // that is in the vault already is shown from there
       {
         tag: 'img',
         getAttrs: (element) => {
-          const src = pastedImageSrc(element);
+          const fileId = vaultFileAt(element.getAttribute('src') ?? '');
+          const src = fileId ? null : pastedImageSrc(element);
           const caption = element.closest('figure')?.querySelector('figcaption')?.textContent?.trim() ?? '';
-          return src
-            ? { src, alt: element.getAttribute('alt') ?? '', caption, link: linkAround(element) }
+          return fileId || src
+            ? { fileId, src, alt: element.getAttribute('alt') ?? '', caption, link: linkAround(element) }
             : false;
         },
       },
@@ -834,7 +844,11 @@ export async function insertFiles(
   at?: number,
   dropped = false,
 ): Promise<void> {
-  const stored = await storeFiles(files);
+  insertStored(editor, await storeFiles(files), at, dropped);
+}
+
+// blocks that show files kept in the vault
+export function insertStored(editor: Editor, stored: FileMeta[], at?: number, dropped = false): void {
   if (stored.length === 0 || editor.isDestroyed) return;
   const position = Math.min(at ?? editor.state.selection.to, editor.state.doc.content.size);
   const media = mediaNodes(stored).map((node) => editor.schema.nodeFromJSON(node));
@@ -1074,6 +1088,20 @@ function pasteCopiedFiles(editor: Editor, event: ClipboardEvent): boolean {
   return true;
 }
 
+// pictures the web view copied by itself out of morrow, from a file in the files view for one: the address they
+// are shown from, in html or as text, beside the picture as it looks
+export function vaultFilesIn(data: Pick<DataTransfer, 'getData'>): FileMeta[] {
+  const html = data.getData('text/html');
+  if (!html) {
+    const file = vaultFileAt(data.getData('text/plain'));
+    return file ? [fileAt(file)] : [];
+  }
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  if (body.textContent?.trim()) return [];
+  const files = [...body.querySelectorAll('img')].map((img) => vaultFileAt(img.getAttribute('src') ?? ''));
+  return files.every((file) => file !== null) ? files.map(fileAt) : [];
+}
+
 export const FileDrop = Extension.create({
   name: 'fileDrop',
   addProseMirrorPlugins() {
@@ -1092,7 +1120,14 @@ export const FileDrop = Extension.create({
             copy: (view: EditorView, event: ClipboardEvent) => copyBlocks(view, event, false),
             cut: (view: EditorView, event: ClipboardEvent) => copyBlocks(view, event, true),
           },
-          handlePaste(_view: EditorView, event: ClipboardEvent) {
+          handlePaste(view: EditorView, event: ClipboardEvent) {
+            const own = event.clipboardData ? vaultFilesIn(event.clipboardData) : [];
+            // code stays exactly as pasted
+            if (own.length > 0 && !view.state.selection.$from.parent.type.spec.code) {
+              event.preventDefault();
+              insertStored(editor, own);
+              return true;
+            }
             const files = filesFrom(event.clipboardData);
             if (files.length === 0) return pasteCopiedFiles(editor, event);
             // words and pictures copied together come as html, files alongside it are only copies of the pictures
@@ -1100,7 +1135,12 @@ export const FileDrop = Extension.create({
             if (html && new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim())
               return false;
             event.preventDefault();
-            void insertFiles(editor, files);
+            // a picture copied in morrow comes back as the file it is, not saved a second time
+            if (mayHoldCopiedPicture() && files.length === 1 && files[0]!.type.startsWith('image/'))
+              void pictureOnClipboard().then((picture) =>
+                picture ? insertStored(editor, [picture]) : insertFiles(editor, files),
+              );
+            else void insertFiles(editor, files);
             return true;
           },
           handleDrop(view: EditorView, event: DragEvent, _slice, moved: boolean) {

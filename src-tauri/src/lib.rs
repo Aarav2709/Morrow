@@ -1525,25 +1525,67 @@ fn vault_open_link<R: Runtime>(app: AppHandle<R>, href: String, page_path: Optio
     }
 }
 
+// a picture the way it is seen. a photo taken with the phone on its side only says so, its pixels lie down
+fn upright_picture(bytes: &[u8]) -> Option<image::RgbaImage> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_decoder()
+        .ok()?;
+    let turned = decoder.orientation().ok();
+    let mut picture = image::DynamicImage::from_decoder(decoder).ok()?;
+    if let Some(turned) = turned {
+        picture.apply_orientation(turned);
+    }
+    Some(picture.into_rgba8())
+}
+
+fn vault_picture(path: &str) -> Option<image::RgbaImage> {
+    if !vault::openable(path) {
+        return None;
+    }
+    upright_picture(&vault::read_bytes(path)?)
+}
+
 // puts a picture from the vault on the clipboard
 #[tauri::command]
 async fn vault_copy_image<R: Runtime>(app: AppHandle<R>, path: String) -> Res<bool> {
-    if !vault::openable(&path) {
-        return Ok(false);
-    }
-    let decoded = blocking(move || {
-        let bytes = vault::read_bytes(&path)?;
-        image::load_from_memory(&bytes)
-            .ok()
-            .map(|image| image.to_rgba8())
-    })
-    .await?;
-    let Some(rgba) = decoded else {
+    let Some(rgba) = blocking(move || vault_picture(&path)).await? else {
         return Ok(false);
     };
     let (width, height) = rgba.dimensions();
     let image = tauri::image::Image::new_owned(rgba.into_raw(), width, height);
     Ok(app.clipboard().write_image(&image).is_ok())
+}
+
+// whether the picture on the clipboard is still this one of the vault. pasted, it is then that file again and not
+// a second one with the same picture in it
+#[tauri::command]
+async fn vault_image_copied<R: Runtime>(app: AppHandle<R>, path: String) -> Res<bool> {
+    blocking(move || {
+        let Ok(copied) = app.clipboard().read_image() else {
+            return false;
+        };
+        vault_picture(&path).is_some_and(|picture| {
+            picture.dimensions() == (copied.width(), copied.height())
+                && same_pixels(&picture, copied.rgba())
+        })
+    })
+    .await
+}
+
+// a clipboard can give colours back a shade off, the more so the more they are seen through
+fn same_pixels(one: &[u8], other: &[u8]) -> bool {
+    let weight = |pixel: &[u8], at: usize| i32::from(pixel[at]) * i32::from(pixel[3]);
+    one.len() == other.len()
+        && one
+            .chunks_exact(4)
+            .zip(other.chunks_exact(4))
+            .all(|(a, b)| {
+                a[3].abs_diff(b[3]) <= 3
+                    && (0..3).all(|at| (weight(a, at) - weight(b, at)).abs() <= 3 * 255)
+            })
 }
 
 #[tauri::command]
@@ -2422,6 +2464,7 @@ pub fn run() {
             vault_open_file,
             vault_open_link,
             vault_copy_image,
+            vault_image_copied,
             vault_manifest,
             vault_sync_ignored,
             vault_identity,
@@ -2495,6 +2538,55 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_a_photo_the_way_it_is_seen() {
+        // red over blue, in a photo that says it has to be turned a quarter to the right
+        let pixels = image::RgbImage::from_raw(
+            16,
+            8,
+            [[250u8, 10, 10]; 64]
+                .concat()
+                .into_iter()
+                .chain([[10u8, 10, 250]; 64].concat())
+                .collect(),
+        )
+        .unwrap();
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 100)
+            .encode_image(&pixels)
+            .unwrap();
+        assert_eq!(upright_picture(&jpeg).unwrap().dimensions(), (16, 8));
+        let exif: &[u8] = &[
+            0xff, 0xe1, 0x00, 0x22, b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', 42, 0, 8, 0, 0, 0, 1,
+            0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        let turned = [&jpeg[..2], exif, &jpeg[2..]].concat();
+        let seen = upright_picture(&turned).unwrap();
+        assert_eq!(seen.dimensions(), (8, 16));
+        // what was the top is on the right now, red
+        assert!(seen.get_pixel(7, 8)[0] > 200 && seen.get_pixel(0, 8)[2] > 200);
+        assert!(upright_picture(b"not a picture").is_none());
+    }
+
+    #[test]
+    fn knows_a_picture_that_was_copied_here() {
+        let picture = [10, 20, 30, 255, 200, 100, 50, 128, 9, 9, 9, 0];
+        // a shade off, and any colour at all where nothing of it is seen
+        assert!(same_pixels(
+            &picture,
+            &[11, 19, 30, 255, 203, 97, 52, 129, 80, 0, 255, 0]
+        ));
+        assert!(!same_pixels(
+            &picture,
+            &[10, 20, 60, 255, 200, 100, 50, 128, 9, 9, 9, 0]
+        ));
+        assert!(!same_pixels(
+            &picture,
+            &[10, 20, 30, 255, 200, 100, 50, 40, 9, 9, 9, 0]
+        ));
+        assert!(!same_pixels(&picture, &picture[..8]));
+    }
 
     #[test]
     fn looks_up_a_place_with_only_what_was_typed() {

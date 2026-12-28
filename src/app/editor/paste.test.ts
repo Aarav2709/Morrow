@@ -15,6 +15,8 @@ describe('pasting a link', () => {
     expect(pastedKind('file:///home/me/clip.webm')).toBe('local');
     expect(pastedKind('/home/me/notes.txt')).toBeNull();
     expect(pastedKind('two words')).toBeNull();
+    // the address morrow itself shows a file of the vault from is no link to anywhere
+    expect(pastedKind('http://morrow-file.localhost/vault/attachments/cat.png')).toBeNull();
   });
 });
 
@@ -30,7 +32,9 @@ describe('pictures pasted from other apps', () => {
   it('finds the picture inside the address notion shows it through', async () => {
     const { innerImageUrl, pastedSrc } = await import('./Media');
     const inner = 'https://prod-files.example.com/space/file/photo.png';
-    expect(innerImageUrl(`https://www.notion.so/image/${encodeURIComponent(inner)}?table=block&id=1`)).toBe(inner);
+    expect(innerImageUrl(`https://www.notion.so/image/${encodeURIComponent(inner)}?table=block&id=1`)).toBe(
+      inner,
+    );
     expect(innerImageUrl('https://example.org/image.png')).toBeNull();
     // //host/path, the way a web page often writes a picture's address
     expect(pastedSrc('//cdn.example.org/a.png')).toBe('https://cdn.example.org/a.png');

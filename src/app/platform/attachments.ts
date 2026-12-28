@@ -1,4 +1,6 @@
+import { mimeType } from '../../core/importer';
 import type { FileId, FileMeta, PageId } from '../../core/model';
+import { basename } from '../../core/vault/paths';
 import type { StoredFile } from '../../storage/repository';
 import { t } from '../i18n';
 import { toast } from '../ui';
@@ -75,9 +77,31 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
+// what is known of a file of the vault from its place alone
+export function fileAt(id: FileId): FileMeta {
+  const name = basename(id);
+  return { id, name, type: mimeType(name), size: 0, createdAt: 0 };
+}
+
+// the picture last put on the clipboard here, which may have been followed by something copied elsewhere
+let copiedPicture: FileId | null = null;
+
 // puts a picture from the vault on the clipboard
 export async function copyImageFile(id: FileId): Promise<void> {
-  const copied = await (desktop?.vault?.copyImage(id) ?? Promise.resolve(false)).catch(() => false);
-  if (copied) toast(t('toasts.imageCopied'));
-  else toast(t('toasts.couldNotCopyTheImage'), { tone: 'error' });
+  const file = getSession().currentFileId(id);
+  const copied = await (desktop?.vault?.copyImage(file) ?? Promise.resolve(false)).catch(() => false);
+  if (copied) {
+    copiedPicture = file;
+    toast(t('toasts.imageCopied'));
+  } else toast(t('toasts.couldNotCopyTheImage'), { tone: 'error' });
+}
+
+export const mayHoldCopiedPicture = (): boolean => copiedPicture !== null;
+
+// the vault's picture that is on the clipboard, null when it is some other one
+export async function pictureOnClipboard(): Promise<FileMeta | null> {
+  const file = copiedPicture && getSession().currentFileId(copiedPicture);
+  if (!file) return null;
+  const still = await (desktop?.vault?.imageCopied?.(file) ?? Promise.resolve(false)).catch(() => false);
+  return still ? fileAt(file) : null;
 }

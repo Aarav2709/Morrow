@@ -45,6 +45,8 @@ export interface DesktopVaultApi {
   openFile(path: string): Promise<boolean>;
   openLink?(href: string, pagePath: string | null): Promise<boolean>;
   copyImage(path: string): Promise<boolean>;
+  // whether the picture on the clipboard is still that one
+  imageCopied?(path: string): Promise<boolean>;
   onChanges(listener: (changes: unknown) => void): () => void;
   manifest(): Promise<Record<string, string>>;
   // which of these paths sync leaves alone, by this vault's .morrowignore or another computer's
@@ -521,6 +523,22 @@ export function nativeFileUrl(kind: 'vault' | 'local', encodedPath: string): str
   return desktop?.platform === 'win32' || desktop?.platform === 'android'
     ? `http://morrow-file.localhost/${kind}/${encodedPath}`
     : `morrow-file://localhost/${kind}/${encodedPath}`;
+}
+
+// the file of the vault an address like that stands for. the web view's own copy puts it on the clipboard for a
+// picture shown from the vault
+export function vaultFileAt(address: string): string | null {
+  const found =
+    /^(?:http:\/\/morrow-file\.localhost|morrow-file:\/\/localhost)\/vault\/([^?#\s]+)(?:[?#]\S*)?$/i.exec(
+      address.trim(),
+    );
+  if (!found) return null;
+  try {
+    const parts = found[1]!.split('/').map(decodeURIComponent);
+    return parts.some((part) => !part || part.startsWith('.') || /[\\/]/.test(part)) ? null : parts.join('/');
+  } catch {
+    return null;
+  }
 }
 
 // a phone or tablet: no window to manage, and folders elsewhere on the device are not plain paths, so

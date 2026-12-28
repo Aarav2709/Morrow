@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
-import { Editor } from '@tiptap/core';
+import { Editor, generateJSON } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { docToMarkdown } from '../../core/markdown/serialize';
 import type { DocNode } from '../../core/model';
+import { vaultFileAt } from '../platform/desktop';
 import { setPreferences } from '../platform/preferences';
 import { createExtensions } from './extensions';
+import { vaultFilesIn } from './Media';
 
 vi.mock('./bases', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -43,6 +45,48 @@ function show(
   editor = made;
   return { editor: made, block: () => element.querySelector<HTMLElement>('.image-block')! };
 }
+
+describe('a picture of the vault copied by the web view', () => {
+  const address = 'http://morrow-file.localhost/vault/Trips/attachments/A%20tree%20%231.png';
+  const file = 'Trips/attachments/A tree #1.png';
+  const clip = (types: Record<string, string>) => ({ getData: (type: string) => types[type] ?? '' });
+
+  it('is known by the address it is shown from', () => {
+    expect(vaultFileAt(address)).toBe(file);
+    expect(vaultFileAt(`${address}?2`)).toBe(file);
+    expect(vaultFileAt('morrow-file://localhost/vault/attachments/a.png')).toBe('attachments/a.png');
+    for (const other of [
+      'http://morrow-file.localhost/local/C%3A/Users/me/a.png',
+      'http://morrow-file.localhost/vault/../a.png',
+      'http://morrow-file.localhost/vault/.morrow/crops.json',
+      'http://morrow-file.localhost/vault/a%2F..%2Fb.png',
+      'http://morrow-file.localhost/vault/%E0%A4%A.png',
+      'https://example.org/vault/a.png',
+      'see http://morrow-file.localhost/vault/a.png',
+    ])
+      expect(vaultFileAt(other)).toBeNull();
+  });
+
+  it('is found in what was copied, whether as html or as an address', () => {
+    const [found] = vaultFilesIn(clip({ 'text/html': `<img src="${address}">` }));
+    expect(found).toMatchObject({ id: file, name: 'A tree #1.png', type: 'image/png' });
+    expect(vaultFilesIn(clip({ 'text/plain': address })).map(({ id }) => id)).toEqual([file]);
+    expect(vaultFilesIn(clip({ 'text/html': `<p>Words <img src="${address}"></p>` }))).toEqual([]);
+    expect(vaultFilesIn(clip({ 'text/html': '<img src="https://example.org/a.png">' }))).toEqual([]);
+    expect(vaultFilesIn(clip({ 'text/plain': 'words' }))).toEqual([]);
+    expect(vaultFilesIn(clip({}))).toEqual([]);
+  });
+
+  it('shows from the vault among the words it is pasted with, rather than as an address', () => {
+    const { extensions } = show('https://example.org/a.png').editor.options;
+    const pasted = generateJSON(`<p>Before</p><img src="${address}" alt="A tree"><p>After</p>`, extensions);
+    expect(pasted.content).toMatchObject([
+      { type: 'paragraph' },
+      { type: 'image', attrs: { fileId: file, src: null, alt: 'A tree' } },
+      { type: 'paragraph' },
+    ]);
+  });
+});
 
 const set = (on: Editor, attrs: Record<string, unknown>) =>
   on.view.dispatch(on.state.tr.setNodeMarkup(0, undefined, { ...on.state.doc.firstChild!.attrs, ...attrs }));

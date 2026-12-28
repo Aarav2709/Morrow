@@ -413,6 +413,7 @@ export function tauriBridge(): DesktopBridge | null {
       openFile: (path) => invoke('vault_open_file', { path }),
       openLink: (href, pagePath) => invoke('vault_open_link', { href, pagePath }),
       copyImage: (path) => invoke('vault_copy_image', { path }),
+      imageCopied: (path) => invoke<boolean>('vault_image_copied', { path }),
       manifest: () => invoke('vault_manifest'),
       syncIgnored: (other, paths) => invoke<string[]>('vault_sync_ignored', { other, paths }),
       identity: () => invoke('vault_identity'),
