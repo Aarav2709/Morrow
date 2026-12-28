@@ -129,7 +129,7 @@ export function keepsPicked(editor: Editor, event: MouseEvent): boolean {
 }
 
 // a new line under the one with the cursor, or that line when it is empty, with the list of blocks open on it
-function insertBlock(editor: Editor): void {
+export function insertBlock(editor: Editor): void {
   const { $from } = editor.state.selection;
   const { paragraph } = editor.schema.nodes;
   if (!paragraph) return;

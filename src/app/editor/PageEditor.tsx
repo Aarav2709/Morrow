@@ -69,6 +69,7 @@ import {
 } from './EditorMenus';
 import { CommentLayer } from './CommentLayer';
 import { FindBar } from './FindBar';
+import { useHasWritingBar, WritingBar } from './WritingBar';
 import { createExtensions } from './extensions';
 import { OwnKeys } from './OwnKeys';
 import { anchorSlice, isBlockAnchor } from '../../core/anchors';
@@ -557,6 +558,7 @@ export function PageEditor({
   // how many words and characters are selected, shown in the corner while there are some
   const [selected, setSelected] = useState<{ words: number; characters: number } | null>(null);
   const countsSelection = usePreferences().selectionCount;
+  const hasWritingBar = useHasWritingBar();
   // /linked view asks which database to show a view of
   const [pictureLink, setPictureLink] = useState<{ pos: number; rect: DOMRect } | null>(null);
   const linkablePages = useMemo(
@@ -1029,7 +1031,11 @@ export function PageEditor({
       <EditorContent editor={editor} className="editor-surface" />
       {editable && (
         <>
-          <FormattingMenu editor={editor} pageId={pageId} onBlockMenu={setBlockMenu} />
+          {hasWritingBar ? (
+            <WritingBar editor={editor} pageId={pageId} onBlockMenu={setBlockMenu} />
+          ) : (
+            <FormattingMenu editor={editor} pageId={pageId} onBlockMenu={setBlockMenu} />
+          )}
           <LinkMenu editor={editor} />
           <TableMenu editor={editor} />
         </>

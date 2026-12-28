@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { dismissToast, useUi } from '../ui';
-import { dialogOpened } from '../platform/desktop';
+import { dialogOpened, isMobile } from '../platform/desktop';
 import { getLocale, t } from '../i18n';
 
 // a sun on the horizon, drawn in code so it carries no third party license
@@ -56,8 +56,9 @@ export function Dialog({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const element = ref.current;
+    // on a phone a field that gets the focus brings the keyboard up over half of the dialog
     const focusable = element?.querySelector<HTMLElement>(
-      '[data-autofocus], input, button:not(.dialog-close), [tabindex="0"]',
+      `[data-autofocus], ${isMobile ? '' : 'input, '}button:not(.dialog-close), [tabindex="0"]`,
     );
     (focusable ?? element)?.focus();
     const onKey = (event: KeyboardEvent) => {

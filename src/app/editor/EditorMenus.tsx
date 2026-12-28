@@ -108,12 +108,14 @@ export function ToolButton({
   label,
   icon: Icon,
   active,
+  disabled,
   onClick,
   command,
 }: {
   label: string;
   icon: LucideIcon;
   active?: boolean;
+  disabled?: boolean;
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   // the command of its keys, see shortcuts.ts
   command?: string;
@@ -124,6 +126,7 @@ export function ToolButton({
       className={`tool-button${active ? ' is-active' : ''}`}
       aria-label={label}
       aria-pressed={active}
+      disabled={disabled}
       title={command ? withKeys(label, command) : label}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
@@ -658,7 +661,7 @@ export function FormattingMenu({
 }
 
 // the six heading levels from the toolbar, with text to take a heading back to a line
-function HeadingPanel({ editor, onDone }: { editor: Editor; onDone: () => void }) {
+export function HeadingPanel({ editor, onDone }: { editor: Editor; onDone: () => void }) {
   const level = useEditorState({ editor, selector: ({ editor: e }) => headingLevel(e) });
   const icons = [Heading1, Heading2, Heading3, Heading4, Heading5, Heading6] as const;
   return (
@@ -1170,7 +1173,7 @@ const ALIGN_ICONS: Record<TextAlign, LucideIcon> = {
 };
 
 // the four ways to set a line's words, from the bar over picked words
-function AlignPanel({ editor, onDone }: { editor: Editor; onDone: () => void }) {
+export function AlignPanel({ editor, onDone }: { editor: Editor; onDone: () => void }) {
   const current = useEditorState({ editor, selector: ({ editor: e }) => textAlignAt(e) });
   return (
     <div className="heading-panel" onKeyDown={(event) => escapeTo(event, onDone)}>
@@ -1309,7 +1312,7 @@ function turnRange(
 }
 
 // what a block is now, so the menu can tick it. a list item counts as its list
-function currentKind(editor: Editor, pos: number): { kind: string; level: number | null } | null {
+export function currentKind(editor: Editor, pos: number): { kind: string; level: number | null } | null {
   const node = editor.state.doc.nodeAt(pos);
   if (!node) return null;
   const name = node.type.name;

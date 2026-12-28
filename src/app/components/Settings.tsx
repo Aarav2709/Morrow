@@ -518,6 +518,15 @@ function PageParts() {
           onChange={(mentionsButton) => setPreferences({ mentionsButton })}
         />
       </SettingRow>
+      {isMobile && (
+        <SettingRow label={t('settings.pageParts.writingBar')} help={t('settings.pageParts.writingBarHelp')}>
+          <Switch
+            label={t('settings.pageParts.writingBar')}
+            checked={prefs.writingBar}
+            onChange={(writingBar) => setPreferences({ writingBar })}
+          />
+        </SettingRow>
+      )}
       <SettingRow
         label={t('settings.pageParts.selectionCount')}
         help={t('settings.pageParts.selectionCountHelp')}

@@ -153,6 +153,8 @@ export interface Preferences {
   mentionsButton: boolean;
   // how many words and characters are selected, in the corner of the window
   selectionCount: boolean;
+  // on a phone, the tools for writing in a bar over the keyboard
+  writingBar: boolean;
   // how many rows a database view shows at first once it has more, 0 for all of them
   databaseLimit: number;
   // pages in the trash longer than this many days are deleted for good, 0 keeps them until emptied
@@ -307,6 +309,7 @@ const defaults: Preferences = {
   backlinksSection: 'open',
   mentionsButton: true,
   selectionCount: true,
+  writingBar: true,
   databaseLimit: 100,
   trashDays: 0,
   attachmentFolder: 'beside',
@@ -506,6 +509,7 @@ function read(): Preferences {
       backlinksSection: FOOTER_SECTIONS.find((value) => value === parsed.backlinksSection) ?? 'open',
       mentionsButton: parsed.mentionsButton !== false,
       selectionCount: parsed.selectionCount !== false,
+      writingBar: parsed.writingBar !== false,
       databaseLimit: [0, 25, 50, 100, 200, 500].includes(parsed.databaseLimit as number)
         ? (parsed.databaseLimit as number)
         : 100,

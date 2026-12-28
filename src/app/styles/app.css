@@ -2076,7 +2076,7 @@ input[type='checkbox']:checked::after {
 
 .toasts {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(20px + var(--writing-bar, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 70;

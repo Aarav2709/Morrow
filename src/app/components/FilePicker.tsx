@@ -138,7 +138,7 @@ export function FilePicker({
           <input
             ref={search}
             className="text-input"
-            data-autofocus
+            data-autofocus={isMobile ? undefined : true}
             placeholder={t('files.search')}
             aria-label={t('files.search')}
             value={query}

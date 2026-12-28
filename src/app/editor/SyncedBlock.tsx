@@ -12,6 +12,7 @@ import { navigate, openPage } from '../router';
 import { blockText, getSession, getState, run } from '../workspace';
 import { createExtensions } from './extensions';
 import { OwnKeys } from './OwnKeys';
+import { useHasWritingBar, WritingBar } from './WritingBar';
 
 const SAVE_AFTER_MS = 400;
 
@@ -31,6 +32,7 @@ export function SyncedBlock({
   useEffect(() => {
     anchorRef.current = anchor;
   }, [anchor]);
+  const hasWritingBar = useHasWritingBar();
   const writing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,6 +115,7 @@ export function SyncedBlock({
         <RefreshCw size={11} /> {t('editor.synced.label')}
       </span>
       <EditorContent editor={editor} />
+      {hasWritingBar && editor && <WritingBar editor={editor} />}
     </div>
   );
 }
