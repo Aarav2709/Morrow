@@ -668,6 +668,20 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+// words with their looks, for apps that take html
+export async function copyRichText(text: string, html: string): Promise<boolean> {
+  try {
+    if (desktop?.copyRich) return await desktop.copyRich(text, html);
+    const part = (words: string, type: string) => new Blob([words], { type });
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'text/plain': part(text, 'text/plain'), 'text/html': part(html, 'text/html') }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // whether an address can be searched for on openstreetmap here
 export const canLookUpPlaces = !desktop || !!desktop.lookUpPlace;
 

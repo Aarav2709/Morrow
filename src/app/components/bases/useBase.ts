@@ -13,7 +13,12 @@ import { getSession, useWorkspace } from '../../workspace';
 // once for all the bases in view, and again when one arrives or goes
 let files: readonly BaseFile[] = [];
 let stop: (() => void) | null = null;
+let version = 0;
 const listeners = new Set<() => void>();
+const changed = () => {
+  version += 1;
+  listeners.forEach((listener) => listener());
+};
 
 function listFiles(): void {
   const session = getSession();
@@ -23,14 +28,26 @@ function listFiles(): void {
     .then((found) => {
       if (session !== getSession()) return;
       files = found;
-      listeners.forEach((listener) => listener());
+      changed();
     });
 }
 
-function watchFiles(listener: () => void): () => void {
+// a page that was renamed or moved is somewhere else in the vault once that is saved
+function followPages(): void {
+  const session = getSession();
+  if (!latest || session.saveStatus.state !== 'saved') return;
+  const { entries } = latest.vault;
+  if (entries.every(({ page, path }) => !page || (session.pathOf(page.id) ?? path) === path)) return;
+  latest = null;
+  changed();
+}
+
+function watchVault(listener: () => void): () => void {
   listeners.add(listener);
   if (!stop) {
-    stop = getSession().onFilesChange(listFiles);
+    const session = getSession();
+    const stops = [session.onFilesChange(listFiles), session.queue.subscribe(followPages)];
+    stop = () => stops.forEach((end) => end());
     listFiles();
   }
   return () => {
@@ -76,12 +93,12 @@ export interface OpenBase {
 export function useBase(source: string, self: PageId | null): OpenBase {
   // words typed on a page come first, the bases that may show them follow
   const state = useDeferredValue(useWorkspace());
-  const listed = useSyncExternalStore(watchFiles, () => files);
+  const seen = useSyncExternalStore(watchVault, () => version);
   // random() gives the same numbers for as long as the base is open
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const locale = getLocale();
   return useMemo(() => {
-    void listed;
+    void seen;
     const vault = vaultOf(state);
     try {
       return { base: new Base(source, vault, { self, locale, seed }), vault, error: null };
@@ -89,5 +106,5 @@ export function useBase(source: string, self: PageId | null): OpenBase {
       if (!(error instanceof BaseError)) throw error;
       return { base: null, vault, error };
     }
-  }, [source, state, listed, self, locale, seed]);
+  }, [source, state, seen, self, locale, seed]);
 }

@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { Segmented } from '../SettingsRows';
 import { updateView } from './data';
 
-function Slider({
+export function Slider({
   label,
   shown,
   onChange,

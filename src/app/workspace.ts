@@ -245,7 +245,7 @@ function runAutomations(
 
 // property values and types live outside a page's text, so the editor's undo never sees them. ctrl+z away
 // from the text steps back through them here, a type change and the values it converted as one step. rows
-// added to a database are a step too, however many were added at once
+// added to a database are a step too, however many were added at once, and so is a change to a base
 const PROPERTY_COMMANDS = new Set<Command['type']>(['database.set', 'page.setProperties', 'page.setFields']);
 const MAX_PROPERTY_STEPS = 100;
 type Snapshot = Array<{
@@ -253,30 +253,41 @@ type Snapshot = Array<{
   database: PageMeta['database'];
   properties: PageMeta['properties'];
   extra: PageMeta['extra'];
+  // only of a base, whose text is changed from the menus of its views
+  doc?: DocNode;
 }>;
 // a row as it was when it was added
 type AddedRow = { page: PageMeta; doc: DocNode };
-type Step = { before: Snapshot; after: Snapshot; rows: AddedRow[] };
+type Step = { before: Snapshot; after: Snapshot; rows: AddedRow[]; elsewhere?: Elsewhere };
+// a change kept in something other than a page's properties, such as to a base written in the text of a page. each
+// way says whether there was still anything to take back
+type Elsewhere = { undo: () => boolean; redo: () => boolean };
 let undoStack: Step[] = [];
 let redoStack: Step[] = [];
 let replaying = false;
 let recorded = 0;
 
 function snapshot(ids: PageId[]): Snapshot {
-  const pages = getState().pages;
+  const { pages, docs } = getState();
   return ids.flatMap((id) => {
     const page = pages[id];
-    return page ? [{ id, database: page.database, properties: page.properties, extra: page.extra }] : [];
+    if (!page) return [];
+    const { database, properties, extra, kind } = page;
+    return [{ id, database, properties, extra, ...(kind === 'base' && docs[id] ? { doc: docs[id] } : {}) }];
   });
 }
 
 // what the commands are about to change, null when none of it is for this history
 function propertySnapshots(commands: Command[]): { before: Snapshot; adds: PageId[] } | null {
   if (replaying || !session) return null;
-  const ids = commands
-    .filter((command) => PROPERTY_COMMANDS.has(command.type))
-    .map((command) => ('id' in command ? command.id : null));
   const pages = getState().pages;
+  const ids = commands
+    .filter(
+      (command) =>
+        PROPERTY_COMMANDS.has(command.type) ||
+        (command.type === 'page.setDoc' && pages[command.id]?.kind === 'base'),
+    )
+    .map((command) => ('id' in command ? command.id : null));
   const inDatabase = (parentId: PageId | null | undefined) =>
     !!parentId && pages[parentId]?.kind === 'database';
   const adds = commands.flatMap((command): PageId[] => {
@@ -295,9 +306,17 @@ function recordProperties({ before, adds }: { before: Snapshot; adds: PageId[] }
   const { pages, docs } = getState();
   const rows = adds.flatMap((id) => (pages[id] && docs[id] ? [{ page: pages[id], doc: docs[id] }] : []));
   if (rows.length === 0 && JSON.stringify(before) === JSON.stringify(after)) return;
-  undoStack = [...undoStack, { before, after, rows }].slice(-MAX_PROPERTY_STEPS);
+  addStep({ before, after, rows });
+}
+
+function addStep(step: Step): void {
+  undoStack = [...undoStack, step].slice(-MAX_PROPERTY_STEPS);
   redoStack = [];
   recorded += 1;
+}
+
+export function recordElsewhere(elsewhere: Elsewhere): void {
+  addStep({ before: [], after: [], rows: [], elsewhere });
 }
 
 // takes the rows a step added away again. one left as it was made goes for good, as if it was never added,
@@ -381,16 +400,22 @@ export function stepProperties(direction: 'undo' | 'redo'): boolean {
   // rows gone since, such as ones moved to the trash by hand, leave nothing to take back
   const done = (candidate: Step) =>
     candidate.before.length === 0 &&
+    !candidate.elsewhere?.[direction]() &&
     (direction === 'undo' ? withoutRows(candidate.rows).commands : withRows(candidate.rows)).length === 0;
   while (step && done(step)) step = from.pop();
   if (!step) return false;
+  if (step.elsewhere) {
+    to.push(step);
+    return true;
+  }
   const target = direction === 'undo' ? step.before : step.after;
   const taken = direction === 'undo' ? withoutRows(step.rows) : null;
   const pages = getState().pages;
-  const commands: Command[] = target.flatMap(({ id, database, properties, extra }): Command[] => {
+  const commands: Command[] = target.flatMap(({ id, database, properties, extra, doc }): Command[] => {
     const page = pages[id];
     if (!page) return [];
     const now = Date.now();
+    if (doc) return [{ type: 'page.setDoc', id, doc, now }];
     return [
       ...(page.kind === 'database' && database ? [{ type: 'database.set' as const, id, database, now }] : []),
       { type: 'page.setFields' as const, id, properties, extra, now },

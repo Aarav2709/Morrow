@@ -64,6 +64,9 @@ type Token = { at: number } & (
 const NAME = /^(?![+<=>|~^`])[\p{L}\p{S}_](?:(?![+<=>|~^`])[\p{L}\p{M}\p{N}\p{S}_\u200d])*/u;
 const DASHED = new RegExp(`${NAME.source}(?:-(?:(?![+<=>|~^\`])[\\p{L}\\p{M}\\p{N}\\p{S}_])+)+`, 'u');
 
+// whether a name can stand in an expression as it is. with a dash in it, it would be read as two
+export const isPlainName = (text: string): boolean => NAME.exec(text)?.[0] === text;
+
 const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r' };
 
 // the part of a long formula its mistake is in

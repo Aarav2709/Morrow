@@ -5,10 +5,11 @@ import { pageIdFromHref } from '../links';
 import { COMPUTED_TYPES, displayTitle, isRowTime } from '../model';
 import type { DocNode, PageId, PageMeta, WorkspaceState } from '../model';
 import { tagMatches, tagsOf } from '../tags';
-import { isEffectivelyTrashed } from '../tree';
+import { effectiveParent, isEffectivelyTrashed } from '../tree';
 import { findKey, MANAGED_KEYS } from '../vault/frontmatter';
+import { desiredName, pageExtension } from '../vault/layout';
 import { writeProperty } from '../vault/pageFile';
-import { basename, dirname, extension, isInTrash, pathKey, stripExtension } from '../vault/paths';
+import { basename, dirname, extension, isInTrash, joinPath, pathKey, stripExtension } from '../vault/paths';
 import { byWords, display, isDate, isFile, isLink, isUrl, readDate } from './values';
 import type { Place, Value } from './values';
 
@@ -323,7 +324,17 @@ export class Vault {
   }
 
   private entryFor(page: PageMeta): Entry {
-    return new Entry(this, page, this.context.pathOf(page.id) ?? `${displayTitle(page)}.md`, null);
+    return new Entry(this, page, this.pathOf(page), null);
+  }
+
+  // a page that has no file yet will get one by its name, in the folder of the page it is in
+  private pathOf(page: PageMeta): string {
+    const known = this.context.pathOf(page.id);
+    if (known !== null) return known;
+    const { pages } = this.state;
+    const parent = effectiveParent(pages, page);
+    const folder = parent === null ? '' : this.pathOf(pages[parent]!).replace(/\.md$/i, '');
+    return joinPath(folder, desiredName(page) + (page.kind === 'base' ? '' : pageExtension(page)));
   }
 
   sizeOf(id: PageId): number {

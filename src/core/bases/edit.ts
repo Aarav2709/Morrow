@@ -2,11 +2,10 @@
 // not know about stay the way they are
 import { isMap, isScalar, isSeq, parseDocument, YAMLMap, YAMLSeq } from 'yaml';
 import type { Document, Node } from 'yaml';
-import { propertyId, writtenId } from './definition';
+import { propertyId, writtenId, yamlMistake } from './definition';
 import type { BaseSort, PropertyId } from './definition';
-import { BaseError } from './expression';
 
-type Value = string | number | boolean | null | Value[] | { [key: string]: Value };
+export type YamlValue = string | number | boolean | null | YamlValue[] | { [key: string]: YamlValue };
 
 // how the text is laid out, kept when it is written again
 function layoutOf(source: string) {
@@ -33,7 +32,7 @@ export class ViewText {
   ) {}
 
   // nothing takes the key away
-  set(key: string, value: Value | undefined): this {
+  set(key: string, value: YamlValue | undefined): this {
     put(this.doc, this.map, key, value);
     return this;
   }
@@ -72,8 +71,21 @@ export class ViewText {
     );
   }
 
+  // the groups it shows and their order, null for all of them
+  setGroupOrder(values: YamlValue[] | null): this {
+    // an empty list is an order too, one that shows no group
+    if (values) this.map.set('groupOrder', this.doc.createNode(values));
+    else this.map.delete('groupOrder');
+    return this;
+  }
+
+  // the property with the picture of each card
+  setImage(id: PropertyId | null): this {
+    return this.set('image', id ?? undefined);
+  }
+
   // what it keeps for one property, such as the width of its column
-  setFor(key: 'columnSize' | 'summaries', id: PropertyId, value: Value | undefined): this {
+  setFor(key: 'columnSize' | 'summaries', id: PropertyId, value: YamlValue | undefined): this {
     const map = this.map.get(key);
     const all = isMap(map) ? map : new YAMLMap();
     // obsidian writes the widths of columns with where a property is from, and their totals without
@@ -83,12 +95,29 @@ export class ViewText {
     return this;
   }
 
+  // everything about one property
+  forget(id: PropertyId): void {
+    const about = (node: unknown) => {
+      const written = isMap(node) ? node.get('property') : isScalar(node) ? node.value : node;
+      return propertyId(String(written ?? '')) === id;
+    };
+    for (const key of ['order', 'sort']) {
+      const list = this.map.get(key);
+      if (!isSeq(list)) continue;
+      list.items = list.items.filter((item) => !about(item));
+      if (!list.items.length) this.map.delete(key);
+    }
+    if (about(this.map.get('groupBy'))) this.setGroup(null);
+    if (about(this.map.get('image'))) this.map.delete('image');
+    this.setFor('columnSize', id, undefined).setFor('summaries', id, undefined);
+  }
+
   // a list whose items are about one property each, put in another order without writing them anew
   private list(
     key: string,
     ids: PropertyId[],
     read: (node: unknown) => string,
-    create: (id: PropertyId) => Value,
+    create: (id: PropertyId) => YamlValue,
     keepEmpty = false,
   ): void {
     const before = this.map.get(key);
@@ -107,8 +136,7 @@ export class BaseText {
   constructor(private readonly source: string) {
     this.layout = layoutOf(source);
     this.doc = parseDocument(source, { uniqueKeys: false });
-    if (this.doc.errors.length)
-      throw new BaseError('yaml', { name: this.doc.errors[0]!.message.split('\n')[0] });
+    if (this.doc.errors.length) throw yamlMistake(this.doc.errors[0]);
     if (!isMap(this.doc.contents)) this.doc.contents = new YAMLMap() as Document['contents'];
   }
 
@@ -135,7 +163,7 @@ export class BaseText {
   }
 
   // null means the last place
-  addView(view: { [key: string]: Value }, at: number | null = null): this {
+  addView(view: { [key: string]: YamlValue }, at: number | null = null): this {
     const { items } = this.views;
     items.splice(at ?? items.length, 0, this.doc.createNode(view));
     return this;
@@ -160,7 +188,7 @@ export class BaseText {
     return this;
   }
 
-  setFilters(filters: Value | undefined): this {
+  setFilters(filters: YamlValue | undefined): this {
     put(this.doc, this.top, 'filters', filters, true);
     return this;
   }
@@ -190,6 +218,17 @@ export class BaseText {
     return this;
   }
 
+  // takes a formula away with everything the views have about it. what mentions it in another formula is for
+  // its writer to change
+  removeFormula(name: string): this {
+    const id = `formula.${name}`;
+    this.setFormula(name, undefined).setLabel(id, '');
+    const views = this.top.get('views');
+    if (!isSeq(views)) return this;
+    for (const map of views.items) if (isMap(map)) new ViewText(this.doc, map).forget(id);
+    return this;
+  }
+
   toString(): string {
     const text = this.top.items.length ? this.doc.toString(this.layout) : '';
     return this.source.trim() && !this.source.endsWith('\n') ? text.replace(/\n$/, '') : text;
@@ -205,11 +244,17 @@ function keyFor(map: YAMLMap, id: PropertyId): string | null {
   return null;
 }
 
-function putFor(doc: Document, map: YAMLMap, id: PropertyId, value: Value | undefined, fresh: string): void {
+function putFor(
+  doc: Document,
+  map: YAMLMap,
+  id: PropertyId,
+  value: YamlValue | undefined,
+  fresh: string,
+): void {
   put(doc, map, keyFor(map, id) ?? fresh, value);
 }
 
-function put(doc: Document, map: YAMLMap, key: string, value: Value | undefined, first = false): void {
+function put(doc: Document, map: YAMLMap, key: string, value: YamlValue | undefined, first = false): void {
   if (isEmpty(value)) return void map.delete(key);
   const before = map.get(key, true);
   // a value on its own is changed where it is, with the comment after it and the quotes around it

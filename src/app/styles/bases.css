@@ -272,3 +272,67 @@
   margin: 0;
   vertical-align: -2px;
 }
+
+/* ---- the panels that change a view */
+
+.base-filters {
+  display: grid;
+  gap: 6px;
+}
+.base-filters + .base-filters {
+  margin-top: 6px;
+}
+.db-panel .base-join {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+}
+.base-formula {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.base-formula .formula-error {
+  padding: 0 2px;
+}
+.base-formula-text,
+.base-formula-form .formula-input {
+  font-family: var(--font-mono);
+}
+.base-formula-form {
+  display: grid;
+  gap: 6px;
+}
+.base-formula-form .formula-input {
+  min-height: 72px;
+}
+.base-formula-form > .formula-error {
+  padding: 0;
+}
+.base-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.base-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.db-panel > .link-button {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+@media (max-width: 560px) {
+  .filter-line > .base-formula {
+    flex-basis: 100%;
+  }
+  .base-filters .filter-line > .icon-button {
+    margin-left: auto;
+  }
+}

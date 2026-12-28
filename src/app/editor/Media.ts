@@ -9,7 +9,7 @@ import { mimeType } from '../../core/importer';
 import { pageIdFromHref } from '../../core/links';
 import { carriesFiles, copiedNames, draggedFiles, vaultFilesIn } from '../fileDrag';
 import { downloadFile, fileUrl, formatBytes, storeFiles, storePasted } from '../platform/attachments';
-import { desktop, nativeFileUrl, openExternal, vaultFileAt } from '../platform/desktop';
+import { copyRichText, desktop, nativeFileUrl, openExternal, vaultFileAt } from '../platform/desktop';
 import { activeRoute } from '../router';
 import { BlocksSelection } from './BlocksSelection';
 import { getSession } from '../workspace';
@@ -1010,14 +1010,7 @@ async function copyWithImages(view: EditorView, slice: Slice): Promise<void> {
       img.style.height = `${height}px`;
     }
   }
-  if (desktop?.copyRich) await desktop.copyRich(text, container.innerHTML);
-  else
-    await navigator.clipboard.write([
-      new ClipboardItem({
-        'text/plain': new Blob([text], { type: 'text/plain' }),
-        'text/html': new Blob([container.innerHTML], { type: 'text/html' }),
-      }),
-    ]);
+  await copyRichText(text, container.innerHTML);
 }
 
 // picked blocks are copied whole, wherever on the page they are. pictures then go to other apps as part of the

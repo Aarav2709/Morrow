@@ -1,6 +1,7 @@
 // what the parts of a base are called, in the reader's language where the base has no name of its own for them
 import { GalleryVerticalEnd, LayoutList, SquareKanban, Table2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { Operator, PropertyKind } from '../../../core/bases/conditions';
 import { readPropertyId } from '../../../core/bases/definition';
 import type { BaseDefinition, BaseViewType, PropertyId } from '../../../core/bases/definition';
 import { columnLabel } from '../../../core/bases/run';
@@ -36,6 +37,44 @@ export const VIEW_ICONS: Record<BaseViewType, LucideIcon> = {
   cards: GalleryVerticalEnd,
   list: LayoutList,
   kanban: SquareKanban,
+};
+
+// how a property is compared, a date in words of its own
+export function operatorWord(operator: Operator, kind: PropertyKind): string {
+  if (kind === 'date' && Object.hasOwn(DAY_WORDS, operator)) return t(DAY_WORDS[operator]!);
+  return t(OPERATOR_WORDS[operator]);
+}
+const DAY_WORDS: Partial<Record<Operator, TranslationKey>> = {
+  gt: 'database.filterAfter',
+  gte: 'database.filterOnOrAfter',
+  lt: 'database.filterBefore',
+  lte: 'database.filterOnOrBefore',
+};
+const OPERATOR_WORDS: Record<Operator, TranslationKey> = {
+  contains: 'database.filterContains',
+  notContains: 'database.filterNotContains',
+  is: 'database.filterIs',
+  isNot: 'database.filterIsNot',
+  startsWith: 'bases.operators.startsWith',
+  endsWith: 'bases.operators.endsWith',
+  gt: 'database.filterGt',
+  gte: 'bases.operators.gte',
+  lt: 'database.filterLt',
+  lte: 'bases.operators.lte',
+  containsAny: 'bases.operators.containsAny',
+  containsAll: 'bases.operators.containsAll',
+  checked: 'database.filterChecked',
+  unchecked: 'database.filterUnchecked',
+  empty: 'database.filterEmpty',
+  notEmpty: 'database.filterNotEmpty',
+  inFolder: 'bases.operators.inFolder',
+  notInFolder: 'bases.operators.notInFolder',
+  hasTag: 'bases.operators.hasTag',
+  notHasTag: 'bases.operators.notHasTag',
+  linksTo: 'bases.operators.linksTo',
+  notLinksTo: 'bases.operators.notLinksTo',
+  hasProperty: 'bases.operators.hasProperty',
+  notHasProperty: 'bases.operators.notHasProperty',
 };
 
 const VIEW_WORDS: Record<BaseViewType, TranslationKey> = {

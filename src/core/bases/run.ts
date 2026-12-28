@@ -174,6 +174,25 @@ export class Base {
     return [...groups.values()].sort((a, b) => inOrder(a.value, b.value, groupBy.direction));
   }
 
+  // the groups there would be if the view named none
+  allGroups(rows: BaseRow[], view: ViewDefinition): BaseGroup[] {
+    return this.groups(rows, { ...view, groupOrder: null }) ?? [];
+  }
+
+  // what every file has for a property, also those the filters leave out
+  *values(id: PropertyId): Generator<Value> {
+    const { program } = this;
+    for (const entry of this.vault.entries) yield new Row(entry, { program, entry }).value(id);
+  }
+
+  // what a formula that is still being written gives for a row, or for any file. it fails with what is wrong
+  tryFormula(source: string, row?: BaseRow): Value {
+    const { program, vault } = this;
+    const expression = program.expression(source);
+    const entry = vault.entries.find((item) => !row || item.key === row.key);
+    return entry ? evaluate(expression, { program, entry }) : null;
+  }
+
   // what stands under a column: a total by its name, or one the base has a formula for
   total(name: string, values: Value[]): Value {
     const own = this.definition.summaries[name];

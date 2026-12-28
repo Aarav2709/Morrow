@@ -1,5 +1,6 @@
 // where a base shows: on the page of its own file, inside another page, and in a ```base block
 import { Maximize2 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { baseDoc, baseText } from '../../../core/bases/page';
 import { readDefinition } from '../../../core/bases/definition';
 import { displayTitle } from '../../../core/model';
@@ -9,7 +10,7 @@ import { t } from '../../i18n';
 import { usePreferences } from '../../platform/preferences';
 import { openPage } from '../../router';
 import { setUi } from '../../ui';
-import { run, useWorkspace } from '../../workspace';
+import { recordElsewhere, run, useWorkspace } from '../../workspace';
 import { PageIcon } from '../Sidebar';
 import { BaseView } from './BaseView';
 
@@ -73,6 +74,21 @@ export function BaseBlock({
 }) {
   const { pages } = useWorkspace();
   const { readingMode } = usePreferences();
+  const now = useRef({ source, onChange });
+  useEffect(() => {
+    now.current = { source, onChange };
+  });
+  // a change made in the menus is taken back with ctrl+z outside of the words as well, as long as the base still
+  // says what the change made of it
+  const change = (next: string) => {
+    const swap = (from: string, to: string) => () => {
+      if (now.current.source !== from) return false;
+      now.current.onChange(to);
+      return true;
+    };
+    onChange(next);
+    if (next !== source) recordElsewhere({ undo: swap(next, source), redo: swap(source, next) });
+  };
   if (!source.trim()) return null;
   const editable = self !== null && !readingMode && !isEffectivelyTrashed(pages, self);
   return (
@@ -81,7 +97,7 @@ export function BaseBlock({
         source={source}
         self={self}
         editable={editable}
-        onChange={editable ? onChange : undefined}
+        onChange={editable ? change : undefined}
         onWrite={editable ? onWrite : undefined}
       />
     </div>

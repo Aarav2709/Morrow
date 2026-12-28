@@ -156,13 +156,14 @@
 .code-block.is-base {
   margin: 12px 0 18px;
 }
-.code-block.is-base .code-split {
+.code-block.is-base:not(.hide-code) .code-split {
   display: block;
 }
 .code-block.is-base:not(.hide-code) .code-split > pre {
   margin: 0 0 8px;
 }
-.code-block.is-base .mermaid-diagram {
+.code-block.is-base .mermaid-diagram,
+.code-block.is-base:not(.hide-code) .mermaid-diagram {
   display: block;
   padding: 0;
   border: 0;

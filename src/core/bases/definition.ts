@@ -139,14 +139,18 @@ function readView(raw: unknown, index: number): ViewDefinition {
   };
 }
 
+// the first line of what the reader of yaml says is what is wrong and where, the ones after it quote the text
+export function yamlMistake(error: unknown): BaseError {
+  const [message = ''] = error instanceof Error ? error.message.split('\n') : [];
+  return new BaseError('yaml', { name: message.replace(/:$/, '') });
+}
+
 export function readDefinition(source: string): BaseDefinition {
   let raw: unknown;
   try {
     raw = parseYaml(source, { uniqueKeys: false });
   } catch (error) {
-    // the first line says what is wrong and where, the ones after it quote the text
-    const [message = ''] = error instanceof Error ? error.message.split('\n') : [];
-    throw new BaseError('yaml', { name: message.replace(/:$/, '') });
+    throw yamlMistake(error);
   }
   const top = record(raw);
   const texts = (value: unknown): Record<string, string> =>

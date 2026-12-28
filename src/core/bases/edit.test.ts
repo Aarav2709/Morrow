@@ -170,4 +170,20 @@ describe('changing a base', () => {
   it('does not touch yaml it can not read', () => {
     expect(() => editBase('views: [', (base) => base.view(0))).toThrow();
   });
+
+  it('takes a formula away with what the views have about it', () => {
+    const before = BOOKS.replace('      - pages\n', '      - formula.short\n      - pages\n')
+      .replace(
+        '      - property: pages\n',
+        '      - property: formula.short\n        direction: ASC\n      - property: pages\n',
+      )
+      .replace('      note.author: 200\n', '      note.author: 200\n      formula.short: 90\n')
+      .replace(
+        '    cardSize: 180\n',
+        '    cardSize: 180\n    image: formula.short\n    groupBy: formula.short\n',
+      );
+    const after = editBase(before, (base) => base.removeFormula('short'));
+    expect(after).toBe(BOOKS.replace('formulas:\n  short: pages < 300\n', ''));
+    expect(readDefinition(after).views.map((view) => view.groupBy)).toEqual([null, null]);
+  });
 });
