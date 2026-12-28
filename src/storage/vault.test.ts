@@ -197,6 +197,23 @@ describe('opening a folder of markdown files', () => {
     await session.close();
   });
 
+  it('keeps what a file has under a name Morrow uses for something else', async () => {
+    const head = '---\ncover: https://a.example/dune.jpg\nkind: film\ntitle: 1984\ntags:\nrating: 5\n---\n';
+    const vault = new MemoryVault({ 'Dune.md': `${head}One\n` });
+    const session = await open(vault);
+    const id = idOf(session, 'Dune');
+    expect(session.getState().pages[id]!.cover).toBeNull();
+    await run(session, { type: 'page.setDoc', id, doc: doc('Two'), now: 5 });
+    expect(vault.text('Dune.md')).toBe(`${head}Two\n`);
+    // a value of Morrow's own takes its place, and does not bring it back when that is taken off again
+    await run(session, { type: 'page.setCover', id, cover: 'gradient-3', now: 6 });
+    expect(vault.text('Dune.md')).toContain('cover: gradient-3\nkind: film\ntitle: 1984\n');
+    await run(session, { type: 'page.setCover', id, cover: null, now: 7 });
+    expect(vault.text('Dune.md')).not.toContain('cover');
+    expect(vault.text('Dune.md')).toContain('kind: film\n');
+    await session.close();
+  });
+
   it('changes only the frontmatter when only an icon or tags change', async () => {
     const vault = new MemoryVault(OBSIDIAN);
     const session = await open(vault);

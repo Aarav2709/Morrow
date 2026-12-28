@@ -54,6 +54,9 @@ export interface PageSource {
   body: string | null;
   // other names the page answers to in [[links]], from obsidian's aliases property
   aliases: string[];
+  // what the file has under a name morrow gives a meaning to, but means otherwise there: a web address as cover,
+  // a kind of film. it goes back as it was until morrow has a value of its own for that name
+  unread: Record<string, unknown>;
 }
 
 export interface ReadPage {
@@ -89,13 +92,25 @@ export function readPageText(text: string): ReadPage {
   )
     .filter((alias): alias is string => typeof alias === 'string' && alias.trim().length > 0)
     .map((alias) => alias.trim());
+  const cover = validCover(data.cover);
+  const tags = readTags(data.tags ?? data.tag);
+  const database = kind === 'database' ? normalizeDatabase(data.database) : null;
+  const taken: Record<string, boolean> = {
+    title: title !== null,
+    icon: icon !== null,
+    cover: cover !== null,
+    kind: kind !== null,
+    tags: tags.length > 0,
+    tag: tags.length > 0 && (data.tags ?? null) === null,
+    database: database !== null,
+  };
   return {
     title,
     icon,
-    cover: validCover(data.cover),
+    cover,
     kind,
-    tags: readTags(data.tags ?? data.tag),
-    database: kind === 'database' ? normalizeDatabase(data.database) : null,
+    tags,
+    database,
     data,
     extra,
     source: {
@@ -105,6 +120,9 @@ export function readPageText(text: string): ReadPage {
       rawYaml: split.yaml,
       body: split.body,
       aliases,
+      unread: Object.fromEntries(
+        Object.entries(data).filter(([key]) => MANAGED_KEYS.has(key) && !taken[key]),
+      ),
     },
     body: split.body,
     error: split.error,
@@ -146,7 +164,8 @@ export function composeFrontmatter(
   const keyOrder = source?.keyOrder ?? [];
   // morrow's own values win over other keys of the same name
   const values = new Map<string, unknown>(managed);
-  for (const [key, value] of Object.entries(extra)) if (!values.has(key)) values.set(key, value);
+  for (const [key, value] of [...Object.entries(extra), ...Object.entries(source?.unread ?? {})])
+    if (!values.has(key)) values.set(key, value);
   // a key keeps the spelling its file already uses, so date stays date rather than turning into Date
   const spellings = new Map<string, string>();
   for (const key of keyOrder) if (!spellings.has(key.toLowerCase())) spellings.set(key.toLowerCase(), key);

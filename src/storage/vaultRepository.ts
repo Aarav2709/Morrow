@@ -492,6 +492,8 @@ export class VaultRepository implements WorkspaceRepository {
         rawData: written.data,
         rawHead: written.head,
         rawYaml: written.yaml,
+        // what morrow has written over does not come back when its own value goes again
+        unread: Object.fromEntries(Object.entries(source.unread).filter(([key]) => !managed.has(key))),
       });
     }
     return text;
