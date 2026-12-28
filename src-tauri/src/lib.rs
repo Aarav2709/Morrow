@@ -1502,20 +1502,11 @@ async fn vault_reveal<R: Runtime>(app: AppHandle<R>, path: Option<String>) -> Re
 
 #[tauri::command]
 fn vault_open_file<R: Runtime>(app: AppHandle<R>, path: String) -> bool {
-    if !vault::openable(&path) {
-        return false;
-    }
-    let Some(absolute) = vault::file_path(&path) else {
-        return false;
-    };
-    app.opener()
-        .open_path(absolute.to_string_lossy(), None::<&str>)
-        .is_ok()
+    open_or_reveal(&app, vault::file_action(&path))
 }
 
-#[tauri::command]
-fn vault_open_link<R: Runtime>(app: AppHandle<R>, href: String, page_path: Option<String>) -> bool {
-    match vault::local_link(&href, page_path.as_deref()) {
+fn open_or_reveal<R: Runtime>(app: &AppHandle<R>, action: Option<vault::LinkAction>) -> bool {
+    match action {
         Some(vault::LinkAction::Open(path)) => app
             .opener()
             .open_path(path.to_string_lossy(), None::<&str>)
@@ -1523,6 +1514,11 @@ fn vault_open_link<R: Runtime>(app: AppHandle<R>, href: String, page_path: Optio
         Some(vault::LinkAction::Reveal(path)) => app.opener().reveal_item_in_dir(path).is_ok(),
         None => false,
     }
+}
+
+#[tauri::command]
+fn vault_open_link<R: Runtime>(app: AppHandle<R>, href: String, page_path: Option<String>) -> bool {
+    open_or_reveal(&app, vault::local_link(&href, page_path.as_deref()))
 }
 
 // a picture the way it is seen. a photo taken with the phone on its side only says so, its pixels lie down

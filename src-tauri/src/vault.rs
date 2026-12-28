@@ -1330,8 +1330,8 @@ pub fn openable(path: &str) -> bool {
     )
 }
 
-// documents a link in a page can open straight away. anything else, a program above all, is only shown in
-// its folder, so a link can never run something
+// documents that open straight away, from a link in a page as well. anything else, a program above all, is only
+// shown in its folder, so nothing in a vault can ever run
 fn openable_document(path: &str) -> bool {
     matches!(
         extension(path).as_str(),
@@ -1362,9 +1362,26 @@ fn openable_document(path: &str) -> bool {
     )
 }
 
+#[derive(Debug, PartialEq)]
 pub enum LinkAction {
     Open(PathBuf),
     Reveal(PathBuf),
+}
+
+// how something on the computer is opened, None when it is not there
+fn action_for(target: PathBuf) -> Option<LinkAction> {
+    let info = fs::metadata(&target).ok()?;
+    let text = target.to_string_lossy();
+    if info.is_dir() || openable(&text) || openable_document(&text) {
+        Some(LinkAction::Open(target))
+    } else {
+        Some(LinkAction::Reveal(target))
+    }
+}
+
+// how a file of the vault is opened, the way a link to it would
+pub fn file_action(relative: &str) -> Option<LinkAction> {
+    action_for(file_path(relative)?)
 }
 
 // a link to a file or folder on the computer: file:// addresses, paths from the home folder or a drive, and
@@ -1397,13 +1414,7 @@ pub fn local_link(href: &str, page_path: Option<&str>) -> Option<LinkAction> {
             normalize(&from.join(decoded))
         }
     };
-    let info = fs::metadata(&target).ok()?;
-    let text = target.to_string_lossy();
-    if info.is_dir() || openable(&text) || openable_document(&text) {
-        Some(LinkAction::Open(target))
-    } else {
-        Some(LinkAction::Reveal(target))
-    }
+    action_for(target)
 }
 
 // the absolute path of a vault file for the file protocol, None when it is outside the vault
@@ -1664,6 +1675,27 @@ mod tests {
         assert_eq!(clean_icon(&"x".repeat(MAX_ICON + 1)), None);
         assert_eq!(clean_icon("a\nb"), None);
         assert_eq!(icon_in(&json!({ "icon": 3 })), None);
+    }
+
+    #[test]
+    fn documents_open_and_programs_are_only_shown() {
+        let place = std::env::temp_dir().join(format!("morrow-opened-{}", std::process::id()));
+        fs::create_dir_all(&place).unwrap();
+        let made = |name: &str| {
+            let path = place.join(name);
+            fs::write(&path, "").unwrap();
+            path
+        };
+        for name in ["Plan.docx", "notes.TXT", "photo.jpg"] {
+            let path = made(name);
+            assert_eq!(action_for(path.clone()), Some(LinkAction::Open(path)));
+        }
+        for name in ["setup.exe", "run.bat", "page.lnk", "nothing"] {
+            let path = made(name);
+            assert_eq!(action_for(path.clone()), Some(LinkAction::Reveal(path)));
+        }
+        assert_eq!(action_for(place.join("gone.pdf")), None);
+        fs::remove_dir_all(&place).unwrap();
     }
 
     #[test]
