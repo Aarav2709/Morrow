@@ -96,6 +96,9 @@ export type Palette = (typeof PALETTES)[number];
 // how much of its colour a tag shows
 export const TAG_STYLES = ['soft', 'filled', 'outlined'] as const;
 export type TagStyle = (typeof TAG_STYLES)[number];
+// how the files of the vault are shown: as cards of a size, or a line for each
+export const FILES_LAYOUTS = ['large', 'medium', 'small', 'list'] as const;
+export type FilesLayout = (typeof FILES_LAYOUTS)[number];
 export const TEXT_SCALES = [0.9, 1, 1.1, 1.25] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
 export type Accent = (typeof ACCENTS)[number];
@@ -236,6 +239,7 @@ export interface Preferences {
   sidebarOrder: SidebarItem[];
   // what home shows, in order, see homeLayout
   home: HomeBlock[];
+  filesLayout: FilesLayout;
   // whether the links at the top and at the bottom are a row of icons rather than a list with their names
   sidebarIcons: { top: boolean; bottom: boolean };
   // plugins in a vault only run on a computer where this was turned on
@@ -364,6 +368,7 @@ const defaults: Preferences = {
   sidebarOrder: [...SIDEBAR_GROUPS.top, ...SIDEBAR_GROUPS.sections, ...SIDEBAR_GROUPS.bottom],
   sidebarIcons: { top: false, bottom: false },
   home: [...HOME_START],
+  filesLayout: 'medium',
   plugins: false,
   lastColor: null,
   shortcuts: {},
@@ -632,6 +637,7 @@ function read(): Preferences {
         : [],
       sidebarOrder: readSidebarOrder(parsed.sidebarOrder),
       home: readHome(parsed.home),
+      filesLayout: FILES_LAYOUTS.find((layout) => layout === parsed.filesLayout) ?? 'medium',
       sidebarIcons: {
         top: parsed.sidebarIcons?.top === true,
         bottom: parsed.sidebarIcons?.bottom === true,

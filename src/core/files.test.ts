@@ -155,7 +155,7 @@ describe('files of a vault', () => {
     const before = vault();
     const old = { id: 'attachments/a.png', name: 'a.png', size: 1 };
     const file = { id: 'attachments/new one.png', name: 'new one.png', size: 9 };
-    const change = replaceFile(before, (id) => id === old.id, file, 5);
+    const change = replaceFile(before, old, (id) => id === old.id, file, 5);
     expect([...change.pages].sort()).toEqual(['board', 'covered', 'row', 'words']);
     const after = run(before, ...change.commands);
     for (const id of change.pages) {
@@ -169,8 +169,7 @@ describe('files of a vault', () => {
     expect(other).toEqual(before.docs.words!.content![3]);
     // a row keeps the order of its files
     expect(after.pages.row!.properties.f).toEqual(['attachments/b.png', file.id]);
-    const back = replaceFile(after, (id) => id === file.id, old, 6, new Set(change.pages));
-    const undone = run(after, ...back.commands);
+    const undone = run(after, ...change.undo(after, 6));
     expect(undone.docs).toEqual(before.docs);
     expect(undone.pages.covered!.cover).toBe(old.id);
     expect(undone.pages.row!.properties).toEqual(before.pages.row!.properties);
@@ -179,9 +178,37 @@ describe('files of a vault', () => {
   it('gives an attachment the name and size of the file that takes its place', () => {
     const state = vault();
     const file = { id: 'attachments/plan 2.pdf', name: 'plan 2.pdf', size: 77 };
-    const { commands } = replaceFile(state, (id) => id === 'attachments/plan.pdf', file, 5);
+    const old = { id: 'attachments/plan.pdf', name: 'plan.pdf', size: 5 };
+    const { commands } = replaceFile(state, old, (id) => id === old.id, file, 5);
     const after = run(state, ...commands);
     expect(after.docs.words!.content!.at(-1)!.attrs).toEqual({ fileId: file.id, name: file.name, size: 77 });
+  });
+
+  it('takes a replacing back without touching the places the other file had already', () => {
+    const before = vault();
+    const old = { id: 'attachments/a.png', name: 'a.png', size: 1 };
+    // the page of words and the row show this one too
+    const file = { id: 'attachments/b.png', name: 'b.png', size: 2 };
+    const change = replaceFile(before, old, (id) => id === old.id, file, 5);
+    const after = run(before, ...change.commands);
+    expect(after.pages.row!.properties.f).toEqual(['attachments/b.png']);
+    const undone = run(after, ...change.undo(after, 6));
+    expect(undone.docs).toEqual(before.docs);
+    expect(undone.pages.row!.properties).toEqual(before.pages.row!.properties);
+    // a page written on since keeps what was written
+    const more = { type: 'paragraph', content: [{ type: 'text', text: 'More' }] };
+    const written = (id: string): Command => ({
+      type: 'page.setDoc',
+      id,
+      doc: doc(...after.docs[id]!.content!, more),
+      now: 7,
+    });
+    const since = run(after, written('words'), written('board'));
+    const back = run(since, ...change.undo(since, 8));
+    expect(back.docs.words).toEqual(since.docs.words);
+    expect(filesOnPage(back, 'board')).toEqual([old.id]);
+    expect(back.docs.board!.content!.at(-1)).toEqual(more);
+    expect(back.pages.covered!.cover).toBe(old.id);
   });
 
   it('keeps the words somebody wrote about a picture, and changes nothing for a file nobody uses', () => {
@@ -195,16 +222,11 @@ describe('files of a vault', () => {
       now: 1,
       doc: doc(image('a.png', { alt: 'Our garden' })),
     });
-    const { commands } = replaceFile(
-      state,
-      (id) => id === 'a.png',
-      { id: 'b.png', name: 'b.png', size: 1 },
-      2,
-    );
+    const named = (id: string) => ({ id, name: id, size: 1 });
+    const { commands } = replaceFile(state, named('a.png'), (id) => id === 'a.png', named('b.png'), 2);
     expect(run(state, ...commands).docs.p!.content![0]!.attrs!.alt).toBe('Our garden');
-    expect(replaceFile(state, (id) => id === 'z.png', { id: 'b.png', name: 'b.png', size: 1 }, 2)).toEqual({
-      pages: [],
-      commands: [],
-    });
+    const none = replaceFile(state, named('z.png'), (id) => id === 'z.png', named('b.png'), 2);
+    expect(none).toMatchObject({ pages: [], commands: [] });
+    expect(none.undo(state, 3)).toEqual([]);
   });
 });

@@ -1,83 +1,134 @@
 import {
   ExternalLink,
-  FileText,
+  FilePlus,
   FolderOpen,
-  Image as ImageIcon,
-  Music,
+  Grid2x2,
+  Grid3x3,
+  LayoutGrid,
+  List,
+  MoreHorizontal,
   Paperclip,
+  Replace,
+  Search,
   Trash2,
-  Video,
+  Upload,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { filesOnPage } from '../../core/files';
+import type { LucideIcon } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { fileKind } from '../../core/files';
 import { displayTitle } from '../../core/model';
 import type { FileMeta, PageMeta } from '../../core/model';
-import { livePages } from '../../core/tree';
+import { pointerPlace, showContextMenu } from '../contextMenu';
 import { dragFiles } from '../fileDrag';
-import { t } from '../i18n';
-import { fileUrl, formatBytes } from '../platform/attachments';
+import { useTranslation } from '../i18n';
+import type { TranslationKey } from '../i18n';
+import { deleteFile, putFilesOn, replaceEverywhere, takesFiles } from '../operations';
+import { storeFiles } from '../platform/attachments';
 import { desktop } from '../platform/desktop';
+import { pickFiles } from '../platform/files';
+import { FILES_LAYOUTS, setPreferences, usePreferences } from '../platform/preferences';
+import type { FilesLayout } from '../platform/preferences';
 import { openPage } from '../router';
-import { confirmAction, toast } from '../ui';
-import { getSession, useWorkspace } from '../workspace';
-import { relativeTime, useShowMore } from './primitives';
+import { openDialog, toast } from '../ui';
+import { getState } from '../workspace';
+import {
+  FileFace,
+  fileInfo,
+  FileKinds,
+  matchingFiles,
+  useFileDrop,
+  useFileUses,
+  useVaultFiles,
+} from './FileParts';
+import type { ShownFiles } from './FileParts';
+import { fileEntries, openStoredFile, showFile } from './FileViewer';
+import type { MenuEntry } from './Menu';
+import { pageOptions } from './PageChoice';
+import { useShowMore } from './primitives';
+import { SearchPicker } from './SearchPicker';
 import { TopBar } from './TopBar';
 
-type Kind = 'all' | 'pictures' | 'media' | 'documents' | 'unused';
+const LAYOUTS: Record<FilesLayout, [LucideIcon, TranslationKey]> = {
+  large: [Grid2x2, 'files.large'],
+  medium: [LayoutGrid, 'files.medium'],
+  small: [Grid3x3, 'files.small'],
+  list: [List, 'files.list'],
+};
+// how many pages a card names, the rest are in a menu
+const NAMED = 3;
+type MenuClick = Parameters<typeof showContextMenu>[0];
+// a menu from a button opens under it
+const under = (button: HTMLElement): MenuClick => {
+  const { left, bottom } = button.getBoundingClientRect();
+  return { clientX: left, clientY: bottom + 4, preventDefault: () => {} };
+};
 
-const kindOf = (file: FileMeta): Exclude<Kind, 'all' | 'unused'> =>
-  file.type.startsWith('image/')
-    ? 'pictures'
-    : file.type.startsWith('audio/') || file.type.startsWith('video/')
-      ? 'media'
-      : 'documents';
-
-// every file in the vault's attachments folder, with the pages that use it
+// every file in the vault's attachments folders, with the pages that use it
 export function FilesView() {
-  const state = useWorkspace();
-  const [files, setFiles] = useState<FileMeta[] | null>(null);
-  const [kind, setKind] = useState<Kind>('all');
-  // read again when pages change, and when a file arrives or goes, deleted in the vault folder or from here
-  const [listed, setListed] = useState(0);
-  useEffect(() => getSession().onFilesChange(() => setListed((count) => count + 1)), []);
-  useEffect(() => {
-    let live = true;
-    void getSession()
-      .listFiles()
-      .catch(() => [])
-      .then((list) => live && setFiles([...list].sort((a, b) => b.createdAt - a.createdAt)));
-    return () => {
-      live = false;
-    };
-  }, [state.docs, state.pages, listed]);
-  const usedBy = useMemo(() => {
-    const map = new Map<string, PageMeta[]>();
-    for (const page of livePages(state.pages)) {
-      // by where each file is now, its folder may have been renamed with a page
-      for (const fileId of new Set(filesOnPage(state, page.id))) {
-        const id = getSession().currentFileId(fileId);
-        map.set(id, [...(map.get(id) ?? []), page]);
-      }
-    }
-    return map;
-  }, [state]);
-  const shownFiles = useMemo(
-    () =>
-      (files ?? []).filter((file) =>
-        kind === 'all' ? true : kind === 'unused' ? !usedBy.has(file.id) : kindOf(file) === kind,
-      ),
-    [files, kind, usedBy],
+  const { t, tp } = useTranslation();
+  const { filesLayout, readingMode } = usePreferences();
+  const files = useVaultFiles();
+  const uses = useFileUses(true);
+  const [kind, setKind] = useState<ShownFiles>('all');
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState<{ done: number; all: number } | null>(null);
+  // the file a page is being picked for, and where its list of pages opens
+  const [placing, setPlacing] = useState<{ file: FileMeta; at: DOMRect } | null>(null);
+  const view = useRef<HTMLDivElement>(null);
+
+  const found = useMemo(() => matchingFiles(files ?? [], kind, query, uses), [files, kind, query, uses]);
+  const { shown, more } = useShowMore(found, 60);
+
+  const add = async (added: File[]) => {
+    if (added.length === 0) return;
+    setAdding({ done: 0, all: added.length });
+    const stored = await storeFiles(added, null, (done) => setAdding({ done, all: added.length }));
+    setAdding(null);
+    if (stored.length === 0) return;
+    // the new ones are the first of all, whatever was looked for before
+    setKind('all');
+    setQuery('');
+    toast(tp('files.added', stored.length));
+  };
+  const over = useFileDrop(view, (added) => void add(added));
+
+  const preview = (file: FileMeta) =>
+    showFile(
+      file.id,
+      shown.map(({ id }) => id),
+      !readingMode,
+    );
+  const entries = (file: FileMeta, at: DOMRect): MenuEntry[] => {
+    const pages = uses.get(file.id) ?? [];
+    return [
+      ...fileEntries(file.id, () => preview(file)),
+      { separator: true },
+      { label: t('files.addToPage'), icon: FilePlus, onSelect: () => setPlacing({ file, at }) },
+      ...(pages.length > 0
+        ? [{ label: t('files.replace'), icon: Replace, onSelect: () => replace(file, pages) }]
+        : [
+            { separator: true as const },
+            { label: t('files.delete'), icon: Trash2, danger: true, onSelect: () => void deleteFile(file) },
+          ]),
+    ];
+  };
+  const replace = (file: FileMeta, pages: PageMeta[]) =>
+    openDialog({
+      kind: 'files',
+      title: t('files.replaceTitle', { name: file.name }),
+      pictures: fileKind(file) === 'pictures',
+      without: file.id,
+      pageId: pages[0]?.id ?? null,
+      onPick: ([next]) => next && replaceEverywhere(file, next),
+    });
+  const pagesFor = useMemo(
+    () => (placing ? pageOptions(getState().pages, (page) => takesFiles(page.id)) : []),
+    [placing],
   );
-  const { shown, more } = useShowMore(shownFiles, 60);
-  const kinds: Array<[Kind, string]> = [
-    ['all', t('files.all')],
-    ['pictures', t('files.pictures')],
-    ['media', t('files.media')],
-    ['documents', t('files.documents')],
-    ['unused', t('files.unused')],
-  ];
+  const closePlacing = useCallback(() => setPlacing(null), []);
+
   return (
-    <div className="view">
+    <div ref={view} className={`view files-view${over ? ' is-over' : ''}`}>
       <TopBar>
         <span className="topbar-title">{t('files.title')}</span>
       </TopBar>
@@ -86,141 +137,213 @@ export function FilesView() {
           <header className="collection-header">
             <h1>{t('files.title')}</h1>
             <p className="muted">{t('files.subtitle')}</p>
-            <div className="segmented" role="radiogroup" aria-label={t('files.title')}>
-              {kinds.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={kind === value}
-                  className={kind === value ? 'is-active' : ''}
-                  onClick={() => setKind(value)}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="collection-bar">
+              <label className="search-field">
+                <Search size={18} strokeWidth={1.75} />
+                <input
+                  type="search"
+                  placeholder={t('files.search')}
+                  aria-label={t('files.search')}
+                  value={query}
+                  spellCheck={false}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
+                />
+              </label>
+              <button
+                type="button"
+                className="button primary"
+                disabled={adding !== null}
+                onClick={() => void pickFiles('', true).then(add)}
+              >
+                <Upload size={15} />
+                {/* a handful is there before a number could be read */}
+                {adding && adding.all > 8 ? t('files.adding', adding) : t('files.addFiles')}
+              </button>
+            </div>
+            <div className="files-tools">
+              <FileKinds value={kind} onChange={setKind} />
+              <div className="segmented has-icons" role="radiogroup" aria-label={t('files.layout')}>
+                {FILES_LAYOUTS.map((layout) => {
+                  const [Icon, label] = LAYOUTS[layout];
+                  return (
+                    <button
+                      key={layout}
+                      type="button"
+                      role="radio"
+                      aria-checked={filesLayout === layout}
+                      aria-label={t(label)}
+                      title={t(label)}
+                      className={filesLayout === layout ? 'is-active' : ''}
+                      onClick={() => setPreferences({ filesLayout: layout })}
+                    >
+                      <Icon size={15} />
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </header>
-          {files !== null && shownFiles.length === 0 ? (
+          {files !== null && found.length === 0 ? (
             <div className="empty-state compact">
               <Paperclip size={24} strokeWidth={1.5} />
-              <p>{t('files.empty')}</p>
+              <p>{t(files.length > 0 ? 'files.noMatch' : 'files.emptyAdd')}</p>
             </div>
           ) : (
-            <ul className="file-grid">
+            <ul className={`file-grid is-${filesLayout}`}>
               {shown.map((file) => (
-                <FileCard key={file.id} file={file} pages={usedBy.get(file.id) ?? []} />
+                <FileCard
+                  key={file.id}
+                  file={file}
+                  pages={uses.get(file.id) ?? []}
+                  onShow={() => preview(file)}
+                  onDelete={() => void deleteFile(file)}
+                  onMenu={(event) =>
+                    showContextMenu(
+                      event,
+                      t('database.fileOptions', { name: file.name }),
+                      entries(file, pointerPlace(event)),
+                    )
+                  }
+                />
               ))}
             </ul>
           )}
           {more}
         </div>
       </div>
+      {placing && (
+        <SearchPicker
+          anchor={placing.at}
+          label={t('files.addToPage')}
+          placeholder={t('dialogs.move.placeholder')}
+          value=""
+          options={pagesFor}
+          onPick={(id) => void putFilesOn(id, [placing.file])}
+          onClose={closePlacing}
+        />
+      )}
     </div>
   );
 }
 
-function FileCard({ file, pages }: { file: FileMeta; pages: PageMeta[] }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const picture = file.type.startsWith('image/');
-  useEffect(() => {
-    if (picture) void fileUrl(file.id).then(setUrl);
-  }, [file.id, picture]);
+function FileCard({
+  file,
+  pages,
+  onShow,
+  onDelete,
+  onMenu,
+}: {
+  file: FileMeta;
+  pages: PageMeta[];
+  onShow: () => void;
+  onDelete: () => void;
+  onMenu: (event: MenuClick) => void;
+}) {
+  const { t, tp } = useTranslation();
   const vault = desktop?.vault;
+  const open = (page: PageMeta) => openPage(page.id, null, `file:${file.id}`);
   return (
-    <li className="file-card" draggable onDragStart={(event) => dragFiles(event.dataTransfer, [file])}>
+    <li
+      className="file-card"
+      draggable
+      onDragStart={(event) => dragFiles(event.dataTransfer, [file])}
+      onContextMenu={(event) => {
+        // the name of a page has that page's menu
+        if (!(event.target as Element).closest('[data-page-id]')) onMenu(event);
+      }}
+    >
       <button
         type="button"
         className="file-card-preview"
-        title={t('editor.openInDefaultApp')}
-        onClick={() => void vault?.openFile(file.id)}
-        disabled={!vault}
+        aria-label={t('database.previewFileAria', { name: file.name })}
+        onClick={onShow}
       >
-        {picture && url ? (
-          <img src={url} alt="" loading="lazy" draggable={false} />
-        ) : (
-          <FileKindIcon file={file} />
-        )}
+        <FileFace file={file} />
       </button>
       <div className="file-card-body">
         <span className="file-card-name" title={file.name}>
           {file.name}
         </span>
-        <span className="muted small">
-          {formatBytes(file.size)} · {relativeTime(file.createdAt)}
-        </span>
+        <span className="file-card-info muted small">{fileInfo(file)}</span>
         <span className="file-card-pages">
-          {pages.length === 0 ? (
-            <span className="muted small">{t('files.notUsed')}</span>
-          ) : (
-            pages.slice(0, 3).map((page) => (
-              <button
-                key={page.id}
-                type="button"
-                className="link-button small"
-                data-page-id={page.id}
-                onClick={() => openPage(page.id, null, `file:${file.id}`)}
-              >
-                {displayTitle(page)}
-              </button>
-            ))
+          {pages.length === 0 && <span className="muted small">{t('files.notUsed')}</span>}
+          {pages.slice(0, NAMED).map((page) => (
+            <button
+              key={page.id}
+              type="button"
+              className="link-button small"
+              data-page-id={page.id}
+              onClick={() => open(page)}
+            >
+              {displayTitle(page)}
+            </button>
+          ))}
+          {pages.length > NAMED && (
+            <button
+              type="button"
+              className="link-button small"
+              aria-label={tp('files.morePages', pages.length - NAMED)}
+              title={tp('files.morePages', pages.length - NAMED)}
+              onClick={(event) =>
+                showContextMenu(
+                  under(event.currentTarget),
+                  file.name,
+                  pages.map((page) => ({ label: displayTitle(page), onSelect: () => open(page) })),
+                )
+              }
+            >
+              +{pages.length - NAMED}
+            </button>
           )}
         </span>
       </div>
-      {vault && (
-        <div className="file-card-actions">
-          <button
-            type="button"
-            className="icon-button small"
-            aria-label={t('editor.openInDefaultApp')}
-            title={t('editor.openInDefaultApp')}
-            onClick={() => void vault.openFile(file.id)}
-          >
-            <ExternalLink size={14} />
-          </button>
-          <button
-            type="button"
-            className="icon-button small"
-            aria-label={t('pageMenu.showInFolder')}
-            title={t('pageMenu.showInFolder')}
-            onClick={() => void vault.reveal(file.id)}
-          >
-            <FolderOpen size={14} />
-          </button>
-          {/* a file no page uses can be deleted right here */}
-          {pages.length === 0 && (
+      <div className="file-card-actions">
+        {vault && (
+          <>
             <button
               type="button"
               className="icon-button small"
-              aria-label={t('files.delete')}
-              title={t('files.delete')}
-              onClick={() =>
-                confirmAction({
-                  title: t('files.deleteTitle', { name: file.name }),
-                  body: t('files.deleteBody'),
-                  confirmLabel: t('files.delete'),
-                  danger: true,
-                  onConfirm: () =>
-                    void getSession()
-                      .deleteFiles([file.id])
-                      .catch(() => toast(t('files.deleteFailed'), { tone: 'error' })),
-                })
-              }
+              aria-label={t('editor.openInDefaultApp')}
+              title={t('editor.openInDefaultApp')}
+              onClick={() => openStoredFile(file.id)}
             >
-              <Trash2 size={14} />
+              <ExternalLink size={14} />
             </button>
-          )}
-        </div>
-      )}
+            <button
+              type="button"
+              className="icon-button small"
+              aria-label={t('pageMenu.showInFolder')}
+              title={t('pageMenu.showInFolder')}
+              onClick={() => void vault.reveal(file.id)}
+            >
+              <FolderOpen size={14} />
+            </button>
+          </>
+        )}
+        {/* a file no page uses can be deleted right here */}
+        {pages.length === 0 && (
+          <button
+            type="button"
+            className="icon-button small"
+            aria-label={t('files.delete')}
+            title={t('files.delete')}
+            onClick={onDelete}
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="icon-button small"
+          aria-label={t('database.fileOptions', { name: file.name })}
+          title={t('database.fileOptions', { name: file.name })}
+          aria-haspopup="menu"
+          onClick={(event) => onMenu(under(event.currentTarget))}
+        >
+          <MoreHorizontal size={14} />
+        </button>
+      </div>
     </li>
   );
-}
-
-function FileKindIcon({ file }: { file: FileMeta }) {
-  const props = { size: 28, strokeWidth: 1.5 };
-  if (file.type.startsWith('image/')) return <ImageIcon {...props} />;
-  if (file.type.startsWith('audio/')) return <Music {...props} />;
-  if (file.type.startsWith('video/')) return <Video {...props} />;
-  if (file.type === 'application/pdf' || file.type.startsWith('text/')) return <FileText {...props} />;
-  return <Paperclip {...props} />;
 }

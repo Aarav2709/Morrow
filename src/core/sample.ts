@@ -543,6 +543,10 @@ export function sampleCommands(newId: () => PageId, now: number): Command[] {
             'Everything you add is copied into an attachments folder inside your vault, so it travels with your notes.',
           ],
           [
+            b('Files'),
+            ' in the sidebar lists them all, with the pages that use each. Drop new ones there to add many at once, drag one onto a page in the sidebar, or right-click it to replace it everywhere.',
+          ],
+          [
             'Pictures from the web only load when you click ',
             b('Load image'),
             ', so opening a page never contacts anyone.',

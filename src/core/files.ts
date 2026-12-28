@@ -2,7 +2,7 @@
 import type { Command } from './commands';
 import { fileIdsInProperties, fileList, fileName, findDatabaseOf } from './database';
 import { fileIdsInDoc, isBlankBlock, mapFiles } from './doc';
-import type { DocNode, FileId, FileMeta, PageId, PropValue, WorkspaceState } from './model';
+import type { DocNode, FileId, FileMeta, PageId, WorkspaceState } from './model';
 
 export type FileKind = 'pictures' | 'media' | 'documents';
 
@@ -68,40 +68,74 @@ export function writtenAlt(alt: unknown, fileId: unknown): string {
   return [name, stem, stem.replace(/(-cropped)?( \d+)?$/, '')].includes(words) ? '' : words;
 }
 
-// what changes when one file takes the place of another everywhere it is used, or on the given pages only.
-// `is` says whether a page means the old file, which may have moved since the page was read
+type File = Pick<FileMeta, 'id' | 'name' | 'size'>;
+
+// a page's words with one file in place of another. words somebody wrote about a picture stay, a name shown for
+// want of them is the new file's
+const withFile = (doc: DocNode, is: (id: FileId) => boolean, file: File): DocNode =>
+  mapFiles(
+    doc,
+    (id) => (is(id) ? file.id : null),
+    ({ type, attrs }) =>
+      type === 'fileAttachment'
+        ? { name: file.name, size: file.size || null }
+        : writtenAlt(attrs?.alt, attrs?.fileId) || !attrs?.alt
+          ? {}
+          : { alt: withoutExtension(file.name) },
+  );
+
+const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+
+// what changes when one file takes the place of another everywhere it is used, and what takes that back. `is` says
+// whether a page means the old file, which may have moved since the page was read
 export function replaceFile(
   state: WorkspaceState,
+  old: File,
   is: (id: FileId) => boolean,
-  file: Pick<FileMeta, 'id' | 'name' | 'size'>,
+  file: File,
   now: number,
-  only?: ReadonlySet<PageId>,
-): { pages: PageId[]; commands: Command[] } {
-  const at = (id: string) => (is(id) ? file.id : null);
-  // words somebody wrote about a picture stay, a name shown for want of them is the new file's
-  const also = ({ type, attrs }: DocNode) =>
-    type === 'fileAttachment'
-      ? { name: file.name, size: file.size }
-      : writtenAlt(attrs?.alt, attrs?.fileId) || !attrs?.alt
-        ? {}
-        : { alt: withoutExtension(file.name) };
+): { pages: PageId[]; commands: Command[]; undo: (state: WorkspaceState, now: number) => Command[] } {
   const commands: Command[] = [];
   const pages: PageId[] = [];
+  const back: Array<(state: WorkspaceState, now: number) => Command | null> = [];
   for (const page of Object.values(state.pages)) {
-    const { id } = page;
-    if (only && !only.has(id)) continue;
+    const { id, cover } = page;
     const before = commands.length;
     const doc = state.docs[id];
-    if (doc && fileIdsInDoc(doc).some(is))
-      commands.push({ type: 'page.setDoc', id, doc: mapFiles(doc, at, also), now });
-    if (page.cover && is(page.cover)) commands.push({ type: 'page.setCover', id, cover: file.id, now });
-    const values: Record<string, PropValue> = {};
+    const used = doc ? fileIdsInDoc(doc) : [];
+    if (doc && used.some(is)) {
+      const next = withFile(doc, is, file);
+      commands.push({ type: 'page.setDoc', id, doc: next, now });
+      back.push((current, time) => {
+        const written = current.docs[id];
+        if (!written) return null;
+        // written on since, the files are put back where that can't be mistaken for the other one's own place
+        const isNew = (other: FileId) => other === file.id;
+        if (!same(written, next) && used.some(isNew)) return null;
+        const doc = same(written, next) ? state.docs[id]! : withFile(written, isNew, old);
+        return { type: 'page.setDoc', id, doc, now: time };
+      });
+    }
+    if (cover && is(cover)) {
+      commands.push({ type: 'page.setCover', id, cover: file.id, now });
+      back.push((current, time) =>
+        current.pages[id]?.cover === file.id ? { type: 'page.setCover', id, cover, now: time } : null,
+      );
+    }
     for (const prop of findDatabaseOf(state, page)?.database?.properties ?? []) {
       const held = prop.type === 'files' ? fileList(page.properties[prop.id]) : [];
-      if (held.some(is)) values[prop.id] = [...new Set(held.map((path) => at(path) ?? path))];
+      if (!held.some(is)) continue;
+      const next = [...new Set(held.map((path) => (is(path) ? file.id : path)))];
+      commands.push({ type: 'page.setProperties', id, values: { [prop.id]: next }, now });
+      back.push((current, time) =>
+        same(current.pages[id]?.properties[prop.id], next)
+          ? { type: 'page.setProperties', id, values: { [prop.id]: held }, now: time }
+          : null,
+      );
     }
-    if (Object.keys(values).length > 0) commands.push({ type: 'page.setProperties', id, values, now });
     if (commands.length > before) pages.push(id);
   }
-  return { pages, commands };
+  const undo = (current: WorkspaceState, time: number) =>
+    back.flatMap((command) => command(current, time) ?? []);
+  return { pages, commands, undo };
 }

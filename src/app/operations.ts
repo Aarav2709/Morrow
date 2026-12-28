@@ -33,7 +33,7 @@ import type {
   WorkspaceState,
 } from '../core/model';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
-import { atBottom, fileBlocks, filesOnPage, withoutLast } from '../core/files';
+import { atBottom, fileBlocks, filesOnPage, replaceFile, withoutLast } from '../core/files';
 import { buildSite, commentsHtml, docToHtml, standalonePage } from '../core/site';
 import type { RenderContext } from '../core/site';
 import {
@@ -383,6 +383,44 @@ export async function putFilesOn(id: PageId, files: FileMeta[]): Promise<void> {
           );
       },
     },
+  });
+}
+
+// one file in the place of another wherever it is used. the old one stays in the vault, with no page that uses it
+export function replaceEverywhere(old: FileMeta, file: FileMeta): void {
+  commitEditors();
+  const isOld = (id: FileId) => getSession().currentFileId(id) === old.id;
+  const { pages, commands, undo } = replaceFile(getState(), old, isOld, file, Date.now());
+  if (commands.length === 0 || !runAll(commands).ok) return;
+  toast(tp('toasts.fileReplaced', pages.length, { name: old.name }), {
+    action: {
+      label: t('toasts.undo'),
+      run: () => {
+        commitEditors();
+        const back = undo(getState(), Date.now());
+        if (back.length > 0) runAll(back);
+      },
+    },
+  });
+}
+
+// asks before a file no page shows goes to the system's trash, and says what may need it still
+export async function deleteFile(file: FileMeta): Promise<void> {
+  const { pages, docs } = getState();
+  // what is on a locked page is not known
+  const locked = Object.values(pages).some((page) => page.encrypted && !docs[page.id]);
+  const kept = await usedFileIds()
+    .then((used) => used.has(file.id))
+    .catch(() => false);
+  confirmAction({
+    title: t('files.deleteTitle', { name: file.name }),
+    body: t(kept ? 'files.deleteBodyKept' : locked ? 'files.deleteBodyLocked' : 'files.deleteBody'),
+    confirmLabel: t('files.delete'),
+    danger: true,
+    onConfirm: () =>
+      void getSession()
+        .deleteFiles([file.id])
+        .catch(() => toast(t('files.deleteFailed'), { tone: 'error' })),
   });
 }
 
