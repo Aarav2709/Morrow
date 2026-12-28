@@ -9,6 +9,7 @@ import './app/styles/features.css';
 import './app/styles/color.css';
 import './app/styles/palettes.css';
 import './app/styles/blocks.css';
+import './app/styles/bases.css';
 import 'katex/dist/katex.min.css';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';

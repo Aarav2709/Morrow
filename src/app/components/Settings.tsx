@@ -152,7 +152,9 @@ const isNotFolder = (page: PageMeta) => page.kind !== 'folder';
 // the days of the journal and the templates have places of their own, and a page inside them is not in the tree
 // or is a template itself
 const holdsNewPages = (page: PageMeta, above: PageMeta[]) =>
-  page.kind !== 'canvas' && ![page, ...above].some(({ kind }) => kind === 'journal' || kind === 'templates');
+  page.kind !== 'canvas' &&
+  page.kind !== 'base' &&
+  ![page, ...above].some(({ kind }) => kind === 'journal' || kind === 'templates');
 
 function GeneralSettings() {
   const { t } = useTranslation();

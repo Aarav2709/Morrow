@@ -36,13 +36,45 @@ import { PROP_ICONS } from './propIcons';
 
 // how many rows a view shows at first: its own limit, or the default from settings once it has more rows
 // than that. 0 shows them all
-export function viewLimit(view: ViewDef, total: number, fallback: number): number {
+export function viewLimit(view: Pick<ViewDef, 'limit'>, total: number, fallback: number): number {
   if (view.limit !== undefined) return view.limit;
   return fallback > 0 && total > fallback ? fallback : 0;
 }
 
 // rows past the limit wait under a footer that shows how many there are and loads more of them, a page
-// of them at a time or all at once. the view is given all the rows too, so what it works out covers them all
+// of them at a time or all at once
+export function ShowMore<Row>({
+  rows,
+  limit,
+  children,
+}: {
+  rows: Row[];
+  // 0 shows them all
+  limit: number;
+  children: (shown: Row[]) => ReactNode;
+}) {
+  const [extra, setExtra] = useState(0);
+  const [all, setAll] = useState(false);
+  const count = !limit || all ? rows.length : Math.min(rows.length, limit + extra);
+  return (
+    <>
+      {children(count === rows.length ? rows : rows.slice(0, count))}
+      {count < rows.length && (
+        <div className="db-load-more">
+          <span className="muted small">{t('database.showingOf', { count, total: rows.length })}</span>
+          <button type="button" className="link-button small" onClick={() => setExtra(extra + limit)}>
+            {t('database.loadMore', { count: Math.min(limit, rows.length - count) })}
+          </button>
+          <button type="button" className="link-button small" onClick={() => setAll(true)}>
+            {t('database.showAll')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// a view's rows a part at a time. it is given all of them too, so what it works out covers them all
 export function Limited({
   view,
   rows,
@@ -58,25 +90,10 @@ export function Limited({
 }) {
   const { databaseLimit } = usePreferences();
   const listed = fold ? fold(rows) : rows;
-  const limit = viewLimit(view, listed.length, databaseLimit);
-  const [extra, setExtra] = useState(0);
-  const [all, setAll] = useState(false);
-  const count = !limit || all ? listed.length : Math.min(listed.length, limit + extra);
   return (
-    <>
-      {children(count === listed.length ? listed : listed.slice(0, count), rows)}
-      {count < listed.length && (
-        <div className="db-load-more">
-          <span className="muted small">{t('database.showingOf', { count, total: listed.length })}</span>
-          <button type="button" className="link-button small" onClick={() => setExtra(extra + limit)}>
-            {t('database.loadMore', { count: Math.min(limit, listed.length - count) })}
-          </button>
-          <button type="button" className="link-button small" onClick={() => setAll(true)}>
-            {t('database.showAll')}
-          </button>
-        </div>
-      )}
-    </>
+    <ShowMore rows={listed} limit={viewLimit(view, listed.length, databaseLimit)}>
+      {(shown) => children(shown, rows)}
+    </ShowMore>
   );
 }
 

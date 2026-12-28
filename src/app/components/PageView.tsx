@@ -72,6 +72,10 @@ const CanvasView = lazy(() => import('./CanvasView').then((module) => ({ default
 const DatabaseView = lazy(() =>
   import('./database/DatabaseView').then((module) => ({ default: module.DatabaseView })),
 );
+const BasePage = lazy(() => import('./bases/BasePage').then((module) => ({ default: module.BasePage })));
+const BaseSource = lazy(() =>
+  import('./bases/BaseSource').then((module) => ({ default: module.BaseSource })),
+);
 
 // focuses right away, tiptap's own focus waits a frame and fast typing would land in the title
 function focusStart(editor: Editor) {
@@ -207,7 +211,8 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
 
   const hasText = page.kind === 'database' && !isDocEmpty(doc);
   if (hasText && databaseTextFor !== id) setDatabaseTextFor(id);
-  const showText = page.kind !== 'database' || hasText || databaseTextFor === id;
+  const isBase = page.kind === 'base';
+  const showText = !isBase && (page.kind !== 'database' || hasText || databaseTextFor === id);
 
   const database = findDatabaseOf(state, page);
   // rows and pages that already show properties add more from that list instead
@@ -295,7 +300,9 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
             </button>
           </div>
         )}
-        {page.kind !== 'database' && !unreadable && outlineShown(prefs, page.id) && <Outline doc={doc} />}
+        {page.kind !== 'database' && !isBase && !unreadable && outlineShown(prefs, page.id) && (
+          <Outline doc={doc} />
+        )}
         <CoverBanner page={page} editable={!trashed && !reading} />
         <article
           className={`page font-${prefs.font} width-${prefs.pageWidths[page.id] ?? prefs.width}${page.cover ? ' has-cover' : ''}${hasSide && !unreadable ? ' has-side' : ''}`}
@@ -314,7 +321,7 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
               </button>
             </div>
           )}
-          {!trashed && (!page.icon || !page.cover || canAddProperty || canDescribe) && (
+          {!trashed && (!page.icon || (!page.cover && !isBase) || canAddProperty || canDescribe) && (
             <div className="page-header-actions">
               {!page.icon && (
                 <button
@@ -325,7 +332,7 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
                   <Smile size={14} /> {t('page.addIcon')}
                 </button>
               )}
-              {!page.cover && (
+              {!page.cover && !isBase && (
                 <button
                   type="button"
                   className="add-icon"
@@ -380,11 +387,11 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
               onDone={() => setDescribing(null)}
             />
           )}
-          {page.kind !== 'database' && (
+          {page.kind !== 'database' && !isBase && (
             <PageTags page={page} editable={!trashed && !unreadable && !reading} />
           )}
           {isTemplate && <RepeatBar page={page} editable={!trashed && !unreadable && !reading} />}
-          {!unreadable && (
+          {!unreadable && !isBase && (
             <PageProperties
               page={page}
               database={database?.database ? { id: database.id, database: database.database } : null}
@@ -404,16 +411,26 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
             <div className="banner is-error" role="alert">
               {t('page.contentUnreadable')}
             </div>
-          ) : ui.sourceMode === id && page.kind === 'page' ? (
+          ) : ui.sourceMode === id && (page.kind === 'page' || isBase) ? (
             <>
               <div className="banner source-banner" role="note">
-                <span>{t('page.editingAsMarkdown')}</span>
+                <span>{t(isBase ? 'bases.editingText' : 'page.editingAsMarkdown')}</span>
                 <button type="button" className="button small" onClick={() => setUi({ sourceMode: null })}>
-                  {t('page.backToEditor')}
+                  {t(isBase ? 'bases.backToViews' : 'page.backToEditor')}
                 </button>
               </div>
-              <SourceEditor pageId={id} doc={doc} editable={!trashed && !reading} />
+              {isBase ? (
+                <Suspense fallback={null}>
+                  <BaseSource key={id} pageId={id} editable={!trashed && !reading} />
+                </Suspense>
+              ) : (
+                <SourceEditor pageId={id} doc={doc} editable={!trashed && !reading} />
+              )}
             </>
+          ) : isBase ? (
+            <Suspense fallback={<div className="database" aria-busy="true" />}>
+              <BasePage key={id} pageId={id} editable={!trashed && !reading} />
+            </Suspense>
           ) : (
             showText && (
               <>
@@ -468,7 +485,7 @@ export function PageView({ id, find, anchor }: { id: PageId; find: string | null
               <DatabaseView page={page} editable={!trashed && !unreadable} />
             </Suspense>
           )}
-          {page.kind !== 'database' && prefs.subpagesSection !== 'hidden' && (
+          {page.kind !== 'database' && !isBase && prefs.subpagesSection !== 'hidden' && (
             <Subpages parentId={id} folded={prefs.subpagesSection === 'folded'} />
           )}
           {page.dailyDate && <MadeThisDay dailyDate={page.dailyDate} />}

@@ -529,6 +529,9 @@
 :root[data-colorful='true'] .icon-kind-database {
   color: var(--c-blue-text);
 }
+:root[data-colorful='true'] .icon-kind-base {
+  color: var(--c-cyan-text);
+}
 :root[data-colorful='true'] .icon-kind-canvas {
   color: var(--c-purple-text);
 }

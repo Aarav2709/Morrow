@@ -1649,7 +1649,7 @@ function SelectAllCheckbox({
 }
 
 // drag a column's right edge to size it, a double click goes back to the usual width
-function ColumnResizer({
+export function ColumnResizer({
   width,
   onResize,
   onDone,

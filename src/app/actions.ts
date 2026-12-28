@@ -36,6 +36,7 @@ import {
   Network,
   PenLine,
   Table2,
+  TableProperties,
   Keyboard,
   Moon,
   PanelLeft,
@@ -260,6 +261,14 @@ export const ACTIONS: Action[] = [
     icon: LayoutDashboard,
     keywords: 'whiteboard board diagram',
     run: () => createPage({ kind: 'canvas' }),
+  },
+  {
+    id: 'page.newBase',
+    label: 'New base',
+    group: 'General',
+    icon: TableProperties,
+    keywords: 'obsidian bases query view filter table cards list',
+    run: () => createPage({ kind: 'base' }),
   },
   {
     id: 'page.newMindMap',

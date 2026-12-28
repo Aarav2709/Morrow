@@ -148,7 +148,11 @@ export const CanvasPageCard = memo(function CanvasPageCard({
               </Suspense>
             ) : (
               // a database that can't be changed looks faded, which it is not while it waits to be worked on
-              <EmbeddedPage pageId={pageId} editable={page.database ? editable : editing} onEscape={onDone} />
+              <EmbeddedPage
+                pageId={pageId}
+                editable={page.database || page.kind === 'base' ? editable : editing}
+                onEscape={onDone}
+              />
             )}
           </div>
         </div>

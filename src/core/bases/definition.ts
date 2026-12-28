@@ -144,7 +144,9 @@ export function readDefinition(source: string): BaseDefinition {
   try {
     raw = parseYaml(source, { uniqueKeys: false });
   } catch (error) {
-    throw new BaseError('yaml', { name: error instanceof Error ? error.message.split('\n')[0] : '' });
+    // the first line says what is wrong and where, the ones after it quote the text
+    const [message = ''] = error instanceof Error ? error.message.split('\n') : [];
+    throw new BaseError('yaml', { name: message.replace(/:$/, '') });
   }
   const top = record(raw);
   const texts = (value: unknown): Record<string, string> =>

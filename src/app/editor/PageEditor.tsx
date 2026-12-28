@@ -71,6 +71,7 @@ import { CommentLayer } from './CommentLayer';
 import { FindBar } from './FindBar';
 import { useHasWritingBar, WritingBar } from './WritingBar';
 import { createExtensions } from './extensions';
+import { setHostPage } from './hostPage';
 import { OwnKeys } from './OwnKeys';
 import { anchorSlice, isBlockAnchor } from '../../core/anchors';
 
@@ -101,8 +102,11 @@ const EmbeddedDatabase = lazy(() =>
 const EmbeddedCanvas = lazy(() =>
   import('../components/EmbeddedCanvas').then((module) => ({ default: module.EmbeddedCanvas })),
 );
+const EmbeddedBase = lazy(() =>
+  import('../components/bases/BasePage').then((module) => ({ default: module.EmbeddedBase })),
+);
 
-// databases and canvases embed as the real thing, a database with its views, a canvas you can draw on
+// databases, bases and canvases embed as the real thing, with their views or as a canvas you can draw on
 function mountEmbed(
   id: PageId,
   hostId: PageId,
@@ -115,8 +119,9 @@ function mountEmbed(
   const page = state.pages[id];
   if (!page || id === hostId) return null;
   const canvas = page.kind === 'canvas' && !page.encrypted && !isEffectivelyTrashed(state.pages, id);
+  const base = page.kind === 'base' && !isEffectivelyTrashed(state.pages, id);
   // a block or a section of an ordinary page is a synced block, edited right where it is shown
-  if (!page.database && !canvas) {
+  if (!page.database && !canvas && !base) {
     if (!anchor || !editable || page.encrypted || isEffectivelyTrashed(state.pages, id)) return null;
     if (!state.docs[id] || !anchorSlice(state.docs[id]!, anchor)) return null;
     const host = document.createElement('div');
@@ -132,7 +137,7 @@ function mountEmbed(
         [item.name, viewName(item)].some((name) => name.toLowerCase() === wanted),
       ) ?? null)
     : null;
-  if (anchor && !view) return null;
+  if (anchor && !view && !base) return null;
   // react gets a box of its own inside the embed, so when the embed is emptied before the deferred unmount
   // below runs, react still finds its nodes where it left them
   const host = document.createElement('div');
@@ -143,6 +148,8 @@ function mountEmbed(
     <Suspense fallback={null}>
       {page.database ? (
         <EmbeddedDatabase pageId={id} editable={editable} viewId={view?.id ?? null} onPickView={setAnchor} />
+      ) : base ? (
+        <EmbeddedBase pageId={id} self={hostId} editable={editable} only={anchor} onPickView={setAnchor} />
       ) : (
         <EmbeddedCanvas pageId={id} editable={editable} />
       )}
@@ -792,6 +799,7 @@ export function PageEditor({
       },
     });
 
+    setHostPage(instance, pageId);
     instance.on('focus', () => setFocusedEditor(instance));
     const unregister = registerCommit(commit);
     setEditor(instance);

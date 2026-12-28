@@ -19,9 +19,12 @@ const EmbeddedCanvas = lazy(() =>
 const EmbeddedDatabase = lazy(() =>
   import('./database/EmbeddedDatabase').then((module) => ({ default: module.EmbeddedDatabase })),
 );
+const EmbeddedBase = lazy(() =>
+  import('./bases/BasePage').then((module) => ({ default: module.EmbeddedBase })),
+);
 
 // what is on a page, shown whole inside something else such as home, and written in right there. its title is
-// up to whatever shows it, a database and a canvas bring their own
+// up to whatever shows it, a database, a base and a canvas bring their own
 export function EmbeddedPage({
   pageId,
   editable = true,
@@ -47,11 +50,13 @@ export function EmbeddedPage({
       <p className="muted">{t('page.contentUnreadable')}</p>
     );
   const live = editable && !readingMode && !isEffectivelyTrashed(state.pages, pageId);
-  if (page.kind === 'canvas' || page.database)
+  if (page.kind === 'canvas' || page.kind === 'base' || page.database)
     return (
       <Suspense fallback={null}>
         {page.database ? (
           <EmbeddedDatabase pageId={pageId} editable={live} />
+        ) : page.kind === 'base' ? (
+          <EmbeddedBase pageId={pageId} editable={live} />
         ) : (
           <EmbeddedCanvas pageId={pageId} editable={live} />
         )}

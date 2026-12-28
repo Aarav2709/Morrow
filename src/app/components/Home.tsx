@@ -271,8 +271,9 @@ function PageLinks({ pages, icons }: { pages: PageMeta[]; icons?: boolean }) {
 
 // a page put on home, with what is on it under its name
 function PinnedPage({ page }: { page: PageMeta }) {
-  // these two show their own name with a way to open them
-  if (page.kind === 'canvas' || page.database) return <EmbeddedPage pageId={page.id} />;
+  // these show their own name with a way to open them
+  if (page.kind === 'canvas' || page.kind === 'base' || page.database)
+    return <EmbeddedPage pageId={page.id} />;
   return (
     <div className="home-page">
       <button

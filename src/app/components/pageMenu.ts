@@ -208,13 +208,15 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
   return [
     ...(page.kind === 'folder'
       ? [...newInsideEntries(pageId), { separator: true as const }]
-      : [
-          {
-            label: page.kind === 'database' ? t('pageMenu.addRow') : t('pageMenu.addSubpage'),
-            icon: Plus,
-            onSelect: () => createPage({ parentId: pageId }),
-          },
-        ]),
+      : page.kind === 'base'
+        ? []
+        : [
+            {
+              label: page.kind === 'database' ? t('pageMenu.addRow') : t('pageMenu.addSubpage'),
+              icon: Plus,
+              onSelect: () => createPage({ parentId: pageId }),
+            },
+          ]),
     { label: t('pageMenu.rename'), icon: Pencil, shortcut: 'F2', onSelect: rename },
     {
       label: page.icon ? t('pageMenu.changeIcon') : t('pageMenu.addIcon'),
@@ -313,7 +315,7 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
             },
           ]
         : []),
-      ...(page.kind === 'page' || page.kind === 'database'
+      ...(page.kind === 'page' || page.kind === 'database' || page.kind === 'base'
         ? [
             { heading: t('pageMenu.width') },
             ...PAGE_WIDTHS.map((next) => ({
@@ -330,16 +332,16 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
             { separator: true as const },
           ]
         : []),
-      ...(page.kind === 'page' && !getSession().unreadable.has(pageId)
+      ...((page.kind === 'page' || page.kind === 'base') && !getSession().unreadable.has(pageId)
         ? [
             getUi().sourceMode === pageId
               ? {
-                  label: t('pageMenu.backToEditor'),
+                  label: t(page.kind === 'base' ? 'bases.backToViews' : 'pageMenu.backToEditor'),
                   icon: FileText,
                   onSelect: () => setUi({ sourceMode: null }),
                 }
               : {
-                  label: t('pageMenu.editAsMarkdown'),
+                  label: t(page.kind === 'base' ? 'bases.editText' : 'pageMenu.editAsMarkdown'),
                   icon: FileCode2,
                   onSelect: () => setUi({ sourceMode: pageId }),
                 },

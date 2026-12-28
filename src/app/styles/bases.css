@@ -1,0 +1,274 @@
+/* obsidian's bases. they look like morrow's databases and share their styles, this is what only they have */
+
+.base-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0 0 10px;
+}
+.base-problems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+.base-problem {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+.base-problem svg {
+  vertical-align: -2px;
+}
+
+/* a value, and the ones of a list one after another */
+.base-values {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.base-link {
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.base-link:hover {
+  text-decoration-color: currentColor;
+}
+.base-link.is-missing {
+  color: var(--text-faint);
+  cursor: default;
+}
+.base-html > * {
+  margin: 0;
+}
+
+/* pictures: small in a cell, as wide as it is on a card */
+.base-thumb {
+  display: inline-block;
+  min-width: 24px;
+  height: calc(var(--row, 34px) - 6px);
+  border-radius: 4px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.base-thumb img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.base-thumb.is-empty {
+  display: none;
+}
+.is-waiting {
+  display: grid;
+  place-items: center;
+}
+.is-waiting > button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-align: left;
+}
+.is-waiting > button:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+/* ---- table */
+
+.base-table {
+  --row: 34px;
+}
+.base-table.is-medium {
+  --row: 62px;
+}
+.base-table.is-tall {
+  --row: 92px;
+}
+.base-table.is-extra {
+  --row: 152px;
+}
+.base-table td {
+  height: var(--row);
+}
+.base-table .db-totals td {
+  height: auto;
+}
+.base-table td > * {
+  max-height: var(--row);
+}
+.base-table th:last-child {
+  padding: 0;
+}
+.base-cell {
+  display: block;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.base-table.is-short .base-cell,
+.base-table.is-short .prop-select,
+.base-table.is-short .page-tags,
+.base-table.is-short .base-values {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.base-table.is-short .chip,
+.base-table.is-short .relation-chip,
+.base-table.is-short .tag-chip {
+  flex: none;
+}
+.base-table .base-cell .prop-text {
+  color: var(--text);
+  font-size: inherit;
+}
+.base-table .page-tags {
+  margin: 0;
+  padding: 0 8px;
+  overflow: hidden;
+}
+.base-table .add-tag {
+  opacity: 0;
+}
+.base-table td:hover .add-tag,
+.base-table .add-tag:focus-visible {
+  opacity: 1;
+}
+.base-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0 8px;
+  color: var(--text);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+.base-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.base-table:not(.is-short) .base-name-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.base-name:hover .base-name-text {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+/* where the base can't be changed there is nothing to click, the words stay as clear as they are */
+.base-table .db-header:disabled,
+.base-table .db-total:disabled {
+  opacity: 1;
+}
+.base-table .db-total .prop-text {
+  color: inherit;
+  font-size: inherit;
+}
+/* the tables of the text a base is in have another look */
+.prose .inline-database table.base-table {
+  table-layout: fixed;
+}
+/* and its links are underlined */
+.prose .base .base-name,
+.prose .base .relation-chip,
+.prose .base .base-card-open {
+  text-decoration: none;
+}
+.prose .base .base-link {
+  text-decoration-color: var(--border-strong);
+  text-decoration-thickness: auto;
+}
+
+/* ---- cards */
+
+.base-card {
+  position: relative;
+  color: var(--text);
+}
+/* the whole card opens its page. what is in it and leads somewhere else lies on top */
+.base-card-open {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.base-card a:not(.base-card-open),
+.base-card button:not(.base-card-open) {
+  position: relative;
+  z-index: 1;
+}
+.base-card-prop {
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.base-card-label {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+.base-card .prop-text {
+  color: var(--text);
+}
+.db-cover.is-empty {
+  background: var(--hover);
+}
+.base-board {
+  align-items: flex-start;
+}
+.base-board .db-column {
+  flex-basis: var(--column);
+}
+.base-board.has-shape .db-cover {
+  height: auto;
+  aspect-ratio: var(--shape);
+}
+.base-board.is-whole .db-cover img {
+  object-fit: contain;
+}
+
+/* ---- list */
+
+.base-list {
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.7;
+}
+.base-list.is-none {
+  padding-left: 0;
+  list-style: none;
+}
+.base-list .base-separator {
+  color: var(--text-faint);
+  white-space: pre-wrap;
+}
+.base-list .prop-text {
+  color: inherit;
+  font-size: inherit;
+}
+.base-list .formula-check {
+  display: inline-block;
+  margin: 0;
+  vertical-align: -2px;
+}

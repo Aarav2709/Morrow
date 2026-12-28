@@ -1,13 +1,8 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createExtensions } from './extensions';
 import { pressTab, turnLine } from './WritingBar';
-
-vi.mock('./bases', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
-  onPagesChange: () => () => {},
-}));
 
 let editor: Editor | null = null;
 

@@ -10,12 +10,6 @@ import { tagDecorations } from './Extras';
 import type { DecorationSet } from '@tiptap/pm/view';
 import type { SlashOptions } from './SlashCommand';
 
-// code blocks watch the vault's pages for bases, there is no vault open here
-vi.mock('./bases', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
-  onPagesChange: () => () => {},
-}));
-
 const json = (target: Editor) => target.getJSON() as DocNode;
 
 let editor: Editor | null = null;

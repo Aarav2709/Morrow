@@ -1,17 +1,12 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { docToMarkdown } from '../../core/markdown/serialize';
 import type { DocNode } from '../../core/model';
 import { moveBlock } from './BlockHandle';
 import { createExtensions } from './extensions';
 import { mediaInList } from './listMedia';
-
-vi.mock('./bases', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
-  onPagesChange: () => () => {},
-}));
 
 let editor: Editor | null = null;
 afterEach(() => {

@@ -12,10 +12,6 @@ vi.mock('../platform/desktop', async (original) => {
   const actual = await original<typeof Desktop>();
   return { ...actual, isMobile: false, desktop: { ...actual.desktop, platform: 'win32', paste } };
 });
-vi.mock('./bases', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
-  onPagesChange: () => () => {},
-}));
 
 let editor: Editor | null = null;
 

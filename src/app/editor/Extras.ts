@@ -1,10 +1,10 @@
 import type { Mermaid } from 'mermaid';
-import { createElement } from 'react';
+import { createElement, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { EmbeddedAgentButton, EmbeddedAgentChat } from '../assistant/EmbeddedAgentBlock';
 import { ButtonBlock } from './ButtonBlock';
-import { onPagesChange, renderBase } from './bases';
+import { hostPage } from './hostPage';
 import { SHOW_EVENT } from './showAround';
 import {
   Extension,
@@ -48,6 +48,10 @@ declare module '@tiptap/core' {
     };
   }
 }
+
+const BaseBlock = lazy(() =>
+  import('../components/bases/BasePage').then((module) => ({ default: module.BaseBlock })),
+);
 
 const colorAttribute = (prefix: 'text' | 'bg') => ({
   color: {
@@ -592,7 +596,7 @@ export const CodeBlock = CodeBlockLowlight.extend({
         current.attrs.language === 'mermaid' || isBase() || isPreview() || isAgentBlock() || isButton();
       let preview: ReturnType<typeof createPreviewFrame> | null = null;
       let agentRoot: Root | null = null;
-      let agentKind: 'chat' | 'button' | 'action' | null = null;
+      let agentKind: 'chat' | 'button' | 'action' | 'base' | null = null;
       const layout = () => {
         const mermaid = isMermaid();
         dom.classList.toggle('is-mermaid', mermaid);
@@ -602,18 +606,17 @@ export const CodeBlock = CodeBlockLowlight.extend({
         dom.classList.toggle('is-button-block', isButton());
         dom.classList.toggle('hide-code', mermaid && !showCode);
         diagram.hidden = !mermaid;
-        toggle.hidden = !mermaid;
+        // a base has the way to its text among its own buttons
+        toggle.hidden = !mermaid || (isBase() && !showCode);
         toggle.textContent = showCode
           ? t('editor.hideCode')
-          : isBase()
-            ? t('editor.editBase')
-            : isPreview()
-              ? t('editor.editHtml')
-              : isAgentBlock()
-                ? t('acp.editBlock')
-                : isButton()
-                  ? t('buttons.editSource')
-                  : t('editor.editDiagram');
+          : isPreview()
+            ? t('editor.editHtml')
+            : isAgentBlock()
+              ? t('acp.editBlock')
+              : isButton()
+                ? t('buttons.editSource')
+                : t('editor.editDiagram');
       };
       const draw = () => {
         if (!isMermaid()) {
@@ -652,6 +655,42 @@ export const CodeBlock = CodeBlockLowlight.extend({
               },
             }),
           );
+          return;
+        }
+        if (isBase()) {
+          if (source === drawn && agentRoot && agentKind === 'base') return;
+          if (timer) clearTimeout(timer);
+          const paint = () => {
+            drawn = source;
+            if (!agentRoot || agentKind !== 'base') {
+              agentRoot?.unmount();
+              diagram.replaceChildren();
+              agentRoot = createRoot(diagram);
+              agentKind = 'base';
+            }
+            diagram.classList.remove('is-error');
+            const block = createElement(BaseBlock, {
+              source,
+              self: hostPage(editor),
+              onChange: (text: string) => {
+                const pos = getPos();
+                const written = pos === undefined ? null : editor.state.doc.nodeAt(pos);
+                if (!editor.isEditable || pos === undefined || !written) return;
+                const words = text ? [editor.schema.text(text)] : [];
+                editor.view.dispatch(
+                  editor.state.tr.replaceWith(pos + 1, pos + 1 + written.content.size, words),
+                );
+              },
+              onWrite: () => {
+                showCode = true;
+                layout();
+              },
+            });
+            agentRoot.render(createElement(Suspense, { fallback: null }, block));
+          };
+          // what is typed is drawn once it rests, a change made in the views right away
+          if (showCode && agentKind === 'base') timer = setTimeout(paint, 350);
+          else paint();
           return;
         }
         if (isAgentBlock()) {
@@ -697,8 +736,7 @@ export const CodeBlock = CodeBlockLowlight.extend({
         preview = null;
         timer = setTimeout(() => {
           drawn = source;
-          const render = isBase() ? Promise.resolve(renderBase(source)) : renderMermaid(source);
-          void render.then((result) => {
+          void renderMermaid(source).then((result) => {
             if (drawn !== source) return;
             diagram.classList.toggle('is-error', result.error);
             if (result.error) diagram.textContent = result.html;
@@ -712,6 +750,8 @@ export const CodeBlock = CodeBlockLowlight.extend({
         layout();
       });
       diagram.addEventListener('dblclick', () => {
+        // in a base there are words to pick and values to change
+        if (isBase()) return;
         showCode = true;
         layout();
       });
@@ -736,11 +776,6 @@ export const CodeBlock = CodeBlockLowlight.extend({
         draw();
       });
       let wasPreview = isPreview();
-      const stopPages = onPagesChange(() => {
-        if (!isBase()) return;
-        drawn = '';
-        draw();
-      });
       const ours = (target: EventTarget | globalThis.Node | null) =>
         caption.owns(target) ||
         select.contains(target as globalThis.Node) ||
@@ -778,7 +813,6 @@ export const CodeBlock = CodeBlockLowlight.extend({
             setTimeout(() => root.unmount(), 0);
           }
           stopWatching();
-          stopPages();
           caption.destroy();
         },
       };

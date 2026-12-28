@@ -396,7 +396,7 @@ const isTemplate = (page: PageMeta) =>
   page.parentId !== null && page.parentId === findTemplatesPage(getState())?.id;
 
 // the kinds of value a property outside a database can hold. its type is the shape of its value
-type ExtraType = 'text' | 'number' | 'select' | 'multiSelect' | 'date' | 'checkbox' | 'url';
+export type ExtraType = 'text' | 'number' | 'select' | 'multiSelect' | 'date' | 'checkbox' | 'url';
 
 function templateValueType(prop: PropDef): ExtraType {
   switch (prop.type) {
@@ -440,7 +440,7 @@ const EXTRA_TYPES: ExtraType[] = ['text', 'number', 'select', 'multiSelect', 'da
 const WEB = /^https?:\/\/\S+$/i;
 
 // the shape of the value says most of it, the type picked for the key tells a select or a link from text
-function extraType(value: unknown, chosen?: ChosenType): ExtraType | null {
+export function extraType(value: unknown, chosen?: ChosenType): ExtraType | null {
   if (typeof value === 'boolean') return 'checkbox';
   if (typeof value === 'number') return 'number';
   if (Array.isArray(value)) return 'multiSelect';
@@ -516,18 +516,22 @@ function extraMenuEntries(
   ];
 }
 
-function saveExtra(id: PageId, extra: Record<string, unknown>): boolean {
+export function saveExtra(id: PageId, extra: Record<string, unknown>): boolean {
   return run({ type: 'page.setFields', id, extra, now: Date.now() }).ok;
 }
 
-// one frontmatter value, edited in a way that fits what it holds
-function ExtraValue({
+const isLink = (text: string) => /^\[\[[^\]]+\]\]$/.test(text);
+const linkTarget = (text: string) => text.replace(/^\[\[|\]\]$/g, '');
+
+// one frontmatter value, edited in a way that fits what it holds. wrap shows text over as many lines as it needs
+export function ExtraValue({
   propKey,
   type,
   label,
   value,
   editable,
   autoFocus,
+  wrap = false,
   choices,
   onChange,
 }: {
@@ -537,6 +541,7 @@ function ExtraValue({
   value: unknown;
   editable: boolean;
   autoFocus: boolean;
+  wrap?: boolean;
   // the options to choose from, when they are a database property's rather than the values seen in the vault
   choices?: string[];
   onChange: (value: unknown) => void;
@@ -547,23 +552,45 @@ function ExtraValue({
   useTagColors();
   if (type === 'select' || (type === 'multiSelect' && inferFrontmatterType([value]) !== 'relation')) {
     const chosen = (Array.isArray(value) ? value : value ? [value] : []).map(String).filter(Boolean);
+    const words = chosen.map((name) =>
+      isLink(name) ? (
+        <RelationChips key={name} targets={[linkTarget(name)]} />
+      ) : (
+        <span key={name} className={`chip color-${tagColor(name)}`}>
+          {name}
+        </span>
+      ),
+    );
     return (
       <>
-        <button
-          type="button"
-          className="prop-select"
-          aria-label={label}
-          disabled={!editable}
-          autoFocus={autoFocus}
-          onClick={(event) => setPicker(event.currentTarget)}
-        >
-          {chosen.length === 0 && editable && <span className="prop-empty">{t('database.empty')}</span>}
-          {chosen.map((name) => (
-            <span key={name} className={`chip color-${tagColor(name)}`}>
-              {name}
-            </span>
-          ))}
-        </button>
+        {chosen.some(isLink) ? (
+          // links among the words can be followed, which nothing in a button can be
+          <span
+            className="prop-select prop-links"
+            role="button"
+            tabIndex={editable ? 0 : -1}
+            aria-label={label}
+            onClick={(event) => editable && setPicker(event.currentTarget)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && editable && event.target === event.currentTarget)
+                setPicker(event.currentTarget);
+            }}
+          >
+            {words}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="prop-select"
+            aria-label={label}
+            disabled={!editable}
+            autoFocus={autoFocus}
+            onClick={(event) => setPicker(event.currentTarget)}
+          >
+            {chosen.length === 0 && editable && <span className="prop-empty">{t('database.empty')}</span>}
+            {words}
+          </button>
+        )}
         {picker && (
           <ExtraOptionPicker
             propKey={propKey}
@@ -682,7 +709,7 @@ function ExtraValue({
         onClick={() => editable && setEditingLinks(true)}
         onKeyDown={(event) => event.key === 'Enter' && editable && setEditingLinks(true)}
       >
-        <RelationChips targets={(list ? items : [text]).map((item) => item.replace(/^\[\[|\]\]$/g, ''))} />
+        <RelationChips targets={(list ? items : [text]).map(linkTarget)} />
       </span>
     );
   return (
@@ -691,6 +718,8 @@ function ExtraValue({
       label={label}
       value={text}
       editable={editable}
+      wrap={wrap}
+      className={wrap ? 'prop-input prop-wrap' : undefined}
       autoFocus={autoFocus || editingLinks}
       onCommit={(next) => {
         if (!list) return onChange(next);

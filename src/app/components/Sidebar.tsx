@@ -31,6 +31,7 @@ import {
   Sparkles,
   Star,
   Table2,
+  TableProperties,
   Trash2,
   Paperclip,
   Vault,
@@ -124,6 +125,7 @@ export function pageIcon(page: PageMeta): LucideIcon {
   if (page.kind === 'journal') return BookOpen;
   if (page.kind === 'database') return Table2;
   if (page.kind === 'canvas') return canvasIcon(page);
+  if (page.kind === 'base') return TableProperties;
   if (page.kind === 'templates') return LayoutTemplate;
   if (page.kind === 'folder') return Folder;
   if (page.dailyDate) return CalendarDays;
@@ -144,6 +146,7 @@ export function PageIcon({ page, open }: { page: PageMeta; open?: boolean }) {
     if (mode === 'handwriting') return <PenLine {...props} />;
     return <LayoutDashboard {...props} />;
   }
+  if (page.kind === 'base') return <TableProperties {...props} />;
   if (page.kind === 'templates') return <LayoutTemplate {...props} />;
   if (page.kind === 'folder') return open ? <FolderOpen {...props} /> : <Folder {...props} />;
   if (page.dailyDate) return <CalendarDays {...props} />;
@@ -1220,6 +1223,8 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
   const zoneFor = (event: React.DragEvent): DropZone => {
     const rect = event.currentTarget.getBoundingClientRect();
     const y = (event.clientY - rect.top) / rect.height;
+    // no page can be in a base
+    if (page.kind === 'base') return y < 0.5 ? 'before' : 'after';
     return y < 0.28 ? 'before' : y > 0.72 ? 'after' : 'inside';
   };
 
@@ -1304,19 +1309,21 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
           >
             <MoreHorizontal size={14} />
           </button>
-          <button
-            type="button"
-            tabIndex={-1}
-            className="icon-button tiny"
-            aria-label={t('sidebar.addSubpageTo', { title: displayTitle(page) })}
-            title={t('sidebar.addSubpageTo', { title: displayTitle(page) })}
-            onClick={(event) => {
-              event.stopPropagation();
-              createPage({ parentId: page.id });
-            }}
-          >
-            <Plus size={14} />
-          </button>
+          {page.kind !== 'base' && (
+            <button
+              type="button"
+              tabIndex={-1}
+              className="icon-button tiny"
+              aria-label={t('sidebar.addSubpageTo', { title: displayTitle(page) })}
+              title={t('sidebar.addSubpageTo', { title: displayTitle(page) })}
+              onClick={(event) => {
+                event.stopPropagation();
+                createPage({ parentId: page.id });
+              }}
+            >
+              <Plus size={14} />
+            </button>
+          )}
           {props.onRemove && (
             <button
               type="button"
