@@ -242,7 +242,7 @@ function guarded(found: PageMeta): PageMeta {
 
 function writable(found: PageMeta): PageMeta {
   guarded(found);
-  if (found.kind === 'canvas' || found.kind === 'database')
+  if (found.kind === 'canvas' || found.kind === 'base' || found.kind === 'database')
     throw new ToolError(`"${displayTitle(found)}" is a ${found.kind}, only its text pages can be changed.`);
   return found;
 }

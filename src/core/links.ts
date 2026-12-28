@@ -115,7 +115,8 @@ export function unlinkedMentions(state: WorkspaceState, targetId: PageId, limit 
   );
   const result: Mention[] = [];
   for (const page of livePages(state.pages)) {
-    if (page.id === targetId || result.length >= limit) continue;
+    // the words of a base say what it shows, none of them could be a link
+    if (page.id === targetId || page.kind === 'base' || result.length >= limit) continue;
     const doc = state.docs[page.id];
     if (!doc || linksInDoc(doc).some((link) => link.targetId === targetId)) continue;
     const text = docToPlainText(doc);

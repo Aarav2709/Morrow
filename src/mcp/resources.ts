@@ -28,6 +28,7 @@ export function registerMcpResources(server: McpServer, vault: McpVaultManager):
           journal: pages.filter((p) => p.kind === 'journal').length,
           databases: pages.filter((p) => p.kind === 'database').length,
           canvases: pages.filter((p) => p.kind === 'canvas').length,
+          bases: pages.filter((p) => p.kind === 'base').length,
         },
       };
       return {
@@ -63,9 +64,7 @@ export function registerMcpResources(server: McpServer, vault: McpVaultManager):
           const lower = value.toLowerCase();
           return livePages(vault.getState().pages)
             .filter(
-              (p) =>
-                p.id.toLowerCase().startsWith(lower) ||
-                displayTitle(p).toLowerCase().startsWith(lower),
+              (p) => p.id.toLowerCase().startsWith(lower) || displayTitle(p).toLowerCase().startsWith(lower),
             )
             .map((p) => p.id);
         },

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { displayTitle, emptyDoc } from '../core/model';
 import type { PageId, PageMeta, WorkspaceState } from '../core/model';
+import { baseDoc, baseFile, baseText } from '../core/bases/page';
 import { applyCommand } from '../core/commands';
 import type { Command } from '../core/commands';
 import { searchWorkspace } from '../core/search';
@@ -197,12 +198,14 @@ export class McpVaultManager {
     const filePath = placement?.file ?? '';
 
     const markdown =
-      source && source.body !== null
-        ? source.body
-        : docToMarkdown(doc, {
-            linkTarget: (id) => linkTargets(this.layout).get(id) ?? null,
-            titleOf: (id) => (this.state.pages[id] ? displayTitle(this.state.pages[id]!) : null),
-          });
+      page.kind === 'base'
+        ? baseText(doc)
+        : source && source.body !== null
+          ? source.body
+          : docToMarkdown(doc, {
+              linkTarget: (id) => linkTargets(this.layout).get(id) ?? null,
+              titleOf: (id) => (this.state.pages[id] ? displayTitle(this.state.pages[id]!) : null),
+            });
 
     return { page, markdown, path: filePath };
   }
@@ -291,8 +294,12 @@ export class McpVaultManager {
       throw new Error(`Page "${params.page}" not found.`);
     }
 
+    // what is on a canvas can not be written as markdown, its file would lose its cards
+    if (page.kind === 'canvas')
+      throw new Error(`"${displayTitle(page)}" is a canvas, it can't be edited as text.`);
+
     const now = Date.now();
-    const doc = markdownToDoc(params.content);
+    const doc = page.kind === 'base' ? baseDoc(params.content) : markdownToDoc(params.content);
 
     const command: Command = {
       type: 'page.setDoc',
@@ -330,8 +337,11 @@ export class McpVaultManager {
     content: string;
   }): Promise<{ page: PageMeta; path: string }> {
     const existing = this.readPage(params.page);
+    // the spaces a line of a base starts with say where it belongs
+    const [gap, content] =
+      existing.page.kind === 'base' ? ['\n', params.content] : ['\n\n', params.content.trimStart()];
     const newContent = existing.markdown.trim()
-      ? `${existing.markdown.trimEnd()}\n\n${params.content.trimStart()}`
+      ? `${existing.markdown.trimEnd()}${gap}${content}`
       : params.content;
 
     return this.editPage({ page: params.page, content: newContent });
@@ -446,6 +456,12 @@ export class McpVaultManager {
     const placement = this.layout.get(pageId);
     if (!page || !placement?.file) return;
 
+    if (page.kind === 'base') {
+      const text = baseFile(this.state.docs[pageId], this.texts.get(pageId));
+      await this.writeAtomic(path.join(this.vaultPath, placement.file), text);
+      this.texts.set(pageId, text);
+      return;
+    }
     const parent = page.parentId ? this.state.pages[page.parentId] : undefined;
     const parentDatabase = parent?.kind === 'database' ? parent.database : null;
 
@@ -483,7 +499,8 @@ export class McpVaultManager {
         entry.trashed = page.trashedAt;
         if (page.parentId) entry.parent = page.parentId;
       }
-      if (page.icon && (page.kind === 'canvas' || placement.file === null)) entry.icon = page.icon;
+      const bare = page.kind === 'canvas' || page.kind === 'base' || placement.file === null;
+      if (page.icon && bare) entry.icon = page.icon;
       pages[placement.file ?? placement.folder] = entry;
     }
 

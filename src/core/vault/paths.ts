@@ -48,8 +48,17 @@ export function joinPath(...parts: string[]): string {
 }
 
 export function isPageFile(path: string): boolean {
-  const lower = path.toLowerCase();
-  return lower.endsWith('.md') || lower.endsWith('.canvas');
+  return /\.(md|canvas|base)$/i.test(path);
+}
+
+export function isBaseFile(path: string): boolean {
+  return /\.base$/i.test(path);
+}
+
+// the folder the subpages of a page are in, by its file: Books for Books.md. a base has none, so its file is all
+// there is of it, and Books beside Books.base is the folder of some other page
+export function pageFolder(path: string): string {
+  return isBaseFile(path) ? path : stripExtension(path);
 }
 
 export function isImagePath(path: string): boolean {

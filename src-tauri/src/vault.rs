@@ -483,7 +483,9 @@ fn is_hidden(relative: &str) -> bool {
 
 fn is_page(relative: &str) -> bool {
     let lower = relative.to_ascii_lowercase();
-    lower.ends_with(".md") || lower.ends_with(".canvas")
+    [".md", ".canvas", ".base"]
+        .iter()
+        .any(|extension| lower.ends_with(extension))
 }
 
 fn birth(info: &fs::Metadata) -> f64 {
@@ -863,6 +865,7 @@ pub fn path_exists(relative: &str) -> Result<bool> {
     Ok(exists(&resolve(relative)?))
 }
 
+// the files in a folder and in those inside it. without a name it is the whole vault, but for what is hidden
 pub fn list(relative: &str) -> Result<Vec<Value>> {
     let (mut root, _) = roots()?;
     if is_own(relative) {
@@ -870,11 +873,20 @@ pub fn list(relative: &str) -> Result<Vec<Value>> {
     } else if single_name().is_some() {
         return Ok(Vec::new());
     }
-    let dir = resolve_in(&root, relative)?;
+    list_in(&root, relative)
+}
+
+fn list_in(root: &Path, relative: &str) -> Result<Vec<Value>> {
+    let whole = relative.is_empty();
+    let dir = if whole {
+        root.to_path_buf()
+    } else {
+        resolve_in(root, relative)?
+    };
     let mut result = Vec::new();
     let mut stack = vec![(dir, 0usize)];
     while let Some((current, depth)) = stack.pop() {
-        if depth > 16 {
+        if depth > MAX_DEPTH || result.len() > MAX_FILES {
             continue;
         }
         let Ok(entries) = fs::read_dir(&current) else {
@@ -887,14 +899,19 @@ pub fn list(relative: &str) -> Result<Vec<Value>> {
             if entry.file_name().to_string_lossy().contains(TEMP_MARK) || kind.is_symlink() {
                 continue;
             }
+            let path = to_relative(root, &entry.path());
+            if whole && is_hidden(&path) {
+                continue;
+            }
             if kind.is_dir() {
                 stack.push((entry.path(), depth + 1));
             } else if kind.is_file() {
                 if let Ok(info) = entry.metadata() {
                     result.push(json!({
-                        "path": to_relative(&root, &entry.path()),
+                        "path": path,
                         "size": info.len(),
                         "mtime": millis(info.modified()),
+                        "birthtime": birth(&info),
                     }));
                 }
             }
@@ -1596,6 +1613,44 @@ mod tests {
             }
         }
         assert!(!same_file(&place.join("Note.md"), &place.join("Gone.md")));
+        fs::remove_dir_all(&place).unwrap();
+    }
+
+    #[test]
+    fn lists_a_folder_and_the_whole_vault_without_what_is_hidden() {
+        let place = std::env::temp_dir().join(format!("morrow-list-{}", std::process::id()));
+        for path in [
+            "Read me.md",
+            "Notes/map.png",
+            "Notes/deep/plan.pdf",
+            ".git/objects/ab",
+            ".morrow/history/a.json",
+        ] {
+            let file = place.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "words").unwrap();
+        }
+        let listed = |relative: &str| {
+            let mut paths: Vec<String> = list_in(&place, relative)
+                .unwrap()
+                .iter()
+                .map(|file| {
+                    assert_eq!(file["size"], 5);
+                    assert!(file["mtime"].as_f64().unwrap() > 0.0);
+                    assert!(file["birthtime"].as_f64().unwrap() > 0.0);
+                    file["path"].as_str().unwrap().to_string()
+                })
+                .collect();
+            paths.sort();
+            paths
+        };
+        assert_eq!(
+            listed(""),
+            ["Notes/deep/plan.pdf", "Notes/map.png", "Read me.md"]
+        );
+        assert_eq!(listed("Notes"), ["Notes/deep/plan.pdf", "Notes/map.png"]);
+        // morrow's own files are asked for by name
+        assert_eq!(listed(".morrow/history"), [".morrow/history/a.json"]);
         fs::remove_dir_all(&place).unwrap();
     }
 

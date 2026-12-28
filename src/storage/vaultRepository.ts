@@ -1,4 +1,5 @@
 // stores the workspace as a folder of markdown files, one file per page with metadata in frontmatter
+import { baseDoc, baseFile } from '../core/bases/page';
 import { canvasDoc, canvasFromDoc, readCanvas, writeCanvas } from '../core/canvas';
 import { decryptPage, encryptPage, isEncryptedText, newPageKey } from '../core/crypto';
 import { fileIdsInProperties, withFilesAt } from '../core/database';
@@ -50,13 +51,15 @@ import {
   basename,
   dirname,
   extension,
-  isHiddenPath,
   isAttachmentFolder,
+  isBaseFile,
+  isHiddenPath,
   isImagePath,
   isInTrash,
   isPageFile,
   joinPath,
   MORROW_DIR,
+  pageFolder,
   pathKey,
   relativePath,
   safeFileName,
@@ -74,7 +77,7 @@ import type {
   WorkspaceRepository,
   WriteBatch,
 } from './repository';
-import type { VaultBridge, VaultChange } from './vaultBridge';
+import type { VaultBridge, VaultChange, VaultFileInfo } from './vaultBridge';
 
 export const REGISTRY_PATH = `${MORROW_DIR}/workspace.json`;
 export const RECENT_PATH = `${MORROW_DIR}/recent.json`;
@@ -144,6 +147,14 @@ export class VaultRepository implements WorkspaceRepository {
   pathOf(id: PageId): string | null {
     const placement = this.layout.get(id);
     return placement ? (placement.file ?? placement.folder) : null;
+  }
+
+  frontmatterOf(id: PageId): Record<string, unknown> | null {
+    return this.sources.get(id)?.rawData ?? null;
+  }
+
+  sizeOf(id: PageId): number {
+    return new Blob([this.texts.get(id) ?? '']).size;
   }
 
   // lets edits made elsewhere be read against the live workspace, not the last saved one
@@ -347,7 +358,7 @@ export class VaultRepository implements WorkspaceRepository {
     const emptied = new Set<string>();
     for (const id of removed) {
       const before = this.layout.get(id);
-      if (before) emptied.add(before.folder);
+      if (before && before.folder !== before.file) emptied.add(before.folder);
     }
     for (const id of movedPages) {
       const before = previous.get(id)!;
@@ -419,6 +430,7 @@ export class VaultRepository implements WorkspaceRepository {
   ): string | null {
     const page = state.pages[id]!;
     const placement = layout.get(id)!;
+    if (page.kind === 'base') return baseFile(state.docs[id], this.texts.get(id));
     if (page.kind === 'canvas') {
       const canvas = canvasFromDoc(state.docs[id]);
       const nodes = canvas.nodes.map((node) =>
@@ -610,7 +622,8 @@ export class VaultRepository implements WorkspaceRepository {
         entry.trashed = page.trashedAt;
         if (page.parentId) entry.parent = page.parentId;
       }
-      if (page.icon && (page.kind === 'canvas' || placement.file === null)) entry.icon = page.icon;
+      const bare = page.kind === 'canvas' || page.kind === 'base' || placement.file === null;
+      if (page.icon && bare) entry.icon = page.icon;
       pages[placement.file ?? placement.folder] = entry;
       if (page.lastOpenedAt !== null) opened.push([id, page.lastOpenedAt]);
     }
@@ -764,7 +777,12 @@ export class VaultRepository implements WorkspaceRepository {
     // a version of an encrypted page is never kept as plain text
     if (isEncryptedText(text) || this.lastState?.pages[pageId]?.encrypted) return;
     const page = this.lastState?.pages[pageId];
-    const doc = page?.kind === 'canvas' ? safeCanvas(text) : markdownToDoc(readPageText(text).body);
+    const doc =
+      page?.kind === 'canvas'
+        ? safeCanvas(text)
+        : page?.kind === 'base'
+          ? baseDoc(text)
+          : markdownToDoc(readPageText(text).body);
     if (!doc) return;
     const snapshot: Snapshot = {
       id: this.newId(),
@@ -894,6 +912,11 @@ export class VaultRepository implements WorkspaceRepository {
       size: file.size,
       createdAt: file.mtime,
     }));
+  }
+
+  async allFiles(): Promise<VaultFileInfo[]> {
+    const files = await this.bridge.listFiles('');
+    return files.filter(({ path }) => !isPageFile(path) && !isHiddenPath(path) && !isInTrash(path));
   }
 
   async deleteFiles(ids: FileId[]): Promise<void> {
@@ -1069,7 +1092,7 @@ export class VaultRepository implements WorkspaceRepository {
       const reread = again.has(change.path);
       if (known !== undefined && text === this.texts.get(known) && !moves.has(change.path) && !reread)
         continue;
-      const folder = stripExtension(change.path);
+      const folder = pageFolder(change.path);
       const parentFolder = dirname(folder);
       let id = known;
       if (id === undefined) {
@@ -1189,17 +1212,16 @@ export class VaultRepository implements WorkspaceRepository {
     | { ok: true; page: PageMeta; doc: DocNode; source: PageSource | null; database?: PageMeta }
     | { ok: false } {
     if (text.length > MAX_PAGE_BYTES || isEncryptedText(text)) return { ok: false };
-    const folder = stripExtension(path);
-    const name = basename(folder);
+    const name = basename(stripExtension(path));
     const parent = base.parentId ? state.pages[base.parentId] : undefined;
     const dailyDate = parent?.kind === 'journal' && DATE_NAME.test(name) ? name : null;
     const merged = { ...state, pages: { ...state.pages, [base.id]: base } };
+    if (isBaseFile(path))
+      return { ok: true, page: { ...base, kind: 'base', title: name }, doc: baseDoc(text), source: null };
     const resolver = makeResolver(merged, layout, this.sources);
     if (extension(path) === 'canvas') {
       try {
-        const data = readCanvas(JSON.parse(text || '{}'), (target) =>
-          resolver.byPath(stripExtension(target)),
-        );
+        const data = readCanvas(JSON.parse(text || '{}'), resolver.byFile);
         if (!data) return { ok: false };
         return {
           ok: true,

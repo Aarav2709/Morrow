@@ -1,4 +1,5 @@
 // turns a scanned vault folder into pages, every file is read on its own so one bad file never blocks the rest
+import { baseDoc } from '../bases/page';
 import { canvasDoc, readCanvas } from '../canvas';
 import { isEncryptedText } from '../crypto';
 import { validateDoc, isRecord } from '../doc';
@@ -21,7 +22,9 @@ import {
   isHiddenPath,
   isImagePath,
   isInTrash,
+  isBaseFile,
   isPageFile,
+  pageFolder,
   pathKey,
   resolveRelative,
   stripExtension,
@@ -43,7 +46,7 @@ export interface ScannedFolder {
 }
 
 export interface VaultScan {
-  // markdown and canvas files
+  // markdown, canvas and base files
   files: ScannedFile[];
   folders: ScannedFolder[];
   // every other file, such as images and pdfs
@@ -63,7 +66,7 @@ export interface RegistryEntry {
   trashed?: number;
   // where a trashed page came from, so restoring puts it back
   parent?: PageId | null;
-  // icons of canvases and folders, which have no frontmatter
+  // icons of canvases, bases and folders, which have no frontmatter
   icon?: string;
 }
 
@@ -135,12 +138,12 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
   const unreadable: PageId[] = [];
   let registryChanged = false;
 
-  // page files, the folder of each page is its path without the extension
+  // page files, the folder of each page is its path without the extension, but for a base
   const candidates: Candidate[] = [];
   const pageFolders = new Set<string>();
   for (const file of scan.files) {
     if (!isPageFile(file.path) || isHiddenPath(file.path) || file.path === TRASH_DIR) continue;
-    const folder = stripExtension(file.path);
+    const folder = pageFolder(file.path);
     if (folder === TRASH_DIR) continue;
     candidates.push({ key: file.path, folder, file, mtime: file.mtime, birthtime: file.birthtime });
     for (let dir = dirname(folder); dir && dir !== TRASH_DIR; dir = dirname(dir)) pageFolders.add(dir);
@@ -203,6 +206,7 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
   const texts = new Map<PageId, string>();
   const bodies = new Map<PageId, { body: string; file: string }>();
   const canvases = new Map<PageId, unknown>();
+  const bases = new Map<PageId, DocNode>();
 
   for (const candidate of candidates) {
     const id = idOf.get(candidate.key)!;
@@ -217,7 +221,7 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
     const page = newPageMeta({
       id,
       parentId,
-      title: basename(candidate.folder),
+      title: basename(candidate.file ? stripExtension(candidate.file.path) : candidate.folder),
       createdAt: entry?.created ?? (candidate.birthtime || candidate.mtime || now),
       updatedAt: candidate.mtime || now,
       trashedAt: trashRoot ? (entry?.trashed ?? (candidate.mtime || now)) : null,
@@ -250,6 +254,12 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
         unreadable.push(id);
         problems.push(`The canvas “${label}” could not be read and was left untouched.`);
       }
+      pages.set(id, page);
+      continue;
+    }
+    if (isBaseFile(candidate.file.path)) {
+      page.kind = 'base';
+      bases.set(id, baseDoc(candidate.file.text));
       pages.set(id, page);
       continue;
     }
@@ -333,7 +343,7 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
     otherNames.set(name, [...(otherNames.get(name) ?? []), path]);
   }
   const resolver = makeResolver(state, layout, sources);
-  const docs: Record<PageId, DocNode> = {};
+  const docs: Record<PageId, DocNode> = Object.fromEntries(bases);
   for (const [id, { body, file }] of bodies) {
     const dir = dirname(file);
     const doc = markdownToDoc(
@@ -347,9 +357,8 @@ export function loadVault(scan: VaultScan, newId: () => string, now = Date.now()
       problems.push(`“${file}” could not be read: ${valid.error}`);
     }
   }
-  const pageAtPath = (path: string) => resolver.byPath(stripExtension(path));
   for (const [id, raw] of canvases) {
-    const data = readCanvas(raw, pageAtPath);
+    const data = readCanvas(raw, resolver.byFile);
     if (data) docs[id] = canvasDoc(data);
     else {
       unreadable.push(id);
@@ -384,9 +393,9 @@ export function parseOptions(
     resolveLink: (href) => {
       if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#')) return null;
       const decoded = safeDecode(href.split('#')[0]!);
-      if (!/\.(md|canvas)$/i.test(decoded)) return null;
+      if (!isPageFile(decoded)) return null;
       const path = resolveRelative(dir, decoded) ?? decoded;
-      return resolver.byPath(stripExtension(path)) ?? resolver.byPath(stripExtension(decoded));
+      return resolver.byFile(path) ?? resolver.byFile(decoded);
     },
     ...(resolveFileHref ? { resolveFile: resolveFileHref } : {}),
   };
@@ -425,7 +434,8 @@ function safeDecode(text: string): string {
 export interface Resolver {
   // finds the page a [[link]] means, the way obsidian does: path, then file name, then title or alias
   resolve(target: string, fromDir: string): PageId | null;
-  byPath(path: string): PageId | null;
+  // the page of a file, Notes/Plan.md, or another one that goes by its name, such as Notes/Plan.canvas
+  byFile(path: string): PageId | null;
 }
 
 export function makeResolver(
@@ -433,6 +443,7 @@ export function makeResolver(
   layout: Layout,
   sources: ReadonlyMap<PageId, PageSource>,
 ): Resolver {
+  const files = new Map<string, PageId>();
   const paths = new Map<string, PageId>();
   const names = new Map<string, PageId[]>();
   const titles = new Map<string, PageId[]>();
@@ -440,6 +451,7 @@ export function makeResolver(
     map.set(key, [...(map.get(key) ?? []), id]);
   for (const [id, placement] of layout) {
     if (!state.pages[id]) continue;
+    if (placement.file) files.set(pathKey(placement.file), id);
     const lower = pathKey(placement.folder);
     if (!paths.has(lower) || placement.file?.endsWith('.md')) paths.set(lower, id);
     add(names, foldText(basename(placement.folder)), id);
@@ -448,13 +460,19 @@ export function makeResolver(
     add(titles, foldText(page.title.trim()), page.id);
     for (const alias of sources.get(page.id)?.aliases ?? []) add(titles, foldText(alias), page.id);
   }
-  // pages outside the trash and closer to the root win when names are shared
-  const best = (ids: PageId[] | undefined) => {
+  // when names are shared the kind of file a link names wins, a canvas and a base are always named with their
+  // extension. then pages outside the trash, and those closer to the root
+  const best = (ids: PageId[] | undefined, written: string | undefined) => {
     if (!ids?.length) return null;
+    const other = (id: PageId) => {
+      const own = extension(layout.get(id)?.file ?? '');
+      return Number(written ? own !== written : own === 'canvas' || own === 'base');
+    };
     return [...ids].sort((a, b) => {
       const pa = layout.get(a)?.folder ?? '';
       const pb = layout.get(b)?.folder ?? '';
       return (
+        other(a) - other(b) ||
         Number(isInTrash(pa)) - Number(isInTrash(pb)) ||
         pa.split('/').length - pb.split('/').length ||
         compareSiblings(state.pages[a]!, state.pages[b]!)
@@ -462,22 +480,31 @@ export function makeResolver(
     })[0]!;
   };
   const byPath = (path: string) => paths.get(pathKey(path.replace(/^\/+/, ''))) ?? null;
+  const byFile = (path: string) => files.get(pathKey(path.replace(/^\/+/, ''))) ?? byPath(pageFolder(path));
   return {
-    byPath,
+    byFile,
     resolve(target, fromDir) {
+      // a base is named with its extension, which is part of its name here
+      const written = /\.(md|canvas)$/i.exec(target.trim())?.[1]?.toLowerCase();
       const clean = target.trim().replace(/\.(md|canvas)$/i, '');
       if (!clean) return null;
+      const at = (path: string) => (written ? byFile(`${path}.${written}`) : byPath(path));
       if (clean.startsWith('.')) {
         const relative = resolveRelative(fromDir, clean);
-        if (relative !== null && byPath(relative)) return byPath(relative);
+        const near = relative === null ? null : at(relative);
+        if (near) return near;
       }
       if (clean.includes('/')) {
-        const exact = byPath(clean);
+        const exact = at(clean);
         if (exact) return exact;
         // obsidian also accepts a path that ends with the folders it names
-        const suffix = `/${pathKey(clean)}`;
-        const tail = [...paths.entries()].filter(([path]) => path.endsWith(suffix)).map(([, id]) => id);
-        if (tail.length) return best(tail);
+        const endingIn = (all: ReadonlyMap<string, PageId>, path: string) =>
+          best(
+            [...all].filter(([key]) => key.endsWith(`/${pathKey(path)}`)).map(([, id]) => id),
+            written,
+          );
+        const tail = (written && endingIn(files, `${clean}.${written}`)) || endingIn(paths, clean);
+        if (tail) return tail;
       }
       const folded = foldText(clean);
       // a date such as [[2026-11-10]] is never a page in the trash, the date opens that day's note instead
@@ -485,7 +512,7 @@ export function makeResolver(
         /^\d{4}-\d{2}-\d{2}$/.test(clean)
           ? ids?.filter((id) => !isInTrash(layout.get(id)?.folder ?? ''))
           : ids;
-      return best(live(names.get(folded))) ?? best(live(titles.get(folded)));
+      return best(live(names.get(folded)), written) ?? best(live(titles.get(folded)), written);
     },
   };
 }

@@ -10,6 +10,7 @@ import { openRepository } from './repository';
 import type { ExternalPatch, FilePlace, NewFile, StoredFile, WorkspaceRepository } from './repository';
 import { SaveQueue } from './saveQueue';
 import type { SaveQueueOptions, SaveStatus } from './saveQueue';
+import type { VaultFileInfo } from './vaultBridge';
 
 // the single place where commands run, state lives and changes are queued for disk
 export class WorkspaceSession {
@@ -128,6 +129,18 @@ export class WorkspaceSession {
 
   pathOf(id: PageId): string | null {
     return this.repository.pathOf?.(id) ?? null;
+  }
+
+  frontmatterOf(id: PageId): Record<string, unknown> | null {
+    return this.repository.frontmatterOf?.(id) ?? null;
+  }
+
+  sizeOf(id: PageId): number {
+    return this.repository.sizeOf?.(id) ?? 0;
+  }
+
+  allFiles(): Promise<VaultFileInfo[]> {
+    return this.repository.allFiles?.() ?? Promise.resolve([]);
   }
 
   fileUrl(id: FileId): string | null {

@@ -8,6 +8,7 @@ import type { DocNode, FileId, FileMeta, PageId, PageMeta, Snapshot, WorkspaceSt
 import { errorMessage, fail, ok } from '../core/result';
 import type { AttachmentLayout } from '../core/vault/paths';
 import type { Result } from '../core/result';
+import type { VaultFileInfo } from './vaultBridge';
 
 export interface WriteBatch {
   pages: PageMeta[];
@@ -65,6 +66,11 @@ export interface WorkspaceRepository {
   attachState?(getState: () => WorkspaceState): void;
   // where a page's file lives, relative to the storage location
   pathOf?(id: PageId): string | null;
+  // the frontmatter of a page's file as it is written there, and how many bytes the file has
+  frontmatterOf?(id: PageId): Record<string, unknown> | null;
+  sizeOf?(id: PageId): number;
+  // every file that is not a page, wherever in the vault it is
+  allFiles?(): Promise<VaultFileInfo[]>;
   // small files of morrow's own beside the pages, such as flashcard progress
   readMeta?(name: string): Promise<string | null>;
   writeMeta?(name: string, text: string): Promise<void>;

@@ -17,6 +17,7 @@ export interface VaultFileInfo {
   path: string;
   size: number;
   mtime: number;
+  birthtime?: number;
 }
 
 // everything the vault storage needs from the file system, the desktop shell provides it
@@ -32,6 +33,7 @@ export interface VaultBridge {
   // writes over a file that is already there, failing when it is gone
   replaceFile?(path: string, data: ArrayBuffer): Promise<void>;
   exists(path: string): Promise<boolean>;
+  // the files in a folder and the folders inside it, of the whole vault for ''
   listFiles(dir: string): Promise<VaultFileInfo[]>;
   onChange(listener: (changes: VaultChange[]) => void): () => void;
   fileUrl(path: string): string | null;

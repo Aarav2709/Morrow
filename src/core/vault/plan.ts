@@ -61,13 +61,16 @@ export function planMoves(previous: Layout, next: Layout): VaultOp[] {
     placement.folder = to;
     claim(placement, id);
   };
-  const moveFile = (id: PageId, placement: Placement, to: string) => {
+  const moveFile = (id: PageId, placement: Placement, to: string, folder = placement.folder) => {
     if (!placement.file) return;
     ops.push({ op: 'rename', from: placement.file, to });
     release(placement);
     placement.file = to;
+    placement.folder = folder;
     claim(placement, id);
   };
+  // a base is its file and nothing else
+  const isWhole = (placement: Placement) => placement.file === placement.folder;
 
   // something else sits where this page is going, it steps aside to a hidden name until its own turn
   const makeRoom = (path: string, id: PageId) => {
@@ -75,6 +78,7 @@ export function planMoves(previous: Layout, next: Layout): VaultOp[] {
     if (other === undefined || other === id) return;
     const placement = current.get(other)!;
     const temp = joinPath(dirname(placement.folder), `.morrow-move-${other}-${basename(placement.folder)}`);
+    if (isWhole(placement)) return moveFile(other, placement, temp, temp);
     const ext = placement.file ? placement.file.slice(placement.folder.length) : '';
     moveFolder(other, placement, temp);
     if (placement.file) moveFile(other, placement, `${temp}${ext}`);
@@ -93,6 +97,12 @@ export function planMoves(previous: Layout, next: Layout): VaultOp[] {
 
   for (const [id, target] of moving) {
     const placement = current.get(id)!;
+    if (isWhole(placement)) {
+      if (!target.file || placement.file === target.file) continue;
+      makeRoom(target.file, id);
+      moveFile(id, placement, target.file, target.folder);
+      continue;
+    }
     if (placement.folder !== target.folder) {
       makeRoom(target.folder, id);
       moveFolder(id, placement, target.folder);

@@ -1,5 +1,6 @@
 import { placeMatches, placeSearchUrl } from '../../core/place';
 import type { PlaceMatch } from '../../core/place';
+import type { VaultFileInfo } from '../../storage/vaultBridge';
 import { tauriBridge } from './tauri';
 
 export interface CloudFolder {
@@ -40,7 +41,7 @@ export interface DesktopVaultApi {
   // writes over a file that is already there, such as a pdf highlighted in morrow
   replaceFile?(path: string, data: ArrayBuffer): Promise<void>;
   exists(path: string): Promise<boolean>;
-  list(path: string): Promise<Array<{ path: string; size: number; mtime: number }>>;
+  list(path: string): Promise<VaultFileInfo[]>;
   reveal(path?: string): Promise<void>;
   openFile(path: string): Promise<boolean>;
   openLink?(href: string, pagePath: string | null): Promise<boolean>;

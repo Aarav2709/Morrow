@@ -115,6 +115,24 @@ describe('McpVaultManager', () => {
     expect(secondCall.page.id).toBe(note.page.id);
   });
 
+  it('reads and edits a base as its own text, and leaves a canvas alone', async () => {
+    const base = '# mine\nviews:\n  - type: table\n    name: All\n';
+    const canvas = '{"nodes":[],"edges":[]}';
+    await writeFile(path.join(tempDir, 'Books.base'), base, 'utf8');
+    await writeFile(path.join(tempDir, 'Board.canvas'), canvas, 'utf8');
+    const manager = await McpVaultManager.open(tempDir);
+    expect(manager.readPage('Books').markdown).toBe(base);
+
+    const edited = base.replace('All', 'Every');
+    await manager.editPage({ page: 'Books', content: edited });
+    expect(await readFile(path.join(tempDir, 'Books.base'), 'utf8')).toBe(edited);
+    await manager.appendToPage({ page: 'Books', content: '  - type: cards' });
+    expect(await readFile(path.join(tempDir, 'Books.base'), 'utf8')).toBe(`${edited}  - type: cards`);
+
+    await expect(manager.editPage({ page: 'Board', content: 'Words' })).rejects.toThrow('canvas');
+    expect(await readFile(path.join(tempDir, 'Board.canvas'), 'utf8')).toBe(canvas);
+  });
+
   it('trashes pages by moving them to .trash', async () => {
     const manager = await McpVaultManager.open(tempDir);
     const created = await manager.createPage({

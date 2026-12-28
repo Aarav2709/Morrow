@@ -1,4 +1,5 @@
 // every workspace change goes through here, pure and never throwing
+import { baseDoc, takesDoc } from './bases/page';
 import { isDocEmpty, validateDoc } from './doc';
 import { normalizeExtra, normalizeTag } from './vault/frontmatter';
 import { safeFileName } from './vault/paths';
@@ -113,15 +114,16 @@ export function canBeFolder(state: WorkspaceState, page: PageMeta): boolean {
 }
 
 // a folder that something is written on becomes a page. one that stays a folder is called what it can be
-// called in the vault, as there is no note to keep another title in
+// called in the vault, as there is no note to keep another title in, and so is a base
 function settleFolders(applied: Applied): Applied {
   const { state, changes } = applied;
   let pages = state.pages;
   for (const id of new Set([...changes.pages, ...changes.docs])) {
     const page = state.pages[id];
-    if (page?.kind !== 'folder') continue;
+    if (page?.kind !== 'folder' && page?.kind !== 'base') continue;
     const title = page.title && safeFileName(page.title);
-    const settled = !canBeFolder(state, page)
+    const written = page.kind === 'folder' && !canBeFolder(state, page);
+    const settled = written
       ? { ...page, kind: 'page' as const }
       : title !== page.title
         ? { ...page, title }
@@ -166,6 +168,7 @@ function dispatch(state: WorkspaceState, command: Command): Result<Applied> {
       if (!page.ok) return page;
       const doc = validateDoc(command.doc);
       if (!doc.ok) return doc;
+      if (!takesDoc(page.value, doc.value)) return fail(`A ${page.value.kind} has no place for text.`);
       const next = withChanges(state, { pages: [{ ...page.value, updatedAt: command.now }] });
       return setDocs(next, { [command.id]: doc.value });
     }
@@ -257,6 +260,8 @@ function dispatch(state: WorkspaceState, command: Command): Result<Applied> {
       if (!page.ok) return page;
       if (!PAGE_KINDS.includes(command.kind)) return fail('Unknown page kind.');
       if (page.value.kind === command.kind) return unchanged(state);
+      if (page.value.kind === 'base' || command.kind === 'base')
+        return fail('A base and a page cannot be turned into each other.');
       if (command.kind === 'folder' && !canBeFolder(state, page.value))
         return fail('Only an empty page can become a folder.');
       const database =
@@ -337,17 +342,19 @@ function createPage(
 ): Result<Applied> {
   if (!ID_PATTERN.test(command.id)) return fail('Invalid page id.');
   if (state.pages[command.id]) return fail('A page with this id already exists.');
-  const parent = checkParent(state, command.parentId);
+  const { parentId, index } = besideBase(state, command.parentId, command.index);
+  const parent = checkParent(state, parentId);
   if (!parent.ok) return parent;
   const icon = normalizeIcon(command.icon ?? null);
   if (!icon.ok) return icon;
   if (command.dailyDate != null && !DATE_PATTERN.test(command.dailyDate)) return fail('Invalid daily date.');
-  const doc = validateDoc(command.doc ?? emptyDoc());
-  if (!doc.ok) return doc;
   const kind = command.kind && PAGE_KINDS.includes(command.kind) ? command.kind : 'page';
+  const doc = validateDoc(command.doc ?? (kind === 'base' ? baseDoc('') : emptyDoc()));
+  if (!doc.ok) return doc;
+  if (command.doc && !takesDoc({ kind }, doc.value)) return fail(`A ${kind} has no place for text.`);
   const page = newPageMeta({
     id: command.id,
-    parentId: command.parentId,
+    parentId,
     title: normalizeTitle(command.title ?? ''),
     icon: icon.value,
     kind,
@@ -358,8 +365,8 @@ function createPage(
     database:
       kind === 'database' ? (normalizeDatabase(command.database) ?? { properties: [], views: [] }) : null,
   });
-  const siblings = childrenOf(state.pages, command.parentId);
-  const placed = placeAmong(siblings, page, command.index);
+  const siblings = childrenOf(state.pages, parentId);
+  const placed = placeAmong(siblings, page, index);
   // a new row gets the next number whatever it was given, so a copied or repeated row never shares one
   const applied = withUniqueIds(ok(withChanges(state, { pages: placed })), [page.id], () => true);
   return applied.ok ? setDocs(applied.value, { [page.id]: doc.value }) : applied;
@@ -368,12 +375,13 @@ function createPage(
 function movePage(
   state: WorkspaceState,
   id: PageId,
-  parentId: PageId | null,
-  index: number | undefined,
+  into: PageId | null,
+  at: number | undefined,
 ): Result<Applied> {
   const page = requirePage(state, id);
   if (!page.ok) return page;
-  if (parentId === id) return fail('A page cannot be moved inside itself.');
+  if (into === id) return fail('A page cannot be moved inside itself.');
+  const { parentId, index } = besideBase(state, into, at, id);
   const parent = checkParent(state, parentId);
   if (!parent.ok) return parent;
   if (parentId !== null && isDescendantOf(state.pages, parentId, id)) {
@@ -410,7 +418,8 @@ function duplicatePage(
     ...source,
     id: command.newId,
     title: normalizeTitle(source.title ? `${source.title} (copy)` : ''),
-    kind: 'page',
+    // the copy of a canvas or a base is one too, what is in it means nothing on a page
+    kind: source.kind === 'canvas' || source.kind === 'base' ? source.kind : 'page',
     dailyDate: null,
     favorite: false,
     properties: withoutTimes(source.properties, parentDatabase(state, source)),
@@ -508,6 +517,20 @@ function placeAmong(siblings: PageMeta[], page: PageMeta, index: number | undefi
     else if (item.order !== position) updated.push({ ...item, order: position });
   });
   return updated;
+}
+
+// a base shows pages and holds none, so what is put in it goes right after it
+function besideBase(
+  state: WorkspaceState,
+  parentId: PageId | null,
+  index: number | undefined,
+  moving?: PageId,
+): { parentId: PageId | null; index: number | undefined } {
+  const base = parentId === null ? undefined : state.pages[parentId];
+  if (base?.kind !== 'base') return { parentId, index };
+  const siblings = childrenOf(state.pages, base.parentId).filter((page) => page.id !== moving);
+  const at = siblings.findIndex((page) => page.id === base.id);
+  return { parentId: base.parentId, index: at === -1 ? undefined : at + 1 };
 }
 
 function checkParent(state: WorkspaceState, parentId: PageId | null): Result<null> {

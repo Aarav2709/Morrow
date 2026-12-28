@@ -1,3 +1,4 @@
+import { baseText } from './bases/page';
 import { canvasFromDoc, canvasMode } from './canvas';
 import { mindOutline } from './mindmap';
 import { cloneDoc, fileIdsInDoc, isRecord } from './doc';
@@ -287,7 +288,11 @@ export function workspaceMarkdownFiles(
         const target = attachments.get(id);
         return target ? `${up}${target}` : null;
       };
-      files.push({ path: `${folder}${name}.md`, content: pageMarkdown(state, page.id, filePath) });
+      files.push(
+        page.kind === 'base'
+          ? { path: `${folder}${name}.base`, content: baseText(state.docs[page.id]) }
+          : { path: `${folder}${name}.md`, content: pageMarkdown(state, page.id, filePath) },
+      );
       visit(page.id, `${folder}${name}/`, depth + 1);
     }
   };

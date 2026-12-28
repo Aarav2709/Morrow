@@ -116,7 +116,7 @@ function pictureLink(picture: string, node: DocNode, options: SerializeOptions):
   const page = pageIdFromHref(link);
   if (!page) return `[${picture}](${formatHref(link)})`;
   const name = options.linkTarget?.(page) ?? options.titleOf?.(page);
-  return name ? `[${picture}](${formatHref(/\.canvas$/i.test(name) ? name : `${name}.md`)})` : picture;
+  return name ? `[${picture}](${formatHref(/\.(canvas|base)$/i.test(name) ? name : `${name}.md`)})` : picture;
 }
 
 function block(node: DocNode, options: SerializeOptions, turned = false): string | null {

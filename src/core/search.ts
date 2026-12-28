@@ -1,6 +1,6 @@
 import { docToPlainText } from './doc';
 import { displayTitle } from './model';
-import type { DocNode, PageId, PageMeta, WorkspaceState } from './model';
+import type { DocNode, PageId, PageKind, PageMeta, WorkspaceState } from './model';
 import { tagMatches, tagsOf } from './tags';
 import { ancestorsOf, livePages } from './tree';
 
@@ -280,15 +280,24 @@ export function findPagesByTitle(state: WorkspaceState, query: string, limit = 8
     .map((entry) => entry.page);
 }
 
-export function pageIdByTitle(state: WorkspaceState, title: string): PageId | null {
+export function pageIdByTitle(state: WorkspaceState, title: string, kind?: PageKind): PageId | null {
   const folded = foldText(title.trim());
-  const match = livePages(state.pages).find((page) => foldedTitle(page) === folded);
+  const match = livePages(state.pages).find(
+    (page) => foldedTitle(page) === folded && (!kind || page.kind === kind),
+  );
   return match?.id ?? null;
 }
 
-// a written [[target]] to a page: by title, by file name, or by the last part of a path
+// a written [[target]] to a page: by title, by file name, or by the last part of a path. a canvas and a base are
+// named with their extension, which tells them from a page of the same name
 export function resolveLinkTarget(state: WorkspaceState, target: string): PageId | null {
-  const clean = target.trim().replace(/\.(md|canvas)$/i, '');
-  if (!clean) return null;
-  return pageIdByTitle(state, clean) ?? pageIdByTitle(state, clean.split('/').pop() ?? clean);
+  const [, name = '', extension = ''] = /^(.*?)(?:\.(md|canvas|base))?$/is.exec(target.trim()) ?? [];
+  if (!name) return null;
+  const last = name.split('/').pop() ?? name;
+  const kind = extension.toLowerCase();
+  if (kind === 'canvas' || kind === 'base') {
+    const own = pageIdByTitle(state, name, kind) ?? pageIdByTitle(state, last, kind);
+    if (own || kind === 'base') return own;
+  }
+  return pageIdByTitle(state, name) ?? pageIdByTitle(state, last);
 }

@@ -19,13 +19,15 @@ export type PageId = string;
 
 // journal holds daily notes, templates holds reusable pages, databases and canvases have their own views
 // a folder is only a place for pages, a folder in the vault with no note of its own
-export type PageKind = 'page' | 'journal' | 'templates' | 'database' | 'canvas' | 'folder';
+// a base shows pages from all over the vault and has none inside it, see core/bases
+export type PageKind = 'page' | 'journal' | 'templates' | 'database' | 'canvas' | 'base' | 'folder';
 export const PAGE_KINDS: readonly PageKind[] = [
   'page',
   'journal',
   'templates',
   'database',
   'canvas',
+  'base',
   'folder',
 ];
 

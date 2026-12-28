@@ -166,7 +166,7 @@ export class MemoryVault implements VaultBridge {
 
   async listFiles(dir: string): Promise<VaultFileInfo[]> {
     return [...this.files]
-      .filter(([path]) => path.startsWith(`${dir}/`))
+      .filter(([path]) => (dir ? path.startsWith(`${dir}/`) : !isHiddenPath(path)))
       .map(([path, data]) => ({
         path,
         size: typeof data === 'string' ? data.length : data.byteLength,
