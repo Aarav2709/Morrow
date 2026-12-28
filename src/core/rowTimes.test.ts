@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { runBase } from './bases';
+import { Base } from './bases/run';
+import { Vault } from './bases/vault';
 import { applyCommand } from './commands';
 import type { Command } from './commands';
 import {
@@ -275,12 +276,13 @@ describe('created and last edited time properties', () => {
     let state = workspace();
     state = apply(state, { type: 'page.create', id: 'a', parentId: 'db', now: 100, title: 'A' });
     state = apply(state, { type: 'page.setProperties', id: 'a', values: { notes: 'n' }, now: 200 });
-    const [view] = runBase('views:\n  - type: table\n    order: [file.name, Created, edited]\n', state, {
-      pathOf: (id) => (id === 'a' ? 'Tasks/A.md' : null),
-      now: 300,
-    });
-    expect(view!.rows.map((item) => item.values)).toEqual([
-      { 'file.name': 'A', Created: { date: 100 }, edited: { date: 200 } },
+    const base = new Base(
+      'views:\n  - type: table\n    order: [file.name, Created, edited]\n',
+      new Vault(state, { pathOf: (id) => (id === 'a' ? 'Tasks/A.md' : null) }),
+    );
+    const { columns, rows } = base.view(0);
+    expect(rows.map((row) => columns.map((column) => row.value(column.id)))).toEqual([
+      ['A', { date: 100 }, { date: 200 }],
     ]);
   });
 });

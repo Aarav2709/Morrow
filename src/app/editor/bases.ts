@@ -1,9 +1,12 @@
 // a ```base block drawn as its views: a table, cards or a list of the pages it finds, kept up to date as
 // pages change. the yaml stays in the block, so the page is still plain markdown obsidian reads too
-import { BaseError, display, runBase } from '../../core/bases';
-import type { BaseView, Value } from '../../core/bases';
+import { Base } from '../../core/bases/run';
+import type { BaseRow, BaseView } from '../../core/bases/run';
+import { display, isProblem } from '../../core/bases/values';
+import type { Value } from '../../core/bases/values';
+import { Vault } from '../../core/bases/vault';
 import { displayTitle } from '../../core/model';
-import { t } from '../i18n';
+import { getLocale, t } from '../i18n';
 import { getSession, getState } from '../workspace';
 
 const escape = (text: string) =>
@@ -19,33 +22,32 @@ function link(pageId: string, label: string): string {
 
 function cell(value: Value): string {
   if (typeof value === 'boolean') return value ? '✓' : '';
-  return escape(display(value));
+  if (isProblem(value))
+    return `<span class="base-error" title="${escape(value.problem.message)}">${escape(value.problem.message)}</span>`;
+  return escape(display(value, getLocale()));
 }
 
 function viewHtml(view: BaseView): string {
-  const title = (pageId: string) => {
-    const page = getState().pages[pageId];
-    return page ? displayTitle(page) : pageId;
+  const { name, type } = view.definition;
+  const title = (row: BaseRow) => {
+    const page = row.pageId ? getState().pages[row.pageId] : undefined;
+    return page ? displayTitle(page) : row.path;
   };
-  const head = `<div class="base-view-name">${escape(view.name)} <span>${view.rows.length}</span></div>`;
-  if (view.error) return `${head}<div class="base-error">${escape(view.error)}</div>`;
+  const open = (row: BaseRow) => (row.pageId ? link(row.pageId, title(row)) : escape(title(row)));
+  const head = `<div class="base-view-name">${escape(name)} <span>${view.rows.length}</span></div>`;
+  if (view.error) return `${head}<div class="base-error">${escape(view.error.message)}</div>`;
   if (view.rows.length === 0) return `${head}<div class="base-empty">${escape(t('editor.baseEmpty'))}</div>`;
   const named = (column: string) => column === 'file.name' || column === 'file.basename';
-  if (view.type === 'list')
-    return `${head}<ul class="base-list">${view.rows
-      .map((row) => `<li>${link(row.pageId, title(row.pageId))}</li>`)
-      .join('')}</ul>`;
-  if (view.type === 'cards')
+  if (type === 'list')
+    return `${head}<ul class="base-list">${view.rows.map((row) => `<li>${open(row)}</li>`).join('')}</ul>`;
+  if (type === 'cards')
     return `${head}<div class="base-cards">${view.rows
       .map((row) => {
         const fields = view.columns
-          .filter((column) => !named(column.id) && display(row.values[column.id] ?? null))
-          .map(
-            (column) =>
-              `<div><span>${escape(column.label)}</span>${cell(row.values[column.id] ?? null)}</div>`,
-          )
+          .filter((column) => !named(column.id) && cell(row.value(column.id)))
+          .map((column) => `<div><span>${escape(column.label)}</span>${cell(row.value(column.id))}</div>`)
           .join('');
-        return `<div class="base-card">${link(row.pageId, title(row.pageId))}${fields}</div>`;
+        return `<div class="base-card">${open(row)}${fields}</div>`;
       })
       .join('')}</div>`;
   const header = view.columns.map((column) => `<th>${escape(column.label)}</th>`).join('');
@@ -53,10 +55,7 @@ function viewHtml(view: BaseView): string {
     .map(
       (row) =>
         `<tr>${view.columns
-          .map((column) => {
-            const value = row.values[column.id] ?? null;
-            return `<td>${named(column.id) ? link(row.pageId, display(value) || title(row.pageId)) : cell(value)}</td>`;
-          })
+          .map((column) => `<td>${named(column.id) ? open(row) : cell(row.value(column.id))}</td>`)
           .join('')}</tr>`,
     )
     .join('');
@@ -67,13 +66,12 @@ export function renderBase(source: string): { html: string; error: boolean } {
   if (!source.trim()) return { html: '', error: false };
   try {
     const session = getSession();
-    const views = runBase(source, getState(), { pathOf: (id) => session.pathOf(id) });
-    return { html: views.map(viewHtml).join(''), error: false };
+    const vault = new Vault(getState(), { pathOf: (id) => session.pathOf(id) });
+    const base = new Base(source, vault, { locale: getLocale() });
+    const views = base.definition.views.map((_, index) => viewHtml(base.view(index)));
+    return { html: views.join(''), error: false };
   } catch (error) {
-    return {
-      html: escape(error instanceof BaseError || error instanceof Error ? error.message : String(error)),
-      error: true,
-    };
+    return { html: escape(error instanceof Error ? error.message : String(error)), error: true };
   }
 }
 
