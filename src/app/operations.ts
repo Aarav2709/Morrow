@@ -13,7 +13,7 @@ import {
 } from '../core/daily';
 import { fileIdsInDoc, isBlankBlock, isBlankDoc, remapFileIds } from '../core/doc';
 import { parseCsv } from '../core/importer';
-import { canvasDoc, emptyCanvas } from '../core/canvas';
+import { canvasDoc, canvasFromDoc, canvasMode, emptyCanvas, underCards, withoutCards } from '../core/canvas';
 import type { CanvasData, CanvasMode } from '../core/canvas';
 import { mindMap } from '../core/mindmap';
 import type { Command } from '../core/commands';
@@ -33,7 +33,7 @@ import type {
   WorkspaceState,
 } from '../core/model';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
-import { filesOnPage } from '../core/files';
+import { atBottom, fileBlocks, filesOnPage, withoutLast } from '../core/files';
 import { buildSite, commentsHtml, docToHtml, standalonePage } from '../core/site';
 import type { RenderContext } from '../core/site';
 import {
@@ -64,7 +64,9 @@ import {
 } from '../core/portability';
 import type { BackupFile } from '../core/portability';
 import { activePages, childrenOf, descendantsOf, isEffectivelyTrashed, livePages } from '../core/tree';
+import { fileCards } from './canvasFiles';
 import { commitEditors } from './editor/commits';
+import { droppedFiles } from './fileDrag';
 import { storeFiles } from './platform/attachments';
 import { desktop } from './platform/desktop';
 import { newId, pickFiles, saveFile, stamp } from './platform/files';
@@ -331,22 +333,62 @@ export async function captureFilesToToday(files: File[]): Promise<number> {
   if (!id) return 0;
   const stored = await storeFiles(files, id);
   if (!stored.length) return 0;
-  const doc = getState().docs[id] ?? { type: 'doc', content: [] };
-  const blocks = stored.map((file) =>
-    file.type.startsWith('image/')
-      ? { type: 'image', attrs: { fileId: file.id, alt: file.name } }
-      : { type: 'fileAttachment', attrs: { fileId: file.id, name: file.name, size: file.size } },
-  );
-  const existing = (doc.content ?? []).filter(
-    (node, _index, all) => !(all.length === 1 && node.type === 'paragraph' && !node.content?.length),
-  );
-  const result = run({
-    type: 'page.setDoc',
-    id,
-    now: Date.now(),
-    doc: { ...doc, content: [...existing, ...blocks] },
+  const doc = atBottom(getState().docs[id], fileBlocks(stored));
+  return run({ type: 'page.setDoc', id, doc, now: Date.now() }).ok ? stored.length : 0;
+}
+
+// whether files can be put on a page without it being open: on one with words or cards, whose content is known
+export function takesFiles(id: PageId): boolean {
+  const { pages, docs } = getState();
+  if (isEffectivelyTrashed(pages, id) || getSession().unreadable.has(id)) return false;
+  const kind = pages[id]?.kind;
+  // a mind map is made of topics, a file has no place in it
+  return kind === 'page' || (kind === 'canvas' && canvasMode(docs[id]) !== 'mindmap');
+}
+
+// files of the vault put on a page that need not be open: at the bottom of its words or under the cards of its
+// canvas, where they move nothing that is there
+export async function putFilesOn(id: PageId, files: FileMeta[]): Promise<void> {
+  const page = getState().pages[id];
+  if (files.length === 0 || !page || !takesFiles(id)) return;
+  const cards =
+    page.kind === 'canvas'
+      ? await fileCards(files, () => {
+          commitEditors();
+          return underCards(canvasFromDoc(getState().docs[id]).nodes);
+        })
+      : null;
+  commitEditors();
+  const set = (doc: DocNode) => run({ type: 'page.setDoc', id, doc, now: Date.now() }).ok;
+  const before = getState().docs[id];
+  const canvas = canvasFromDoc(before);
+  const done = cards
+    ? set(canvasDoc({ ...canvas, nodes: [...canvas.nodes, ...cards] }))
+    : set(atBottom(before, fileBlocks(files)));
+  if (!done) return;
+  toast(tp('toasts.filesAdded', files.length, { title: displayTitle(page) }), {
+    action: {
+      label: t('toasts.undo'),
+      // whatever was done on the page since stays
+      run: () => {
+        commitEditors();
+        const now = getState().docs[id];
+        if (cards) set(canvasDoc(withoutCards(canvasFromDoc(now), new Set(cards.map((card) => card.id)))));
+        else
+          set(
+            withoutLast(
+              now,
+              files.map((file) => file.id),
+            ),
+          );
+      },
+    },
   });
-  return result.ok ? stored.length : 0;
+}
+
+// files let go on a page's row in the sidebar
+export function dropFilesOn(id: PageId, data: DataTransfer): void {
+  void droppedFiles(data, id).then((files) => putFilesOn(id, files));
 }
 
 export function createTemplatesPage(): PageId | null {

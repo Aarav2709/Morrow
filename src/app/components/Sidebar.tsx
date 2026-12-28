@@ -72,7 +72,16 @@ import { canOpenFolders, desktop } from '../platform/desktop';
 import { useVaultLook, vaultIcon } from '../platform/vault';
 import { chooseVaultFolder, switchVault } from '../vaults';
 import { importMarkdown } from '../importFiles';
-import { createPage, expandPage, movePage, toggleFavorite, trashPage } from '../operations';
+import { carriesFiles } from '../fileDrag';
+import {
+  createPage,
+  dropFilesOn,
+  expandPage,
+  movePage,
+  takesFiles,
+  toggleFavorite,
+  trashPage,
+} from '../operations';
 import { getPreferences, setPreferences, sidebarGroupOf, usePreferences } from '../platform/preferences';
 import type { SIDEBAR_GROUPS, SidebarItem, SidebarModule } from '../platform/preferences';
 import { navigate, openPage, useActiveRoute } from '../router';
@@ -312,7 +321,7 @@ export function Sidebar() {
     [live, favoriteOrder],
   );
   // where a favourite being dragged would go, above or below another
-  const [favoriteDrop, setFavoriteDrop] = useState<{ id: PageId; zone: 'before' | 'after' } | null>(null);
+  const [favoriteDrop, setFavoriteDrop] = useState<{ id: PageId; zone: DropZone } | null>(null);
   const allSections = useSidebarSections();
   const noSections = prefs.hiddenModules.includes('custom');
   // a page put in a section of your own moves there from Pages, with its subpages. a hidden section gives
@@ -520,11 +529,16 @@ export function Sidebar() {
                     event.dataTransfer.effectAllowed = 'move';
                   }}
                   onDragOver={(event) => {
-                    if (!event.dataTransfer.types.includes(FAVORITE_DRAG_TYPE)) return;
+                    const files = carriesFiles(event.dataTransfer) && takesFiles(page.id);
+                    if (!files && !event.dataTransfer.types.includes(FAVORITE_DRAG_TYPE)) return;
                     event.preventDefault();
-                    event.dataTransfer.dropEffect = 'move';
+                    event.dataTransfer.dropEffect = files ? 'copy' : 'move';
                     const box = event.currentTarget.getBoundingClientRect();
-                    const zone = event.clientY < box.top + box.height / 2 ? 'before' : 'after';
+                    const zone = files
+                      ? 'inside'
+                      : event.clientY < box.top + box.height / 2
+                        ? 'before'
+                        : 'after';
                     if (favoriteDrop?.id !== page.id || favoriteDrop.zone !== zone)
                       setFavoriteDrop({ id: page.id, zone });
                   }}
@@ -532,8 +546,12 @@ export function Sidebar() {
                   onDragEnd={() => setFavoriteDrop(null)}
                   onDrop={(event) => {
                     const id = event.dataTransfer.getData(FAVORITE_DRAG_TYPE);
-                    const zone = favoriteDrop?.zone ?? 'after';
+                    const zone = favoriteDrop?.zone === 'before' ? 'before' : 'after';
                     setFavoriteDrop(null);
+                    if (!id && carriesFiles(event.dataTransfer)) {
+                      event.preventDefault();
+                      dropFilesOn(page.id, event.dataTransfer);
+                    }
                     if (!id) return;
                     event.preventDefault();
                     void placeFavorite(
@@ -1108,6 +1126,15 @@ const PageTree = memo(function PageTree({
             }}
             onDragLeave={() => setDrop((current) => (current?.id === page.id ? null : current))}
             onDrop={(zone) => onDrop(page, zone)}
+            onFilesOver={() => {
+              if (!takesFiles(page.id)) return false;
+              if (drop?.id !== page.id || drop.zone !== 'inside') setDrop({ id: page.id, zone: 'inside' });
+              return true;
+            }}
+            onFilesDrop={(data) => {
+              setDrop(null);
+              dropFilesOn(page.id, data);
+            }}
             {...(depth === 0 && onRemoveRoot
               ? { onRemove: () => onRemoveRoot(page.id), removeLabel: removeLabel ?? '' }
               : {})}
@@ -1179,6 +1206,9 @@ interface RowProps {
   onDragOverZone: (zone: DropZone) => boolean;
   onDragLeave: () => void;
   onDrop: (zone: DropZone) => boolean;
+  // files over the row, and let go on it. they go on the page itself
+  onFilesOver: () => boolean;
+  onFilesDrop: (data: DataTransfer) => void;
   // a page at the top of a section's tree can be taken out of the section, back to Pages
   onRemove?: () => void;
   removeLabel?: string;
@@ -1227,15 +1257,20 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
         props.onDragStart();
       }}
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
-        if (props.onDragOverZone(zoneFor(event))) {
+        const page = event.dataTransfer.types.includes(PAGE_DRAG_TYPE);
+        if (!page && !carriesFiles(event.dataTransfer)) return;
+        if (page ? props.onDragOverZone(zoneFor(event)) : props.onFilesOver()) {
           event.preventDefault();
-          event.dataTransfer.dropEffect = 'move';
+          event.dataTransfer.dropEffect = page ? 'move' : 'copy';
         }
       }}
       onDragLeave={props.onDragLeave}
       onDrop={(event) => {
         if (props.onDrop(zoneFor(event))) event.preventDefault();
+        else if (carriesFiles(event.dataTransfer)) {
+          event.preventDefault();
+          props.onFilesDrop(event.dataTransfer);
+        }
       }}
     >
       <button

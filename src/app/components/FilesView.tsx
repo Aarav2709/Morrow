@@ -13,6 +13,7 @@ import { filesOnPage } from '../../core/files';
 import { displayTitle } from '../../core/model';
 import type { FileMeta, PageMeta } from '../../core/model';
 import { livePages } from '../../core/tree';
+import { dragFiles } from '../fileDrag';
 import { t } from '../i18n';
 import { fileUrl, formatBytes } from '../platform/attachments';
 import { desktop } from '../platform/desktop';
@@ -127,7 +128,7 @@ function FileCard({ file, pages }: { file: FileMeta; pages: PageMeta[] }) {
   }, [file.id, picture]);
   const vault = desktop?.vault;
   return (
-    <li className="file-card">
+    <li className="file-card" draggable onDragStart={(event) => dragFiles(event.dataTransfer, [file])}>
       <button
         type="button"
         className="file-card-preview"
@@ -135,7 +136,11 @@ function FileCard({ file, pages }: { file: FileMeta; pages: PageMeta[] }) {
         onClick={() => void vault?.openFile(file.id)}
         disabled={!vault}
       >
-        {picture && url ? <img src={url} alt="" loading="lazy" /> : <FileKindIcon file={file} />}
+        {picture && url ? (
+          <img src={url} alt="" loading="lazy" draggable={false} />
+        ) : (
+          <FileKindIcon file={file} />
+        )}
       </button>
       <div className="file-card-body">
         <span className="file-card-name" title={file.name}>

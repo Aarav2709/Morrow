@@ -1,74 +1,20 @@
 // a files and media property: files kept in the vault's attachments folder, shown as chips in a cell, in the
 // order they were put in. pictures show small and open large, pdfs, sound and video play in morrow itself
-import {
-  ArrowLeft,
-  ArrowRight,
-  Download,
-  ExternalLink,
-  Eye,
-  File as FileIcon,
-  FileText,
-  FolderOpen,
-  Image as ImageIcon,
-  MoreHorizontal,
-  Music,
-  Plus,
-  Trash2,
-  Video,
-  X,
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { isPicture } from '../../../core/cards';
 import { fileList, fileName, moveKey, stepKey } from '../../../core/database';
-import type { PageId, PropDef, PropValue } from '../../../core/model';
-import { Lightbox } from '../../editor/Lightbox';
-import type { LightboxPicture } from '../../editor/Lightbox';
-import { mediaKind } from '../../editor/Media';
-import type { PdfViewHandle } from '../../editor/PdfView';
+import type { FileMeta, PageId, PropDef, PropValue } from '../../../core/model';
+import { carriesFiles, droppedFiles } from '../../fileDrag';
 import { t } from '../../i18n';
-import { downloadFile, fileUrl, storeFiles } from '../../platform/attachments';
-import { desktop } from '../../platform/desktop';
-import { toast } from '../../ui';
-import { getSession } from '../../workspace';
+import { storeFiles } from '../../platform/attachments';
+import { fileEntries, FileIcon, previewKind, showFile, useFileUrl } from '../FileViewer';
 import { Menu } from '../Menu';
 import type { MenuEntry } from '../Menu';
-import { Dialog } from '../primitives';
 import { setValue } from './data';
 
 // the type a chip carries while it is dragged to another place in its cell, files from the system carry Files
 const FILE_DRAG = 'application/x-morrow-file';
-
-// what morrow can show of a file itself: pictures over the window, pdfs, sound and video in a dialog
-function previewKind(path: string): 'picture' | 'pdf' | 'audio' | 'video' | null {
-  return isPicture(path) ? 'picture' : mediaKind(fileName(path));
-}
-
-// opens a file of a files property in the app the system has for it, or saves a copy where there is none.
-// the file is asked for where it is now, its folder may have moved with a page since
-function openStoredFile(path: string): void {
-  const vault = desktop?.vault;
-  if (!vault) {
-    void downloadFile(path);
-    return;
-  }
-  void vault.openFile(getSession().currentFileId(path)).then((opened) => {
-    if (!opened) toast(t('toasts.fileMissing'), { tone: 'error' });
-  });
-}
-
-// a picture's address, read once and kept while it is shown
-function useFileUrl(path: string | null): string | null {
-  const [found, setFound] = useState<{ path: string; url: string | null } | null>(null);
-  useEffect(() => {
-    let live = true;
-    if (path) void fileUrl(path).then((url) => live && setFound({ path, url }));
-    return () => {
-      live = false;
-    };
-  }, [path]);
-  return found && found.path === path ? found.url : null;
-}
 
 // a picture shows itself small in its chip, any other file the icon of its kind
 function FileThumb({ path }: { path: string }) {
@@ -86,102 +32,7 @@ function FileThumb({ path }: { path: string }) {
         onError={() => setBroken(true)}
       />
     );
-  const Icon =
-    kind === 'picture'
-      ? ImageIcon
-      : kind === 'pdf'
-        ? FileText
-        : kind === 'audio'
-          ? Music
-          : kind === 'video'
-            ? Video
-            : FileIcon;
-  return <Icon size={12} />;
-}
-
-type Shown =
-  { kind: 'pictures'; pictures: LightboxPicture[]; start: number } | { kind: 'file'; path: string };
-
-// a pdf, a sound or a video of a cell shown in morrow, with ways to keep a copy or open it elsewhere
-function FilePreview({ path, editable, onClose }: { path: string; editable: boolean; onClose: () => void }) {
-  const name = fileName(path);
-  const kind = previewKind(path);
-  const shell = useRef<HTMLDivElement>(null);
-  const url = useFileUrl(kind === 'audio' || kind === 'video' ? path : null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const element = shell.current;
-    if (kind !== 'pdf' || !element) return;
-    let handle: PdfViewHandle | null = null;
-    let gone = false;
-    // pdf.js only loads once a pdf is shown
-    void import('../../editor/PdfView')
-      .then(({ mountPdf }) => mountPdf(element, path, editable))
-      .then((mounted) => {
-        element.classList.remove('is-loading');
-        if (gone) void mounted.destroy();
-        else handle = mounted;
-      })
-      .catch(() => {
-        element.classList.remove('is-loading');
-        if (!gone) setFailed(true);
-      });
-    return () => {
-      gone = true;
-      void handle?.destroy();
-    };
-  }, [kind, path, editable]);
-  const vault = desktop?.vault;
-  return (
-    <Dialog
-      title={name}
-      size="large"
-      className="file-preview"
-      onClose={onClose}
-      footer={
-        <>
-          {vault && (
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                onClose();
-                openStoredFile(path);
-              }}
-            >
-              <ExternalLink size={14} /> {t('editor.openInDefaultApp')}
-            </button>
-          )}
-          <button type="button" className="button primary" onClick={() => void downloadFile(path)}>
-            <Download size={14} /> {t('editor.saveACopy')}
-          </button>
-        </>
-      }
-    >
-      <div aria-label={t('database.previewOf', { name })}>
-        {failed && <p className="muted">{t('database.previewFailed')}</p>}
-        {kind === 'pdf' && !failed && <div ref={shell} className="media-block media-pdf is-loading" />}
-        {kind === 'audio' && url && (
-          <audio
-            className="file-preview-player"
-            src={url}
-            controls
-            autoPlay
-            onError={() => setFailed(true)}
-          />
-        )}
-        {kind === 'video' && url && (
-          <video
-            className="file-preview-player"
-            src={url}
-            controls
-            autoPlay
-            onError={() => setFailed(true)}
-          />
-        )}
-      </div>
-    </Dialog>
-  );
+  return <FileIcon path={path} size={12} />;
 }
 
 // the files of a files property as chips in their order. a click shows the file, and a menu, the right
@@ -197,7 +48,6 @@ export function FileChips({
   editable?: boolean;
 }) {
   const [menu, setMenu] = useState<{ path: string; anchor: HTMLElement | DOMRect } | null>(null);
-  const [shown, setShown] = useState<Shown | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [target, setTarget] = useState<{ path: string; after: boolean } | null>(null);
   const canChange = editable && !!onChange;
@@ -210,44 +60,11 @@ export function FileChips({
   };
   const remove = (path: string) => change(paths.filter((other) => other !== path));
 
-  const show = (path: string) => {
-    const kind = previewKind(path);
-    if (kind === 'picture') {
-      // the cell's pictures go through the window one after another, starting at this one
-      const pictures = paths.filter(isPicture);
-      void Promise.all(pictures.map(fileUrl)).then((urls) => {
-        const found = pictures.flatMap((picture, index) =>
-          urls[index]
-            ? [{ src: urls[index], alt: fileName(picture), caption: fileName(picture), fileId: picture }]
-            : [],
-        );
-        const start = found.findIndex((picture) => picture.fileId === path);
-        if (start < 0) toast(t('toasts.fileMissing'), { tone: 'error' });
-        else setShown({ kind: 'pictures', pictures: found, start });
-      });
-    } else if (kind) setShown({ kind: 'file', path });
-    else openStoredFile(path);
-  };
+  const show = (path: string) => showFile(path, paths, editable);
 
   const entries = (path: string): MenuEntry[] => {
-    const vault = desktop?.vault;
     const at = paths.indexOf(path);
-    const list: MenuEntry[] = [];
-    if (previewKind(path))
-      list.push({ label: t('database.previewFile'), icon: Eye, onSelect: () => show(path) });
-    if (vault)
-      list.push({
-        label: t('editor.openInDefaultApp'),
-        icon: ExternalLink,
-        onSelect: () => openStoredFile(path),
-      });
-    list.push({ label: t('editor.saveACopy'), icon: Download, onSelect: () => void downloadFile(path) });
-    if (vault)
-      list.push({
-        label: t('pageMenu.showInFolder'),
-        icon: FolderOpen,
-        onSelect: () => void vault.reveal(getSession().currentFileId(path)),
-      });
+    const list = fileEntries(path, () => show(path));
     if (!canChange) return list;
     list.push({ separator: true });
     if (canMove)
@@ -281,8 +98,8 @@ export function FileChips({
     setDragging(null);
     setTarget(null);
   };
-  // the menu and the windows a chip opens are drawn elsewhere, but their clicks would still reach the card
-  // or the cell around the chips, which would open the row
+  // the menu of a chip is drawn elsewhere, but its clicks would still reach the card or the cell around the
+  // chips, which would open the row
   const keep = (event: SyntheticEvent) => event.stopPropagation();
 
   return (
@@ -395,7 +212,7 @@ export function FileChips({
           </span>
         );
       })}
-      {(menu || shown) && (
+      {menu && (
         <span
           className="file-chips-layer"
           onClick={keep}
@@ -403,20 +220,12 @@ export function FileChips({
           onMouseDown={keep}
           onKeyDown={keep}
         >
-          {menu && (
-            <Menu
-              anchor={menu.anchor}
-              entries={entries(menu.path)}
-              label={t('database.fileOptions', { name: fileName(menu.path) })}
-              onClose={() => setMenu(null)}
-            />
-          )}
-          {shown?.kind === 'pictures' && (
-            <Lightbox pictures={shown.pictures} start={shown.start} onClose={() => setShown(null)} />
-          )}
-          {shown?.kind === 'file' && (
-            <FilePreview path={shown.path} editable={editable} onClose={() => setShown(null)} />
-          )}
+          <Menu
+            anchor={menu.anchor}
+            entries={entries(menu.path)}
+            label={t('database.fileOptions', { name: fileName(menu.path) })}
+            onClose={() => setMenu(null)}
+          />
         </span>
       )}
     </>
@@ -440,30 +249,30 @@ export function FilesInput({
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const paths = fileList(value);
-  const add = async (files: File[]) => {
-    if (!files.length) return;
-    const stored = await storeFiles(files, rowId);
-    if (stored.length) setValue(rowId, prop.id, [...new Set([...paths, ...stored.map((file) => file.id)])]);
+  const add = async (adding: Promise<FileMeta[]>) => {
+    const files = await adding;
+    if (files.length) setValue(rowId, prop.id, [...new Set([...paths, ...files.map((file) => file.id)])]);
   };
-  // files from the system, not a chip of the cell being put in another place
-  const fromSystem = (types: readonly string[]) => types.includes('Files') && !types.includes(FILE_DRAG);
+  // files from elsewhere, not a chip of the cell being put in another place
+  const takes = (data: DataTransfer) => editable && carriesFiles(data) && !data.types.includes(FILE_DRAG);
   return (
     <span
       className={`prop-files${over ? ' is-over' : ''}`}
       aria-label={label}
       onDragOver={(event) => {
-        if (!editable || !fromSystem(event.dataTransfer.types)) return;
+        if (!takes(event.dataTransfer)) return;
         event.preventDefault();
         event.stopPropagation();
+        event.dataTransfer.dropEffect = 'copy';
         setOver(true);
       }}
       onDragLeave={() => setOver(false)}
       onDrop={(event) => {
-        if (!editable || !fromSystem(event.dataTransfer.types) || !event.dataTransfer.files.length) return;
+        if (!takes(event.dataTransfer)) return;
         event.preventDefault();
         event.stopPropagation();
         setOver(false);
-        void add([...event.dataTransfer.files]);
+        void add(droppedFiles(event.dataTransfer, rowId));
       }}
     >
       {paths.length === 0 && editable && (
@@ -496,7 +305,7 @@ export function FilesInput({
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = '';
-              void add(files);
+              void add(storeFiles(files, rowId));
             }}
           />
         </>

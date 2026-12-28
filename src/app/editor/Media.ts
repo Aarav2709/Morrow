@@ -4,18 +4,11 @@ import type { Node as ProseNode, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { FileMeta } from '../../core/model';
-import { withoutExtension, writtenAlt } from '../../core/files';
+import { fileBlocks, withoutExtension, writtenAlt } from '../../core/files';
 import { mimeType } from '../../core/importer';
 import { pageIdFromHref } from '../../core/links';
-import {
-  downloadFile,
-  fileAt,
-  fileUrl,
-  formatBytes,
-  mayHoldCopiedPicture,
-  pictureOnClipboard,
-  storeFiles,
-} from '../platform/attachments';
+import { carriesFiles, copiedNames, draggedFiles, vaultFilesIn } from '../fileDrag';
+import { downloadFile, fileUrl, formatBytes, storeFiles, storePasted } from '../platform/attachments';
 import { desktop, nativeFileUrl, openExternal, vaultFileAt } from '../platform/desktop';
 import { activeRoute } from '../router';
 import { BlocksSelection } from './BlocksSelection';
@@ -23,7 +16,7 @@ import { getSession } from '../workspace';
 import { t } from '../i18n';
 import type { PdfViewHandle } from './PdfView';
 import { mediaInList } from './listMedia';
-import { drawnScale } from './pagePlace';
+import { drawnScale, PAGE_SCROLLER } from './pagePlace';
 import { getPreferences } from '../platform/preferences';
 import { toast } from '../ui';
 
@@ -829,14 +822,6 @@ function safeHost(src: string): string {
   }
 }
 
-export function mediaNodes(files: FileMeta[]) {
-  return files.map((file) =>
-    file.type.startsWith('image/')
-      ? { type: 'image', attrs: { fileId: file.id, alt: withoutExtension(file.name) } }
-      : { type: 'fileAttachment', attrs: { fileId: file.id, name: file.name, size: file.size } },
-  );
-}
-
 // stores the files first and only then inserts blocks that point at them
 export async function insertFiles(
   editor: Editor,
@@ -851,7 +836,8 @@ export async function insertFiles(
 export function insertStored(editor: Editor, stored: FileMeta[], at?: number, dropped = false): void {
   if (stored.length === 0 || editor.isDestroyed) return;
   const position = Math.min(at ?? editor.state.selection.to, editor.state.doc.content.size);
-  const media = mediaNodes(stored).map((node) => editor.schema.nodeFromJSON(node));
+  const blocks = fileBlocks(stored);
+  const media = blocks.map((node) => editor.schema.nodeFromJSON(node));
   const inList = mediaInList(editor.state, position, media, dropped);
   if (inList) {
     editor.view.dispatch(inList.scrollIntoView());
@@ -862,7 +848,7 @@ export function insertStored(editor: Editor, stored: FileMeta[], at?: number, dr
   editor
     .chain()
     .focus()
-    .insertContentAt(position, [...mediaNodes(stored), { type: 'paragraph' }])
+    .insertContentAt(position, [...blocks, { type: 'paragraph' }])
     .run();
 }
 
@@ -1065,47 +1051,53 @@ function copyBlocks(view: EditorView, event: ClipboardEvent, cut: boolean): bool
   return picked || pictures;
 }
 
-// a picture or video copied in the file manager reaches the page on windows as its name alone. its name is
-// held back while morrow asks the system for the file, and goes in as text if there is none
-const MEDIA_NAME =
-  /^[^\\/:*?"<>|\n]+\.(png|jpe?g|gif|webp|bmp|svg|avif|mp3|wav|ogg|m4a|flac|mp4|webm|mov|m4v|pdf)$/i;
+// files copied in the file manager. their names are held back while morrow asks the system for the files, and go in
+// as text if there are none
 function pasteCopiedFiles(editor: Editor, event: ClipboardEvent): boolean {
-  const data = event.clipboardData;
-  const text = data?.getData('text/plain').trim() ?? '';
-  const names = text.split(/\r?\n/).filter(Boolean);
-  if (!desktop?.clipboardFiles || data?.getData('text/html') || !names.length) return false;
-  if (!names.every((name) => MEDIA_NAME.test(name))) return false;
+  const names = event.clipboardData ? copiedNames(event.clipboardData) : [];
+  if (names.length === 0) return false;
   event.preventDefault();
   const at = editor.state.selection.from;
-  void desktop
-    .clipboardFiles()
+  void desktop!.clipboardFiles!()
     .catch(() => [])
     .then((copied) => {
       if (editor.isDestroyed) return;
       if (copied.length) void insertFiles(editor, copied, at);
-      else editor.chain().focus().insertContent(text).run();
+      else editor.chain().focus().insertContent(names.join('\n')).run();
     });
   return true;
 }
 
-// pictures the web view copied by itself out of morrow, from a file in the files view for one: the address they
-// are shown from, in html or as text, beside the picture as it looks
-export function vaultFilesIn(data: Pick<DataTransfer, 'getData'>): FileMeta[] {
-  const html = data.getData('text/html');
-  if (!html) {
-    const file = vaultFileAt(data.getData('text/plain'));
-    return file ? [fileAt(file)] : [];
-  }
-  const { body } = new DOMParser().parseFromString(html, 'text/html');
-  if (body.textContent?.trim()) return [];
-  const files = [...body.querySelectorAll('img')].map((img) => vaultFileAt(img.getAttribute('src') ?? ''));
-  return files.every((file) => file !== null) ? files.map(fileAt) : [];
+// where files let go on a page around its text go: beside the text to the line there, under it to the end and over
+// it to the top. null when they are not for this text
+function placeAround(view: EditorView, event: DragEvent): number | null {
+  if (event.defaultPrevented || !view.editable || !(event.target instanceof Element)) return null;
+  if (!event.dataTransfer || !carriesFiles(event.dataTransfer)) return null;
+  const scroller = view.dom.closest(PAGE_SCROLLER);
+  if (event.target.closest(PAGE_SCROLLER) !== scroller || view.dom.contains(event.target)) return null;
+  // a block with a text of its own is a part of the page's
+  if (!scroller || view.dom.parentElement?.closest('.ProseMirror')) return null;
+  const { left, right, top, bottom } = view.dom.getBoundingClientRect();
+  const end = view.state.doc.content.size;
+  if (event.clientY <= top) return 0;
+  if (event.clientY >= bottom) return end;
+  const beside = Math.min(Math.max(event.clientX, left + 1), right - 1);
+  return view.posAtCoords({ left: beside, top: event.clientY })?.pos ?? end;
 }
 
 export const FileDrop = Extension.create({
   name: 'fileDrop',
   addProseMirrorPlugins() {
     const editor = this.editor;
+    const drop = (event: DragEvent, position: number | undefined): boolean => {
+      const files = filesFrom(event.dataTransfer);
+      const own = event.dataTransfer ? draggedFiles(event.dataTransfer) : [];
+      if (files.length + own.length === 0) return false;
+      event.preventDefault();
+      if (own.length > 0) insertStored(editor, own, position, true);
+      else void insertFiles(editor, files, position, true);
+      return true;
+    };
     return [
       new Plugin({
         key: new PluginKey('fileDrop'),
@@ -1135,22 +1127,32 @@ export const FileDrop = Extension.create({
             if (html && new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim())
               return false;
             event.preventDefault();
-            // a picture copied in morrow comes back as the file it is, not saved a second time
-            if (mayHoldCopiedPicture() && files.length === 1 && files[0]!.type.startsWith('image/'))
-              void pictureOnClipboard().then((picture) =>
-                picture ? insertStored(editor, [picture]) : insertFiles(editor, files),
-              );
-            else void insertFiles(editor, files);
+            void storePasted(files).then((stored) => insertStored(editor, stored));
             return true;
           },
           handleDrop(view: EditorView, event: DragEvent, _slice, moved: boolean) {
-            const files = filesFrom(event.dataTransfer);
-            if (moved || files.length === 0) return false;
-            event.preventDefault();
-            const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
-            void insertFiles(editor, files, position, true);
-            return true;
+            if (moved) return false;
+            return drop(event, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
           },
+        },
+        view(view: EditorView) {
+          const onOver = (event: DragEvent) => {
+            if (placeAround(view, event) === null) return;
+            event.preventDefault();
+            event.dataTransfer!.dropEffect = 'copy';
+          };
+          const onDrop = (event: DragEvent) => {
+            const position = placeAround(view, event);
+            if (position !== null) drop(event, position);
+          };
+          document.addEventListener('dragover', onOver);
+          document.addEventListener('drop', onDrop);
+          return {
+            destroy: () => {
+              document.removeEventListener('dragover', onOver);
+              document.removeEventListener('drop', onDrop);
+            },
+          };
         },
       }),
     ];

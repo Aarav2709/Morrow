@@ -13,12 +13,21 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { canvasMode, CANVAS_COLORS, CANVAS_PAPERS, copyCards, inkColor } from '../../core/canvas';
+import {
+  canvasMode,
+  CANVAS_COLORS,
+  CANVAS_PAPERS,
+  copyCards,
+  inkColor,
+  withoutCards,
+} from '../../core/canvas';
 import type { CanvasEdge, CanvasNode, CanvasSide, CanvasStroke } from '../../core/canvas';
-import type { DocNode, PageId } from '../../core/model';
+import { fileName } from '../../core/database';
+import type { DocNode, FileMeta, PageId } from '../../core/model';
 import { isImagePath } from '../../core/vault/paths';
+import { fileCards } from '../canvasFiles';
 import { pointerPlace, showContextMenu } from '../contextMenu';
-import { fileUrl } from '../platform/attachments';
+import { carriesFiles, droppedFiles, pastedFiles } from '../fileDrag';
 import { isMobile, openExternal } from '../platform/desktop';
 import { newId } from '../platform/files';
 import { openPage } from '../router';
@@ -30,6 +39,7 @@ import { canvasEntries, cardEntries, lineEntries } from './canvasMenu';
 import { anchor, colorStyle, edgePath, facing } from './canvasShapes';
 import { clampZoom, useCanvasData, useCanvasPicture, useCanvasViewport } from './canvasState';
 import type { Viewport } from './canvasState';
+import { FileIcon, showFile, useFileUrl } from './FileViewer';
 import { MindMapView } from './MindMapView';
 import { t } from '../i18n';
 
@@ -137,7 +147,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
   const freeSpot = (width: number, height: number) => {
     const point = center();
     const overlaps = (x: number, y: number) =>
-      data.nodes.some(
+      dataRef.current.nodes.some(
         (node) =>
           node.type !== 'group' &&
           x < node.x + node.width &&
@@ -162,6 +172,23 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
     return created;
   };
 
+  // files as cards: the first one under the pointer when they were let go somewhere, otherwise where there is room
+  const addFiles = async (files: FileMeta[], at?: { x: number; y: number }) => {
+    const cards = await fileCards(files, (room, first) =>
+      at ? { x: at.x - first.width / 2, y: at.y - first.height / 2 } : freeSpot(room.width, room.height),
+    );
+    if (cards.length === 0) return;
+    commit({ ...dataRef.current, nodes: [...dataRef.current.nodes, ...cards] });
+    setSelected(new Set(cards.map((card) => card.id)));
+    setSelectedEdge(null);
+  };
+  const show = (node: CanvasNode & { type: 'file' }) =>
+    showFile(
+      node.file,
+      data.nodes.flatMap((other) => (other.type === 'file' ? [other.file] : [])),
+      editable,
+    );
+
   const updateNode = (id: string, patch: Partial<CanvasNode>, record = true) =>
     commit(
       {
@@ -179,11 +206,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
   };
   const removeNodes = (ids: ReadonlySet<string>) => {
     if (ids.size === 0) return;
-    commit({
-      ...data,
-      nodes: data.nodes.filter((node) => !ids.has(node.id)),
-      edges: data.edges.filter((edge) => !ids.has(edge.fromNode) && !ids.has(edge.toNode)),
-    });
+    commit(withoutCards(data, ids));
     setSelected(new Set());
   };
   const removeSelection = () => (selectedEdge ? removeEdge(selectedEdge) : removeNodes(selected));
@@ -683,7 +706,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
 
   const onDoubleClick = (event: React.MouseEvent) => {
     // two quick dots of the pen are dots, not a new card
-    if (!editable || tool !== 'select') return;
+    if (tool !== 'select') return;
     // the canvas captures the pointer while a card is pressed, so the double click arrives on the canvas itself.
     // what was under the pointer says which card it was meant for
     const target = (document.elementFromPoint(event.clientX, event.clientY) ?? event.target) as HTMLElement;
@@ -691,13 +714,15 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
     const card = cardAt(rootRef.current, target);
     if (card) {
       const node = data.nodes.find((item) => item.id === card);
-      if (node?.type === 'text') setEditing(node.id);
+      if (node?.type === 'link') openExternal(node.url);
+      else if (node?.type === 'file') show(node);
+      else if (!editable) return;
+      else if (node?.type === 'text') setEditing(node.id);
       else if (node?.type === 'page') writeOnPage(node, { x: event.clientX, y: event.clientY });
-      else if (node?.type === 'link') openExternal(node.url);
       else if (node?.type === 'group') nameGroup(node);
       return;
     }
-    if (target.closest('.canvas-toolbar')) return;
+    if (!editable || target.closest('.canvas-toolbar')) return;
     addCardAt(toWorld(event.clientX, event.clientY));
   };
 
@@ -748,6 +773,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
             else if (node.type === 'page') writeOnPage(node);
             else setEditing(node.id);
           },
+          show: () => node.type === 'file' && show(node),
           writes: node.type !== 'page' || canWriteOnCanvas(getState(), node.pageId),
           colour: (color) => colourNodes(picked, color),
           duplicate: () => {
@@ -787,6 +813,38 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
         }),
       );
     }
+  };
+
+  // files let go over the canvas become cards there. over a page being written in they go on that page
+  const takesDrop = (event: React.DragEvent) =>
+    editable &&
+    !event.defaultPrevented &&
+    carriesFiles(event.dataTransfer) &&
+    !!rootRef.current?.contains(event.target as Element);
+  const onDragOver = (event: React.DragEvent) => {
+    if (!takesDrop(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+  const onDrop = (event: React.DragEvent) => {
+    if (!takesDrop(event)) return;
+    event.preventDefault();
+    // a canvas shown inside a page keeps them to itself
+    event.stopPropagation();
+    const at = toWorld(event.clientX, event.clientY);
+    rootRef.current?.focus({ preventScroll: true });
+    void droppedFiles(event.dataTransfer, pageId).then((files) => addFiles(files, at));
+  };
+  const onPaste = (event: React.ClipboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (!editable || !rootRef.current?.contains(target)) return;
+    if (target.closest('input, textarea') || inOpenPage(target)) return;
+    const pasted = pastedFiles(event.clipboardData, pageId);
+    if (!pasted) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void pasted.then((files) => addFiles(files));
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -839,11 +897,12 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
     } else if (event.key === 'Escape') {
       setSelected(new Set());
       setSelectedEdge(null);
-    } else if (event.key === 'Enter' && selected.size === 1 && editable) {
+    } else if (event.key === 'Enter' && selected.size === 1) {
       const node = data.nodes.find((item) => selected.has(item.id));
-      if (node?.type !== 'text' && node?.type !== 'page') return;
+      if (node?.type !== 'file' && !(editable && (node?.type === 'text' || node?.type === 'page'))) return;
       event.preventDefault();
-      if (node.type === 'page') writeOnPage(node);
+      if (node.type === 'file') show(node);
+      else if (node.type === 'page') writeOnPage(node);
       else setEditing(node.id);
     } else if (event.key.startsWith('Arrow') && selected.size > 0 && editable) {
       event.preventDefault();
@@ -883,6 +942,9 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       onKeyDown={onKeyDown}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onPaste={onPaste}
       style={
         {
           '--grid-size': `${24 * view.zoom}px`,
@@ -1330,16 +1392,19 @@ function TextEditor({
   );
 }
 
+// a picture is itself, any other file its kind and its name. a double click shows it
 function FileCard({ path }: { path: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const image = isImagePath(path);
-  useEffect(() => {
-    let live = true;
-    if (image) void fileUrl(path).then((value) => live && setUrl(value));
-    return () => {
-      live = false;
-    };
-  }, [path, image]);
-  if (image && url) return <img className="canvas-image" src={url} alt={path} draggable={false} />;
-  return <span className="canvas-file">{path.split('/').pop()}</span>;
+  const url = useFileUrl(isImagePath(path) ? path : null);
+  const [broken, setBroken] = useState(false);
+  const name = fileName(path);
+  if (url && !broken)
+    return (
+      <img className="canvas-image" src={url} alt={name} draggable={false} onError={() => setBroken(true)} />
+    );
+  return (
+    <div className="canvas-file-label">
+      <FileIcon path={path} size={20} strokeWidth={1.75} />
+      <span className="canvas-file-name">{name}</span>
+    </div>
+  );
 }

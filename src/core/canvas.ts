@@ -121,6 +121,50 @@ export function canvasDoc(data: CanvasData): DocNode {
   };
 }
 
+const CARD_GAP = 24;
+
+// where new cards of these sizes go: side by side from a point on, a few to a row
+export function inRows(
+  sizes: ReadonlyArray<{ width: number; height: number }>,
+  at: { x: number; y: number },
+): Array<{ x: number; y: number }> {
+  const across = Math.max(4, Math.ceil(Math.sqrt(sizes.length)));
+  let { x, y } = at;
+  let tallest = 0;
+  return sizes.map((size, index) => {
+    if (index > 0 && index % across === 0) {
+      x = at.x;
+      y += tallest + CARD_GAP;
+      tallest = 0;
+    }
+    const place = { x: Math.round(x), y: Math.round(y) };
+    x += size.width + CARD_GAP;
+    tallest = Math.max(tallest, size.height);
+    return place;
+  });
+}
+
+// the place under everything on a canvas, in line with its left edge
+export function underCards(nodes: readonly CanvasNode[]): { x: number; y: number } {
+  if (nodes.length === 0) return { x: 0, y: 0 };
+  return nodes.reduce(
+    (at, node) => ({
+      x: Math.min(at.x, node.x),
+      y: Math.max(at.y, node.y + node.height + 2 * CARD_GAP),
+    }),
+    { x: Infinity, y: -Infinity },
+  );
+}
+
+// a canvas without some of its cards, and without the lines to them
+export function withoutCards(data: CanvasData, ids: ReadonlySet<string>): CanvasData {
+  return {
+    ...data,
+    nodes: data.nodes.filter((node) => !ids.has(node.id)),
+    edges: data.edges.filter((edge) => !ids.has(edge.fromNode) && !ids.has(edge.toNode)),
+  };
+}
+
 // a copy of some of the cards beside them, with the lines between the ones copied
 export function copyCards(
   data: CanvasData,

@@ -43,6 +43,8 @@ export type Dialog =
     }
   // pick a template for a new page
   | { kind: 'template'; parentId?: PageId | null }
+  // a file of the vault, a picture with the others among the ones it was picked from
+  | { kind: 'file'; path: string; among: string[]; editable: boolean }
   | { kind: 'encrypt'; pageId: PageId }
   | { kind: 'pair' }
   | { kind: 'capture' }

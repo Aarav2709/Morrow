@@ -2395,13 +2395,28 @@ span.prop-place-cell {
   object-fit: contain;
   pointer-events: none;
 }
-.canvas-file,
 .canvas-link {
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 2px;
   padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+/* a picture fills its card, any other file is its name */
+.canvas-file-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 15px;
+}
+.canvas-file-label > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.canvas-file-name {
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 .canvas-handle {

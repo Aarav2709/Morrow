@@ -17,6 +17,7 @@ import { CaptureDialog } from './CaptureDialog';
 import { CsvDialog } from './database/CsvDialog';
 import { EmojiPicker } from './EmojiPicker';
 import { EncryptDialog } from './EncryptDialog';
+import { FileViewer } from './FileViewer';
 import { HistoryDialog } from './HistoryDialog';
 import { ImportDialog } from './ImportDialog';
 import { MathDialog } from './MathDialog';
@@ -136,6 +137,15 @@ function OpenDialog({ dialog }: { dialog: NonNullable<ReturnType<typeof useUi>['
       );
     case 'template':
       return <TemplateDialog parentId={dialog.parentId} />;
+    case 'file':
+      return (
+        <FileViewer
+          path={dialog.path}
+          among={dialog.among}
+          editable={dialog.editable}
+          onClose={closeDialog}
+        />
+      );
     case 'encrypt':
       return <EncryptDialog pageId={dialog.pageId} />;
     case 'pair':

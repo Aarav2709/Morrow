@@ -10,6 +10,7 @@ import type { DocNode, PageId } from '../../core/model';
 import { safeFileName } from '../../core/portability';
 import { isImagePath } from '../../core/vault/paths';
 import { drawCanvas, takeCanvasImageRequest } from '../canvasImage';
+import { registerCommit } from '../editor/commits';
 import { fileUrl } from '../platform/attachments';
 import { desktop } from '../platform/desktop';
 import { saveFile } from '../platform/files';
@@ -54,6 +55,8 @@ export function useCanvasData(pageId: PageId, doc: DocNode | undefined, busy: Re
   }, [pageId]);
 
   useEffect(() => () => save(), [save]);
+  // whoever needs the pages as they are right now, such as files being put on this canvas from the sidebar
+  useEffect(() => registerCommit(save), [save]);
 
   // the canvas was changed elsewhere, for example in another app, while nothing is waiting to be saved
   useEffect(() => {

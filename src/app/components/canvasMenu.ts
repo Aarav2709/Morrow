@@ -23,6 +23,7 @@ import { openExternal } from '../platform/desktop';
 import { openPage, routeHash } from '../router';
 import { formatShortcut } from '../keys';
 import { toast } from '../ui';
+import { fileEntries } from './FileViewer';
 import type { MenuEntry } from './Menu';
 import { openElsewhereEntries } from './pageMenu';
 import { colourSwatch } from './TagColorMenu';
@@ -68,6 +69,7 @@ export function cardEntries(
   editable: boolean,
   act: {
     write: () => void;
+    show: () => void;
     // a page that can't be written in on the canvas, such as a locked one, only opens
     writes: boolean;
     colour: (color: string | undefined) => void;
@@ -98,11 +100,13 @@ export function cardEntries(
                 ),
             },
           ]
-        : editable && node.type === 'text'
-          ? [{ label: t('common.edit'), icon: Pencil, shortcut: 'Enter', onSelect: act.write }]
-          : editable && node.type === 'group'
-            ? [{ label: t('pageMenu.rename'), icon: Pencil, onSelect: act.write }]
-            : [];
+        : node.type === 'file'
+          ? fileEntries(node.file, act.show)
+          : editable && node.type === 'text'
+            ? [{ label: t('common.edit'), icon: Pencil, shortcut: 'Enter', onSelect: act.write }]
+            : editable && node.type === 'group'
+              ? [{ label: t('pageMenu.rename'), icon: Pencil, onSelect: act.write }]
+              : [];
   if (!editable) return own;
   return [
     ...own,

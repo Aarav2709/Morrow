@@ -1,7 +1,7 @@
 // the files kept in a vault: what kind each is, what a page uses, and putting one in the place of another
 import type { Command } from './commands';
 import { fileIdsInProperties, fileList, fileName, findDatabaseOf } from './database';
-import { fileIdsInDoc, mapFiles } from './doc';
+import { fileIdsInDoc, isBlankBlock, mapFiles } from './doc';
 import type { DocNode, FileId, FileMeta, PageId, PropValue, WorkspaceState } from './model';
 
 export type FileKind = 'pictures' | 'media' | 'documents';
@@ -17,6 +17,36 @@ export function fileExtension(name: string): string {
 }
 
 export const withoutExtension = (name: string): string => name.replace(/(.)\.[^.]+$/, '$1');
+
+// what shows files on a page: a picture is itself, any other file an attachment
+export function fileBlocks(files: ReadonlyArray<Pick<FileMeta, 'id' | 'name' | 'type' | 'size'>>): DocNode[] {
+  return files.map((file) =>
+    file.type.startsWith('image/')
+      ? { type: 'image', attrs: { fileId: file.id, alt: withoutExtension(file.name) } }
+      : { type: 'fileAttachment', attrs: { fileId: file.id, name: file.name, size: file.size || null } },
+  );
+}
+
+// blocks at the bottom of a page, where they move nothing that is on it. empty lines there make room for them
+export function atBottom(doc: DocNode | undefined, blocks: DocNode[]): DocNode {
+  const content = doc?.content ?? [];
+  let end = content.length;
+  while (end > 0 && isBlankBlock(content[end - 1]!)) end--;
+  return { ...doc, type: 'doc', content: [...content.slice(0, end), ...blocks] };
+}
+
+// a page without files that were just put on it. it may have shown the same ones further up before
+export function withoutLast(doc: DocNode | undefined, ids: readonly FileId[]): DocNode {
+  const content = [...(doc?.content ?? [])];
+  const left = [...ids];
+  for (let at = content.length - 1; at >= 0 && left.length > 0; at--) {
+    const found = left.indexOf(String(content[at]!.attrs?.fileId ?? ''));
+    if (found < 0) continue;
+    left.splice(found, 1);
+    content.splice(at, 1);
+  }
+  return { ...doc, type: 'doc', content: content.length > 0 ? content : [{ type: 'paragraph' }] };
+}
 
 // every file a page uses: in its words and comments, on it when it is a canvas, as its cover, and in the files
 // properties it has as a row of a database

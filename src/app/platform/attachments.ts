@@ -35,30 +35,58 @@ function activePageId(): PageId | null {
   return route.name === 'page' ? route.id : null;
 }
 
+// a file as it is stored, null when it can't be read, such as one deleted since it was picked
+const readFile = (file: File): Promise<StoredFile | null> =>
+  file.arrayBuffer().then(
+    (data) => ({
+      meta: {
+        id: newId(),
+        name: file.name || 'file',
+        type: file.type || mimeType(file.name),
+        size: file.size,
+        createdAt: Date.now(),
+      },
+      data,
+    }),
+    () => null,
+  );
+
+// a few files at a time, a folder of photos is never in memory as a whole
+const TOGETHER = 8;
+export function inParts(files: File[]): File[][] {
+  const parts: File[][] = [];
+  let room = 0;
+  for (const file of files) {
+    if (file.size > room || parts.at(-1)?.length === TOGETHER) {
+      parts.push([]);
+      room = MAX_FILE_BYTES;
+    }
+    parts.at(-1)!.push(file);
+    room -= file.size;
+  }
+  return parts;
+}
+
 // reads and stores files, returns their metadata only once every file is safely saved. they go where the
 // setting says for the page they belong to, the open page unless another is named
 export async function storeFiles(files: File[], pageId: PageId | null = activePageId()): Promise<FileMeta[]> {
   const accepted = files.filter((file) => file.size <= MAX_FILE_BYTES);
   if (accepted.length < files.length) toast(t('toasts.filesTooLarge'), { tone: 'error' });
-  if (accepted.length === 0) return [];
-  const stored: StoredFile[] = await Promise.all(
-    accepted.map(async (file) => ({
-      meta: {
-        id: newId(),
-        name: file.name || 'file',
-        type: file.type || 'application/octet-stream',
-        size: file.size,
-        createdAt: Date.now(),
-      },
-      data: await file.arrayBuffer(),
-    })),
-  );
-  const result = await getSession().addFiles(stored, { pageId, layout: getPreferences().attachmentFolder });
-  if (!result.ok) {
-    toast(result.error, { tone: 'error' });
-    return [];
+  const stored: FileMeta[] = [];
+  let unread = false;
+  for (const part of inParts(accepted)) {
+    const read = await Promise.all(part.map(readFile));
+    const found = read.filter((file) => file !== null);
+    unread ||= found.length < read.length;
+    const result = await getSession().addFiles(found, { pageId, layout: getPreferences().attachmentFolder });
+    if (!result.ok) {
+      toast(result.error, { tone: 'error' });
+      break;
+    }
+    stored.push(...result.value);
   }
-  return result.value;
+  if (unread) toast(t('toasts.filesNotRead'), { tone: 'error' });
+  return stored;
 }
 
 export async function downloadFile(id: FileId): Promise<void> {
@@ -96,12 +124,17 @@ export async function copyImageFile(id: FileId): Promise<void> {
   } else toast(t('toasts.couldNotCopyTheImage'), { tone: 'error' });
 }
 
-export const mayHoldCopiedPicture = (): boolean => copiedPicture !== null;
-
 // the vault's picture that is on the clipboard, null when it is some other one
-export async function pictureOnClipboard(): Promise<FileMeta | null> {
+async function pictureOnClipboard(): Promise<FileMeta | null> {
   const file = copiedPicture && getSession().currentFileId(copiedPicture);
   if (!file) return null;
   const still = await (desktop?.vault?.imageCopied?.(file) ?? Promise.resolve(false)).catch(() => false);
   return still ? fileAt(file) : null;
+}
+
+// pasted files. a picture copied in morrow comes back as the file it is, not saved a second time
+export async function storePasted(files: File[], pageId?: PageId | null): Promise<FileMeta[]> {
+  const picture =
+    files.length === 1 && files[0]!.type.startsWith('image/') ? await pictureOnClipboard() : null;
+  return picture ? [picture] : storeFiles(files, pageId);
 }

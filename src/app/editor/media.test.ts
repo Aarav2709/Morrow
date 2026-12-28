@@ -3,10 +3,10 @@ import { Editor, generateJSON } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { docToMarkdown } from '../../core/markdown/serialize';
 import type { DocNode } from '../../core/model';
+import { vaultFilesIn } from '../fileDrag';
 import { vaultFileAt } from '../platform/desktop';
 import { setPreferences } from '../platform/preferences';
 import { createExtensions } from './extensions';
-import { vaultFilesIn } from './Media';
 
 vi.mock('./bases', async (original) => ({
   ...(await original<Record<string, unknown>>()),

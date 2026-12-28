@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { defaultDatabase } from './database';
 import { fileIdsInDoc, remapFileIds } from './doc';
-import { fileExtension, fileKind, filesOnPage, replaceFile, withoutExtension, writtenAlt } from './files';
+import {
+  atBottom,
+  fileBlocks,
+  fileExtension,
+  fileKind,
+  filesOnPage,
+  replaceFile,
+  withoutExtension,
+  withoutLast,
+  writtenAlt,
+} from './files';
 import { applyCommand } from './commands';
 import type { Command } from './commands';
 import { emptyWorkspace } from './model';
@@ -89,6 +99,34 @@ describe('files of a vault', () => {
       expect(fileExtension(name)).toBe('');
     expect(withoutExtension('photo.small.png')).toBe('photo.small');
     expect(withoutExtension('.gitignore')).toBe('.gitignore');
+  });
+
+  it('puts files at the bottom of a page, and takes just those away again', () => {
+    const files = [
+      { id: 'attachments/a.png', name: 'a.png', type: 'image/png', size: 4 },
+      { id: 'attachments/plan.pdf', name: 'plan.pdf', type: 'application/pdf', size: 0 },
+    ];
+    const line = (text: string): DocNode => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const before = doc(
+      image('attachments/a.png'),
+      line('Words'),
+      { type: 'paragraph' },
+      { type: 'paragraph' },
+    );
+    const after = atBottom(before, fileBlocks(files));
+    expect(after.content).toEqual([
+      image('attachments/a.png'),
+      line('Words'),
+      { type: 'image', attrs: { fileId: 'attachments/a.png', alt: 'a' } },
+      // a size that is not known is left out rather than shown as nothing
+      { type: 'fileAttachment', attrs: { fileId: 'attachments/plan.pdf', name: 'plan.pdf', size: null } },
+    ]);
+    const ids = files.map(({ id }) => id);
+    // the picture further up was there before, and what was written since stays
+    const since = doc(...after.content!, line('More'));
+    expect(withoutLast(since, ids)).toEqual(doc(image('attachments/a.png'), line('Words'), line('More')));
+    expect(atBottom(undefined, fileBlocks(files)).content).toHaveLength(2);
+    expect(withoutLast(atBottom(undefined, fileBlocks(files)), ids)).toEqual(doc({ type: 'paragraph' }));
   });
 
   it('counts a file as used wherever a page shows it', () => {
