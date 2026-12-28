@@ -5,6 +5,7 @@ import {
   Group,
   Highlighter,
   MousePointer2,
+  Paperclip,
   Pencil,
   Redo2,
   StickyNote,
@@ -182,6 +183,8 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
     setSelected(new Set(cards.map((card) => card.id)));
     setSelectedEdge(null);
   };
+  const pickFor = (at?: { x: number; y: number }) =>
+    openDialog({ kind: 'files', many: true, pageId, onPick: (files) => void addFiles(files, at) });
   const show = (node: CanvasNode & { type: 'file' }) =>
     showFile(
       node.file,
@@ -805,6 +808,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
         t('canvas.canvasTools'),
         canvasEntries(editable, handwriting, data.nodes.length === 0, {
           card: () => addCardAt(point),
+          files: () => pickFor(point),
           page: () => setPageAnchor({ from, at: { x: Math.round(point.x), y: Math.round(point.y) } }),
           group: () => addGroupAt(point),
           pickAll: () => setSelected(new Set(data.nodes.map((item) => item.id))),
@@ -1119,6 +1123,15 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
               }}
             >
               <StickyNote size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              title={t('files.addFiles')}
+              aria-label={t('files.addFiles')}
+              onClick={() => pickFor()}
+            >
+              <Paperclip size={16} />
             </button>
             {handwriting ? (
               <button

@@ -55,7 +55,7 @@ export function TemplatesView() {
           <header className="collection-header">
             <h1>{t('dialogs.templates')}</h1>
             <p className="muted">{t('templatesView.subtitle')}</p>
-            <div className="templates-view-bar">
+            <div className="collection-bar">
               <label className="search-field">
                 <Search size={18} strokeWidth={1.75} />
                 <input

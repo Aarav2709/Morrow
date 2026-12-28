@@ -17,6 +17,10 @@ export function dragFiles(data: DataTransfer, files: FileMeta[]): void {
 export const carriesFiles = ({ types }: Pick<DataTransfer, 'types'>): boolean =>
   types.includes(FILES_DRAG_TYPE) || types.includes('Files');
 
+// files from outside, not ones picked up in the vault
+export const carriesNewFiles = ({ types }: Pick<DataTransfer, 'types'>): boolean =>
+  types.includes('Files') && !types.includes(FILES_DRAG_TYPE);
+
 export function draggedFiles(data: Pick<DataTransfer, 'getData'>): FileMeta[] {
   try {
     const files: unknown = JSON.parse(data.getData(FILES_DRAG_TYPE) || '[]');
@@ -84,7 +88,7 @@ async function filesUnder(entry: FileSystemEntry): Promise<File[]> {
 }
 
 // the files that were let go, also the ones in a folder
-function filesFrom(data: DataTransfer): Promise<File[]> {
+export function newFilesIn(data: DataTransfer): Promise<File[]> {
   const files = [...data.files];
   const entries = [...data.items].flatMap((item) => item.webkitGetAsEntry?.() ?? []);
   if (!entries.some((entry) => entry.isDirectory)) return Promise.resolve(files);
@@ -94,7 +98,7 @@ function filesFrom(data: DataTransfer): Promise<File[]> {
 // both have to be asked for while the drop or the paste is being handled, afterwards there is nothing to read
 export function droppedFiles(data: DataTransfer, pageId: PageId | null): Promise<FileMeta[]> {
   const own = ownFiles(data);
-  return own.length > 0 ? Promise.resolve(own) : filesFrom(data).then((files) => storeFiles(files, pageId));
+  return own.length > 0 ? Promise.resolve(own) : newFilesIn(data).then((files) => storeFiles(files, pageId));
 }
 
 // null when what was pasted is no file

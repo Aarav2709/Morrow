@@ -44,10 +44,11 @@ import { foldText } from '../../core/search';
 import { t } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import { pickFiles } from '../platform/files';
+import { openDialog } from '../ui';
 import { promptEmbed } from './PasteMenu';
 import { editMathNear } from './Extras';
 import { foldSection, lineToToggle } from './foldSection';
-import { insertFiles } from './Media';
+import { insertFiles, insertStored } from './Media';
 import type { MenuItem } from './SuggestionMenu';
 import { renderSuggestion } from './SuggestionMenu';
 import { addDivider, listItemAtCursor, turnListItem } from './turnInto';
@@ -298,12 +299,12 @@ export const BLOCK_ITEMS: BlockItem[] = [
   {
     id: 'file',
     title: 'File',
-    description: 'Attach any file',
+    description: 'One from this vault or a new one',
     icon: Paperclip,
-    keywords: 'attachment upload pdf document',
+    keywords: 'files attachment upload pdf document',
     run: (e, r) => {
       chain(e, r).run();
-      void pickFiles('', true).then((files) => insertFiles(e, files));
+      openDialog({ kind: 'files', many: true, onPick: (files) => insertStored(e, files) });
     },
   },
   {

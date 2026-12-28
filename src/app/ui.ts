@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { PageId } from '../core/model';
+import type { FileId, FileMeta, PageId } from '../core/model';
 import type { ImportJob } from './importJob';
 
 export type SettingsSection =
@@ -13,6 +13,19 @@ export type SettingsSection =
   | 'vault'
   | 'plugins'
   | 'about';
+
+// what files are asked for
+export interface FileRequest {
+  title?: string;
+  // only pictures, for the place of one
+  pictures?: boolean;
+  // a file that is left out, such as the one to be replaced
+  without?: FileId;
+  many?: boolean;
+  // the page new files are for, they are kept where its files go. the open one unless it is given
+  pageId?: PageId | null;
+  onPick: (files: FileMeta[]) => void;
+}
 
 export type Dialog =
   | { kind: 'settings'; section?: SettingsSection }
@@ -45,6 +58,8 @@ export type Dialog =
   | { kind: 'template'; parentId?: PageId | null }
   // a file of the vault, a picture with the others among the ones it was picked from
   | { kind: 'file'; path: string; among: string[]; editable: boolean }
+  // files to put somewhere, picked from the vault or new ones
+  | ({ kind: 'files' } & FileRequest)
   | { kind: 'encrypt'; pageId: PageId }
   | { kind: 'pair' }
   | { kind: 'capture' }

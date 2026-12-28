@@ -840,6 +840,7 @@ export class VaultRepository implements WorkspaceRepository {
       metas.push({ ...file.meta, id: path, name: basename(path) });
     }
     await Promise.all(writing);
+    this.fileListeners.forEach((listener) => listener());
     return metas;
   }
 

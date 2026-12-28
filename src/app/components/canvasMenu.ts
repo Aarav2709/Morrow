@@ -8,6 +8,7 @@ import {
   Link2,
   Maximize,
   Palette,
+  Paperclip,
   Pencil,
   SquareArrowOutUpRight,
   SquareDashedMousePointer,
@@ -137,6 +138,7 @@ export function canvasEntries(
   empty: boolean,
   act: {
     card: () => void;
+    files: () => void;
     page: () => void;
     group: () => void;
     pickAll: () => void;
@@ -148,6 +150,7 @@ export function canvasEntries(
     ...(editable
       ? [
           { label: t('canvas.addACard'), icon: StickyNote, onSelect: act.card },
+          { label: t('files.addFiles'), icon: Paperclip, onSelect: act.files },
           ...(handwriting
             ? []
             : [

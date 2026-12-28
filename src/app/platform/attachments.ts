@@ -69,7 +69,11 @@ export function inParts(files: File[]): File[][] {
 
 // reads and stores files, returns their metadata only once every file is safely saved. they go where the
 // setting says for the page they belong to, the open page unless another is named
-export async function storeFiles(files: File[], pageId: PageId | null = activePageId()): Promise<FileMeta[]> {
+export async function storeFiles(
+  files: File[],
+  pageId: PageId | null = activePageId(),
+  onProgress?: (done: number) => void,
+): Promise<FileMeta[]> {
   const accepted = files.filter((file) => file.size <= MAX_FILE_BYTES);
   if (accepted.length < files.length) toast(t('toasts.filesTooLarge'), { tone: 'error' });
   const stored: FileMeta[] = [];
@@ -84,6 +88,7 @@ export async function storeFiles(files: File[], pageId: PageId | null = activePa
       break;
     }
     stored.push(...result.value);
+    onProgress?.(stored.length);
   }
   if (unread) toast(t('toasts.filesNotRead'), { tone: 'error' });
   return stored;

@@ -17,6 +17,7 @@ import { CaptureDialog } from './CaptureDialog';
 import { CsvDialog } from './database/CsvDialog';
 import { EmojiPicker } from './EmojiPicker';
 import { EncryptDialog } from './EncryptDialog';
+import { FilePicker } from './FilePicker';
 import { FileViewer } from './FileViewer';
 import { HistoryDialog } from './HistoryDialog';
 import { ImportDialog } from './ImportDialog';
@@ -137,6 +138,8 @@ function OpenDialog({ dialog }: { dialog: NonNullable<ReturnType<typeof useUi>['
       );
     case 'template':
       return <TemplateDialog parentId={dialog.parentId} />;
+    case 'files':
+      return <FilePicker {...dialog} onClose={closeDialog} />;
     case 'file':
       return (
         <FileViewer

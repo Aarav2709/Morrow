@@ -757,7 +757,12 @@ describe('where new pictures and files go', () => {
     const session = opened.value;
     const quince = idOf(session, 'Quince Syrup');
     const top = idOf(session, 'Top');
+    let told = 0;
+    const stop = repository.onFilesChange(() => told++);
     const [beside] = await repository.putFiles([png('image.png')], { pageId: quince, layout: 'beside' });
+    // a list of the files is read again as soon as there is one more
+    expect(told).toBe(1);
+    stop();
     const [own] = await repository.putFiles([png('image.png')], { pageId: quince, layout: 'perNote' });
     const [shared] = await repository.putFiles([png('image.png')], { pageId: quince, layout: 'vault' });
     const [again] = await repository.putFiles([png('image.png')], { pageId: quince, layout: 'beside' });
