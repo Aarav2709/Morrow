@@ -284,7 +284,7 @@ function PinnedPage({ page }: { page: PageMeta }) {
         <PageIcon page={page} />
         <span>{displayTitle(page)}</span>
       </button>
-      <div className="home-page-body">
+      <div className="home-page-body embedded-scroll">
         <EmbeddedPage pageId={page.id} />
       </div>
     </div>

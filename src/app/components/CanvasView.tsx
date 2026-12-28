@@ -11,11 +11,10 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { canvasMode, CANVAS_COLORS, CANVAS_PAPERS, copyCards, inkColor } from '../../core/canvas';
 import type { CanvasEdge, CanvasNode, CanvasSide, CanvasStroke } from '../../core/canvas';
-import { docToPlainText } from '../../core/doc';
-import { displayTitle } from '../../core/model';
 import type { DocNode, PageId } from '../../core/model';
 import { isImagePath } from '../../core/vault/paths';
 import { pointerPlace, showContextMenu } from '../contextMenu';
@@ -24,19 +23,13 @@ import { isMobile, openExternal } from '../platform/desktop';
 import { newId } from '../platform/files';
 import { openPage } from '../router';
 import { openDialog } from '../ui';
-import { useWorkspace } from '../workspace';
+import { getState } from '../workspace';
+import { CanvasPageCard, canWriteOnCanvas, READABLE_ZOOM } from './CanvasPageCard';
 import { DrawingCard, InkStroke, PagePicker, TextCard, ZoomTools } from './CanvasParts';
 import { canvasEntries, cardEntries, lineEntries } from './canvasMenu';
 import { anchor, colorStyle, edgePath, facing } from './canvasShapes';
-import {
-  clampZoom,
-  PAGE_CARD_CHARS,
-  useCanvasData,
-  useCanvasPicture,
-  useCanvasViewport,
-} from './canvasState';
+import { clampZoom, useCanvasData, useCanvasPicture, useCanvasViewport } from './canvasState';
 import type { Viewport } from './canvasState';
-import { Emoji } from './Emoji';
 import { MindMapView } from './MindMapView';
 import { t } from '../i18n';
 
@@ -70,6 +63,18 @@ const penForce = (pressure: number) => (pressure > 0 ? Math.round(pressure * 100
 
 const newNodeId = () => newId().replace(/-/g, '').slice(0, 16);
 
+// the card of this canvas something is on. a page on it can have a canvas of its own with cards in it
+function cardAt(root: HTMLElement | null, target: Element): string | undefined {
+  let card = target.closest<HTMLElement>('[data-node]');
+  for (let around = card; around && root?.contains(around);) {
+    card = around;
+    around = around.parentElement?.closest<HTMLElement>('[data-node]') ?? null;
+  }
+  return card?.dataset.node;
+}
+// a page being written in, or one on a canvas that can't be changed, has its clicks to itself
+const inOpenPage = (target: Element) => !!target.closest('.canvas-page-body.is-open');
+
 type Tool = 'select' | 'pen' | 'highlighter' | 'eraser';
 const INK_WIDTHS = [2, 4, 8];
 // lines drawn close together are one drawing, up to this many: only the one being added to is drawn again
@@ -98,10 +103,16 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
     interaction,
   );
   const viewport = useCanvasViewport(rootRef, data, embedded);
-  const { view, setView, toWorld, center, fit, zoomAt } = viewport;
+  const { view, setView, toWorld, center, fit, fitTo, zoomAt } = viewport;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const writeAt = useRef<{ x: number; y: number } | null>(null);
+  // the keys go back to the canvas, so Delete, arrows and undo work on the card just written in
+  const stopWriting = useCallback(() => {
+    setEditing(null);
+    rootRef.current?.focus({ preventScroll: true });
+  }, []);
   // where the list of pages opens from, and where on the canvas the picked one goes when that was a right click
   const [pageAnchor, setPageAnchor] = useState<{
     from: HTMLElement | DOMRect;
@@ -204,6 +215,21 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
           ),
         }),
     });
+
+  // a page is written in right on the canvas. one too small to read is brought closer first
+  const writeOnPage = (
+    node: CanvasNode & { type: 'page' },
+    at: { x: number; y: number } | null = null,
+  ): void => {
+    if (!canWriteOnCanvas(getState(), node.pageId)) {
+      openPage(node.pageId);
+      return;
+    }
+    const small = view.zoom < READABLE_ZOOM;
+    if (small) fitTo([node]);
+    writeAt.current = small ? null : at;
+    setEditing(node.id);
+  };
 
   const { capturing, saveImage } = useCanvasPicture({
     pageId,
@@ -351,8 +377,19 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
     const rubber = event.pointerType === 'pen' && event.button === 5;
     if (event.button !== 0 && event.button !== 1 && !rubber) return;
     const target = event.target as HTMLElement;
+    // a menu or a list opened from the canvas is drawn elsewhere, and its clicks still come by here
+    if (!rootRef.current?.contains(target) || inOpenPage(target)) return;
     if (target.closest('.canvas-toolbar, textarea, input, button:not(.canvas-node)')) return;
-    rootRef.current?.focus();
+    // the bar a page is scrolled with is dragged by itself
+    const { offsetX, offsetY } = event.nativeEvent;
+    if (
+      target.matches('.canvas-page-body') &&
+      (offsetX >= target.clientWidth || offsetY >= target.clientHeight)
+    )
+      return;
+    rootRef.current.focus();
+    // a card's text is done once it loses the focus, a page being written in once something else is pressed
+    if (editing) setEditing(null);
     if (event.pointerType === 'pen') stylus.current = true;
     if (event.pointerType === 'touch') {
       fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -385,7 +422,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
       return;
     }
     const handle = target.closest<HTMLElement>('[data-handle]');
-    const nodeElement = target.closest<HTMLElement>('[data-node]');
+    const pressed = cardAt(rootRef.current, target);
     if (handle && editable) {
       const id = handle.dataset.node!;
       const resize = handle.dataset.handle?.match(/^resize(?:-(x|y))?$/);
@@ -406,9 +443,8 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
         interaction.current = { kind: 'connect', from: id, side, x: point.x, y: point.y };
         setLink({ from: id, side, ...point });
       }
-    } else if (nodeElement && event.button === 0) {
-      const id = nodeElement.dataset.node!;
-      if (editing === id) return;
+    } else if (pressed && event.button === 0) {
+      const id = pressed;
       // a drag on a card moves it, it never selects the words on the card or on a group under it
       event.preventDefault();
       window.getSelection()?.removeAllRanges();
@@ -651,11 +687,12 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
     // the canvas captures the pointer while a card is pressed, so the double click arrives on the canvas itself.
     // what was under the pointer says which card it was meant for
     const target = (document.elementFromPoint(event.clientX, event.clientY) ?? event.target) as HTMLElement;
-    const nodeElement = target.closest<HTMLElement>('[data-node]');
-    if (nodeElement) {
-      const node = data.nodes.find((item) => item.id === nodeElement.dataset.node);
+    if (!rootRef.current?.contains(target) || inOpenPage(target)) return;
+    const card = cardAt(rootRef.current, target);
+    if (card) {
+      const node = data.nodes.find((item) => item.id === card);
       if (node?.type === 'text') setEditing(node.id);
-      else if (node?.type === 'page') openPage(node.pageId);
+      else if (node?.type === 'page') writeOnPage(node, { x: event.clientX, y: event.clientY });
       else if (node?.type === 'link') openExternal(node.url);
       else if (node?.type === 'group') nameGroup(node);
       return;
@@ -690,11 +727,11 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
   // does is seen on it
   const onContextMenu = (event: React.MouseEvent) => {
     const target = event.target as HTMLElement;
-    if (isMobile || event.defaultPrevented || target.closest('.canvas-toolbar, textarea, input')) return;
+    if (isMobile || event.defaultPrevented || !rootRef.current?.contains(target)) return;
+    if (target.closest('.canvas-toolbar, textarea, input')) return;
     const point = toWorld(event.clientX, event.clientY);
-    const node = data.nodes.find(
-      (item) => item.id === target.closest<HTMLElement>('[data-node]')?.dataset.node,
-    );
+    const card = cardAt(rootRef.current, target);
+    const node = data.nodes.find((item) => item.id === card);
     const edge = data.edges.find(
       (item) => item.id === target.closest<SVGElement>('[data-edge]')?.dataset.edge,
     );
@@ -706,7 +743,12 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
         event,
         t('canvas.cardOptions'),
         cardEntries(node, picked.size > 1, editable, {
-          write: () => (node.type === 'group' ? nameGroup(node) : setEditing(node.id)),
+          write: () => {
+            if (node.type === 'group') nameGroup(node);
+            else if (node.type === 'page') writeOnPage(node);
+            else setEditing(node.id);
+          },
+          writes: node.type !== 'page' || canWriteOnCanvas(getState(), node.pageId),
           colour: (color) => colourNodes(picked, color),
           duplicate: () => {
             const copy = copyCards(data, picked, newNodeId);
@@ -748,7 +790,16 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (editing || (event.target as HTMLElement).closest('input, textarea')) return;
+    const target = event.target as HTMLElement;
+    if (!rootRef.current?.contains(target)) return;
+    if (editing) {
+      // a page has its own uses for escape first, such as closing a list
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      stopWriting();
+      return;
+    }
+    if (target.closest('input, textarea') || inOpenPage(target)) return;
     const mod = event.ctrlKey || event.metaKey;
     if (!mod && editable && !event.altKey) {
       const key = event.key.toLowerCase();
@@ -790,10 +841,10 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
       setSelectedEdge(null);
     } else if (event.key === 'Enter' && selected.size === 1 && editable) {
       const node = data.nodes.find((item) => selected.has(item.id));
-      if (node?.type === 'text') {
-        event.preventDefault();
-        setEditing(node.id);
-      }
+      if (node?.type !== 'text' && node?.type !== 'page') return;
+      event.preventDefault();
+      if (node.type === 'page') writeOnPage(node);
+      else setEditing(node.id);
     } else if (event.key.startsWith('Arrow') && selected.size > 0 && editable) {
       event.preventDefault();
       const step = event.shiftKey ? 50 : 10;
@@ -924,6 +975,9 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
             selected={selected.has(node.id)}
             editing={editing === node.id}
             editable={editable}
+            readable={view.zoom >= READABLE_ZOOM}
+            writeAt={writeAt}
+            onDone={stopWriting}
             onFit={(height) => growNode(node.id, height, true)}
             onGrow={(height) => {
               // grows as the text does, saved together with the text when writing ends
@@ -931,9 +985,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
             }}
             onText={(text) => {
               updateNode(node.id, { text } as Partial<CanvasNode>);
-              setEditing(null);
-              // keys go back to the canvas, so Delete, arrows and undo work on the card just written
-              rootRef.current?.focus({ preventScroll: true });
+              stopWriting();
             }}
           />
         ))}
@@ -1107,9 +1159,9 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
             addNode({
               type: 'page',
               pageId: id,
-              ...(pageAnchor.at ?? freeSpot(400, 240)),
-              width: 400,
-              height: 240,
+              ...(pageAnchor.at ?? freeSpot(460, 340)),
+              width: 460,
+              height: 340,
             } as Omit<CanvasNode, 'id'>);
             setPageAnchor(null);
           }}
@@ -1137,6 +1189,9 @@ function CanvasCard({
   selected,
   editing,
   editable,
+  readable,
+  writeAt,
+  onDone,
   onText,
   onGrow,
   onFit,
@@ -1145,6 +1200,9 @@ function CanvasCard({
   selected: boolean;
   editing: boolean;
   editable: boolean;
+  readable: boolean;
+  writeAt: RefObject<{ x: number; y: number } | null>;
+  onDone: () => void;
   onText: (text: string) => void;
   onGrow: (height: number) => void;
   onFit: (height: number) => void;
@@ -1169,7 +1227,7 @@ function CanvasCard({
   return (
     <div
       ref={ref}
-      className={`canvas-node canvas-${node.type}${selected ? ' is-selected' : ''}${color}`}
+      className={`canvas-node canvas-${node.type}${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${color}`}
       data-node={node.id}
       style={{ left: node.x, top: node.y, width: node.width, height: node.height, ...colorStyle(node.color) }}
     >
@@ -1180,7 +1238,16 @@ function CanvasCard({
         ) : (
           <TextCard text={node.text} />
         ))}
-      {node.type === 'page' && <PageCard pageId={node.pageId} />}
+      {node.type === 'page' && (
+        <CanvasPageCard
+          pageId={node.pageId}
+          readable={readable}
+          editable={editable}
+          editing={editing}
+          startAt={writeAt}
+          onDone={onDone}
+        />
+      )}
       {node.type === 'drawing' && <DrawingCard node={node} />}
       {node.type === 'file' && <FileCard path={node.file} />}
       {node.type === 'link' && (
@@ -1260,25 +1327,6 @@ function TextEditor({
       }}
       onPointerDown={(event) => event.stopPropagation()}
     />
-  );
-}
-
-function PageCard({ pageId }: { pageId: PageId }) {
-  const state = useWorkspace();
-  const page = state.pages[pageId];
-  const snippet = useMemo(
-    () => docToPlainText(state.docs[pageId] ?? { type: 'doc' }).slice(0, PAGE_CARD_CHARS),
-    [state.docs, pageId],
-  );
-  if (!page) return <span className="canvas-placeholder">{t('canvas.pageMissing')}</span>;
-  return (
-    <div className="canvas-page">
-      <strong className="canvas-page-title">
-        {page.icon && <Emoji emoji={page.icon} />}
-        {displayTitle(page)}
-      </strong>
-      <p className="canvas-page-text">{snippet}</p>
-    </div>
   );
 }
 

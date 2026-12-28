@@ -22,7 +22,15 @@ const EmbeddedDatabase = lazy(() =>
 
 // what is on a page, shown whole inside something else such as home, and written in right there. its title is
 // up to whatever shows it, a database and a canvas bring their own
-export function EmbeddedPage({ pageId, editable = true }: { pageId: PageId; editable?: boolean }) {
+export function EmbeddedPage({
+  pageId,
+  editable = true,
+  onEscape,
+}: {
+  pageId: PageId;
+  editable?: boolean;
+  onEscape?: () => void;
+}) {
   const state = useWorkspace();
   const { font, readingMode } = usePreferences();
   const page = state.pages[pageId];
@@ -61,6 +69,7 @@ export function EmbeddedPage({ pageId, editable = true }: { pageId: PageId; edit
         find={null}
         onDirty={nothing}
         onExitTop={nothing}
+        onEscape={onEscape}
       />
     </div>
   );

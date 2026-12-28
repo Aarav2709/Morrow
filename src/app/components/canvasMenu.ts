@@ -68,6 +68,8 @@ export function cardEntries(
   editable: boolean,
   act: {
     write: () => void;
+    // a page that can't be written in on the canvas, such as a locked one, only opens
+    writes: boolean;
     colour: (color: string | undefined) => void;
     duplicate: () => void;
     remove: () => void;
@@ -77,6 +79,9 @@ export function cardEntries(
     ? []
     : node.type === 'page'
       ? [
+          ...(editable && act.writes
+            ? [{ label: t('common.edit'), icon: Pencil, shortcut: 'Enter', onSelect: act.write }]
+            : []),
           { label: t('common.open'), icon: SquareArrowOutUpRight, onSelect: () => openPage(node.pageId) },
           ...openElsewhereEntries(routeHash({ name: 'page', id: node.pageId, find: null })),
         ]

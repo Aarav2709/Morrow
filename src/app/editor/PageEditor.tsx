@@ -84,6 +84,8 @@ interface Props {
   onExitTop: (text?: string) => void;
   onDirty: (dirty: boolean) => void;
   onReady?: (editor: Editor) => void;
+  // escape, when nothing on the page had a use for it
+  onEscape?: () => void;
   // one of several pages in view, such as a card on a canvas, where a key is only for the one being written in
   embedded?: boolean;
 }
@@ -522,6 +524,7 @@ export function PageEditor({
   onExitTop,
   onDirty,
   onReady,
+  onEscape,
   embedded = false,
 }: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -579,9 +582,9 @@ export function PageEditor({
   const committed = useRef<DocNode>(doc);
   // the editor that already holds its page
   const filled = useRef<Editor | null>(null);
-  const callbacks = useRef({ onExitTop, onDirty, onReady });
+  const callbacks = useRef({ onExitTop, onDirty, onReady, onEscape });
   useEffect(() => {
-    callbacks.current = { onExitTop, onDirty, onReady };
+    callbacks.current = { onExitTop, onDirty, onReady, onEscape };
   });
 
   useEffect(() => {
@@ -663,6 +666,21 @@ export function PageEditor({
       },
     });
 
+    const leaving = Extension.create({
+      name: 'leaveWithEscape',
+      // after all that escape does on the page, such as closing a list or letting go of picked blocks
+      priority: 1,
+      addKeyboardShortcuts() {
+        return {
+          Escape: () => {
+            const { onEscape: leave } = callbacks.current;
+            leave?.();
+            return !!leave;
+          },
+        };
+      },
+    });
+
     const titleOf = (id: PageId) => {
       const pages = getState().pages;
       return pages[id] && !isEffectivelyTrashed(pages, id) ? displayTitle(pages[id]) : null;
@@ -714,6 +732,7 @@ export function PageEditor({
           resolvePage: (title) => pageIdByTitle(getState(), title),
         }),
         shortcuts,
+        leaving,
         OwnKeys,
       ],
       // the editor starts empty and gets the page once it is in the window, see below

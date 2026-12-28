@@ -3,6 +3,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { PAGE_SCROLLER } from './pagePlace';
 
 // a new empty line at the end, or the one already there, with the cursor in it
 function lineAtEnd(view: EditorView, event: MouseEvent): void {
@@ -34,7 +35,7 @@ const OWN_CLICKS =
 function clickUnderPage(view: EditorView) {
   const onDown = (event: MouseEvent) => {
     if (event.button !== 0 || !view.editable || !(event.target instanceof Element)) return;
-    const scroller = view.dom.closest('.page-scroll');
+    const scroller = view.dom.closest(PAGE_SCROLLER);
     if (!scroller?.contains(event.target) || view.dom.contains(event.target)) return;
     if (event.target.closest(OWN_CLICKS)) return;
     const content = view.dom.getBoundingClientRect();

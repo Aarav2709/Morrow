@@ -16,6 +16,7 @@ import {
   withOrWithout,
 } from './BlocksSelection';
 import { allPieces } from './MultiSelect';
+import { PAGE_SCROLLER } from './pagePlace';
 import { blockStarts, joinBlocks } from './wholeBlocks';
 import type { BlockRange } from './wholeBlocks';
 
@@ -137,7 +138,7 @@ const edgeSpeed = (scroller: Element, y: number): number => {
 function marginDrag(view: EditorView) {
   const onDown = (event: MouseEvent) => {
     if (event.button !== 0 || !view.editable || !(event.target instanceof Element)) return;
-    const scroller = view.dom.closest('.page-scroll');
+    const scroller = view.dom.closest(PAGE_SCROLLER);
     if (!scroller?.contains(event.target) || event.target.closest(OWN_CLICKS)) return;
     if (view.dom.contains(event.target)) return;
     const content = view.dom.getBoundingClientRect();

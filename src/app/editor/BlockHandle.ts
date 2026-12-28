@@ -10,6 +10,7 @@ import { blockAt, blockPosition } from './blockAt';
 import { pickAlso, withModifier } from './BlockSelect';
 import { BlocksSelection, selectedBlocks } from './BlocksSelection';
 import { takeOut } from './ColumnGrip';
+import { drawnScale, PAGE_SCROLLER } from './pagePlace';
 import { blocksSlice, blockStarts, joinBlocks } from './wholeBlocks';
 import type { BlockRange } from './wholeBlocks';
 
@@ -329,6 +330,7 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         const { element: target, top, pos } = found;
         current = { element: target, pos };
         const hostRect = host.getBoundingClientRect();
+        const scale = drawnScale(host);
         const rect = target.getBoundingClientRect();
         const lineHeight = parseFloat(getComputedStyle(target).lineHeight) || 24;
         // a boxed block, a callout or code, has its handle at the top of the box, where the block begins,
@@ -336,11 +338,11 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         const middle = target.matches(BOXED)
           ? rect.top + BOXED_INSET + 11
           : (firstTextMiddle(target) ?? rect.top + Math.min(rect.height, lineHeight) / 2);
-        handle.style.top = `${middle - hostRect.top - 11}px`;
+        handle.style.top = `${(middle - hostRect.top) / scale - 11}px`;
         // a nested block keeps its handle beside it, left of the bullet for a list item
         const anchor = target.tagName === 'LI' ? (target.parentElement ?? target) : target;
         const indent = anchor.getBoundingClientRect().left - top.getBoundingClientRect().left;
-        handle.style.transform = indent > 0 ? `translateX(${indent}px)` : '';
+        handle.style.transform = indent > 0 ? `translateX(${indent / scale}px)` : '';
         handle.classList.add('is-visible');
       };
 
@@ -383,10 +385,12 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
       const editorAt = (x: number, y: number): EditorView | null => {
         const hit = document.elementFromPoint(x, y);
         // the room a page keeps under its last line belongs to that page, in either half of a split
-        const scroller = hit?.closest('.page-scroll');
+        const scroller = hit?.closest(PAGE_SCROLLER);
         const below = scroller
           ? Array.from(scroller.querySelectorAll('.ProseMirror')).find(
-              (candidate) => !candidate.parentElement?.closest('.ProseMirror'),
+              (candidate) =>
+                !candidate.parentElement?.closest('.ProseMirror') &&
+                candidate.closest(PAGE_SCROLLER) === scroller,
             )
           : null;
         const element = (hit?.closest('.ProseMirror') ?? below ?? null) as
@@ -453,7 +457,7 @@ function handlePlugin(onMenu: (request: BlockMenuRequest) => void) {
         drag.line.style.width = `${rect.width}px`;
       };
 
-      const scroller = () => view.dom.closest<HTMLElement>('.page-scroll');
+      const scroller = () => view.dom.closest<HTMLElement>(PAGE_SCROLLER);
 
       const frame = () => {
         if (!drag?.started) return;

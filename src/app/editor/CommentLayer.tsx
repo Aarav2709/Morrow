@@ -37,6 +37,7 @@ import { ColorPanel, LinkInput, ToolButton, toEquation, useMarks } from './Edito
 import { createExtensions } from './extensions';
 import { OwnKeys } from './OwnKeys';
 import { insertFiles } from './Media';
+import { drawnScale } from './pagePlace';
 
 const PREVIEW_DELAY_MS = 250;
 
@@ -78,12 +79,13 @@ export function CommentLayer({
       const host = layer.current?.getBoundingClientRect();
       if (!host || editor.isDestroyed) return;
       const found: Mark[] = [];
+      const scale = drawnScale(editor.view.dom);
       for (const id of all.keys()) {
         const words = editor.view.dom.querySelector(`[data-comment="${CSS.escape(id)}"]`);
         // words folded away in a toggle have no place on the page
         const rect = words?.getClientRects()[0];
         if (!rect?.width) continue;
-        const top = Math.round(rect.top + rect.height / 2 - host.top);
+        const top = Math.round((rect.top + rect.height / 2 - host.top) / scale);
         const near = found.find((mark) => Math.abs(mark.top - top) < 14);
         if (near) near.ids.push(id);
         else found.push({ ids: [id], top });

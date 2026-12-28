@@ -6,6 +6,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { ReplaceAroundStep } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { t } from '../i18n';
+import { drawnScale } from './pagePlace';
 import { wholeList } from './wholeBlocks';
 import type { BlockRange } from './wholeBlocks';
 
@@ -254,8 +255,9 @@ function gripPlugin() {
         if (!column || !host) return;
         const box = column.getBoundingClientRect();
         const hostBox = host.getBoundingClientRect();
-        grip.style.left = `${box.left + box.width / 2 - hostBox.left - 11}px`;
-        grip.style.top = `${box.top - hostBox.top - 16}px`;
+        const scale = drawnScale(host);
+        grip.style.left = `${(box.left + box.width / 2 - hostBox.left) / scale - 11}px`;
+        grip.style.top = `${(box.top - hostBox.top) / scale - 16}px`;
         grip.classList.add('is-visible');
       };
       const hide = () => {

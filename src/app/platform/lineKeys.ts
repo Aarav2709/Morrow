@@ -1,6 +1,8 @@
 // home and end on windows, which the web view keeps from the page and the desktop side hands over instead.
 // the key is given to whatever has focus as if it had arrived itself: the editor moves to the start or end of
 // the line on screen, a text field moves its cursor, and anything else scrolls the page to its top or bottom
+import { PAGE_SCROLLER } from '../editor/pagePlace';
+
 export interface LineKey {
   key: 'Home' | 'End';
   shift: boolean;
@@ -25,7 +27,7 @@ export function pressLineKey({ key, shift, ctrl }: LineKey): void {
   (focused ?? document.body).dispatchEvent(event);
   if (event.defaultPrevented || focused?.isContentEditable) return;
   const scroller =
-    focused?.closest<HTMLElement>('.page-scroll') ?? document.querySelector<HTMLElement>('.page-scroll');
+    focused?.closest<HTMLElement>(PAGE_SCROLLER) ?? document.querySelector<HTMLElement>('.page-scroll');
   scroller?.scrollTo({ top: forward ? scroller.scrollHeight : 0 });
 }
 

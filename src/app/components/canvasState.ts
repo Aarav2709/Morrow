@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { canvasDoc, canvasFromDoc } from '../../core/canvas';
-import type { CanvasData } from '../../core/canvas';
+import type { CanvasData, CanvasNode } from '../../core/canvas';
 import { docToPlainText } from '../../core/doc';
 import { displayTitle } from '../../core/model';
 import type { DocNode, PageId } from '../../core/model';
@@ -120,6 +120,27 @@ export function useCanvasData(pageId: PageId, doc: DocNode | undefined, busy: Re
 
 export const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
+// a canvas on another one is a picture of it, drawn as part of a card
+const onAnother = (root: HTMLElement) => !!root.parentElement?.closest('.canvas-view');
+
+// how long the wheel rests before the next turn of it is a new one
+const WHEEL_REST_MS = 250;
+
+// whether a page on the canvas, or something on it such as a wide table, scrolls the way the wheel was turned
+function scrollsUnder(event: WheelEvent, root: HTMLElement): boolean {
+  const target = event.target instanceof Element ? event.target : null;
+  const page = target?.closest('.canvas-page-body');
+  if (!page || !root.contains(page)) return false;
+  const across = Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey;
+  for (let at = target; at; at = at.parentElement) {
+    const room = across ? at.scrollWidth - at.clientWidth : at.scrollHeight - at.clientHeight;
+    const { overflowX, overflowY } = getComputedStyle(at);
+    if (room > 1 && /auto|scroll/.test(across ? overflowX : overflowY)) return true;
+    if (at === page) return false;
+  }
+  return false;
+}
+
 export function useCanvasViewport(
   rootRef: RefObject<HTMLDivElement | null>,
   data: CanvasData,
@@ -138,16 +159,18 @@ export function useCanvasViewport(
     return toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
   };
 
-  const fit = () => {
-    const rect = rootRef.current?.getBoundingClientRect();
-    if (!rect || data.nodes.length === 0) {
+  const fitTo = (nodes: CanvasNode[]) => {
+    const root = rootRef.current;
+    // laid out rather than drawn, a canvas on another one is drawn as large as that one is zoomed
+    const rect = root && { width: root.clientWidth, height: root.clientHeight };
+    if (!rect || nodes.length === 0) {
       setView({ x: 80, y: 80, zoom: 1 });
       return;
     }
-    const minX = Math.min(...data.nodes.map((node) => node.x));
-    const minY = Math.min(...data.nodes.map((node) => node.y));
-    const maxX = Math.max(...data.nodes.map((node) => node.x + node.width));
-    const maxY = Math.max(...data.nodes.map((node) => node.y + node.height));
+    const minX = Math.min(...nodes.map((node) => node.x));
+    const minY = Math.min(...nodes.map((node) => node.y));
+    const maxX = Math.max(...nodes.map((node) => node.x + node.width));
+    const maxY = Math.max(...nodes.map((node) => node.y + node.height));
     const zoom = Math.min(
       MAX_ZOOM,
       Math.max(
@@ -161,6 +184,7 @@ export function useCanvasViewport(
       y: rect.height / 2 - ((minY + maxY) / 2) * zoom,
     });
   };
+  const fit = () => fitTo(data.nodes);
 
   const zoomAt = (factor: number, clientX?: number, clientY?: number) => {
     const rect = rootRef.current!.getBoundingClientRect();
@@ -176,6 +200,10 @@ export function useCanvasViewport(
     });
   };
 
+  // the wheel over a page scrolls that page and leaves the canvas where it is. while the canvas is being moved a
+  // page that comes under the pointer lets it go on
+  const movedAt = useRef(-Infinity);
+
   // wheel listener is attached by hand so it can prevent the page from scrolling
   useEffect(() => {
     const element = rootRef.current;
@@ -183,7 +211,10 @@ export function useCanvasViewport(
     const onWheel = (event: WheelEvent) => {
       const zooming = event.ctrlKey || event.metaKey;
       if (embedded && !zooming && !element.contains(document.activeElement)) return;
+      const moving = event.timeStamp - movedAt.current < WHEEL_REST_MS;
+      if (!zooming && !moving && scrollsUnder(event, element)) return;
       event.preventDefault();
+      movedAt.current = event.timeStamp;
       // a mouse wheel notch is about 100, a trackpad pinch sends many small steps: each is capped so one notch
       // zooms a little rather than leaping
       if (event.ctrlKey || event.metaKey)
@@ -194,7 +225,20 @@ export function useCanvasViewport(
     return () => element.removeEventListener('wheel', onWheel);
   });
 
-  return { view, setView, toWorld, center, fit, zoomAt };
+  // on another canvas it stays fitted to its card
+  const refit = useRef(fit);
+  useEffect(() => {
+    refit.current = fit;
+  });
+  useEffect(() => {
+    const element = rootRef.current;
+    if (!element || !onAnother(element)) return;
+    const watch = new ResizeObserver(() => refit.current());
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [rootRef]);
+
+  return { view, setView, toWorld, center, fit, fitTo, zoomAt };
 }
 
 export function useCanvasPicture({

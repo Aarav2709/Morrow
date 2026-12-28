@@ -14,6 +14,7 @@ import { getSession } from '../workspace';
 import { t } from '../i18n';
 import type { PdfViewHandle } from './PdfView';
 import { mediaInList } from './listMedia';
+import { drawnScale } from './pagePlace';
 import { getPreferences } from '../platform/preferences';
 import { toast } from '../ui';
 
@@ -305,13 +306,14 @@ export function sizeAndPlace(
       event.preventDefault();
       event.stopPropagation();
       const startX = event.clientX;
-      const start = sized.getBoundingClientRect().width;
-      const widest = Math.min(most, dom.getBoundingClientRect().width);
+      const scale = drawnScale(dom);
+      const start = sized.getBoundingClientRect().width / scale;
+      const widest = Math.min(most, dom.getBoundingClientRect().width / scale);
       let next = start;
       // a website in the frame would take the pointer while it passes over it
       dom.classList.add('is-resizing');
       const onMove = (move: PointerEvent) => {
-        const delta = (move.clientX - startX) * (side === 'right' ? 1 : -1) * (align ? 1 : 2);
+        const delta = ((move.clientX - startX) / scale) * (side === 'right' ? 1 : -1) * (align ? 1 : 2);
         next = Math.round(Math.min(widest, Math.max(Math.min(least, widest), start + delta)));
         sized.style.width = `${next}px`;
       };

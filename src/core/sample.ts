@@ -805,6 +805,9 @@ export function sampleCommands(newId: () => PageId, now: number): Command[] {
             'Double-click empty space to add a card, and double-click a card to write in it. Cards understand Markdown.',
           ],
           ['Drag a card to move it. Drag its corner to resize it.'],
+          [
+            'A page on a canvas is the page itself. Scroll it where it is, and double-click it to write in it without leaving the canvas.',
+          ],
           ['Point at a card and drag from one of the dots on its edges to another card to connect them.'],
           [
             'Use the toolbar at the bottom to add a page as a card, make a group, change colours, undo, and zoom.',

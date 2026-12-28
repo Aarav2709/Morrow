@@ -7,6 +7,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { columnWidth } from '../../core/markdown/serialize';
 import { t } from '../i18n';
 import { columnAt } from './ColumnGrip';
+import { drawnScale } from './pagePlace';
 
 // the narrowest a column can be dragged to, in pixels, unless the two columns are narrower together
 const MIN_WIDTH = 80;
@@ -121,9 +122,10 @@ function resizePlugin() {
         const hostBox = host.getBoundingClientRect();
         const row = hovered.row.getBoundingClientRect();
         const width = divider.offsetWidth || 16;
-        divider.style.left = `${(left.right + right.left) / 2 - hostBox.left - width / 2}px`;
-        divider.style.top = `${row.top - hostBox.top}px`;
-        divider.style.height = `${row.height}px`;
+        const scale = drawnScale(host);
+        divider.style.left = `${((left.right + right.left) / 2 - hostBox.left) / scale - width / 2}px`;
+        divider.style.top = `${(row.top - hostBox.top) / scale}px`;
+        divider.style.height = `${row.height / scale}px`;
         divider.classList.add('is-visible');
       };
       // whether the pointer left the page's text, a drag let go out there leaves no line behind

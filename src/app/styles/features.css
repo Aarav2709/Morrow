@@ -2276,23 +2276,119 @@ span.prop-place-cell {
   outline: none;
   cursor: text;
 }
-/* the card's text only, the card itself carries the same class and keeps its edges and handles */
+/* the page only, the card itself carries the same class and keeps its edges and handles */
 .canvas-node > .canvas-page {
-  padding: 12px 14px;
-  /* the page runs on for as far as the card is stretched, and fades out where the card ends */
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  display: flex;
+  flex-direction: column;
+}
+/* the page's name stays while the page is scrolled, and the card is moved by it while the page is written in */
+.canvas-page-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 38px;
+  padding: 6px 8px 6px 14px;
+}
+.canvas-page-head > svg {
+  flex: none;
+  margin-right: 7px;
+  color: var(--text-faint);
 }
 .canvas-page-title {
-  display: block;
-  font-size: 16px;
-  margin-bottom: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.canvas-page-open {
+  flex: none;
+  opacity: 0;
+}
+.canvas-node:is(:hover, .is-selected) > .canvas-page .canvas-page-open {
+  opacity: 1;
 }
 .canvas-page-text {
+  flex: 1;
+  min-height: 0;
   margin: 0;
+  padding: 0 14px;
+  overflow: hidden;
   color: var(--text-muted);
   font-size: 13.5px;
   line-height: 1.5;
   white-space: pre-line;
+  /* the words run on for as far as the card is stretched, and fade out where the card ends */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+.canvas-page-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  cursor: default;
+}
+/* room on the left for the handle beside each block. a page shorter than its card can be clicked under its last
+   line, so its text reaches down to the end of the card */
+.canvas-page-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0 18px 14px 36px;
+}
+.canvas-page-content
+  :is(.embedded-page, .embedded-page > .editor-host, .embedded-page > .editor-host > .editor-surface) {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.canvas-page-content .embedded-page > .editor-host > .editor-surface > .prose {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+.canvas-page-content .prose {
+  min-height: 0;
+  font-size: calc(16px * var(--text-scale, 1));
+}
+.canvas-page-content .font-sans .prose {
+  font-size: calc(14.5px * var(--text-scale, 1));
+}
+.canvas-node.is-editing {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.canvas-node.is-editing .canvas-page-body,
+.canvas-page-body.is-open {
+  cursor: auto;
+  touch-action: pan-x pan-y;
+}
+.canvas-page-body.is-open .canvas-page-content {
+  user-select: text;
+}
+/* a database's own name is already on the card */
+.canvas-page-content > .inline-database > .inline-database-head > :is(.inline-database-title, .icon-button) {
+  display: none;
+}
+/* a canvas on a canvas is a picture of it */
+.canvas-page-content > .canvas-view {
+  margin: 0 -18px -14px -36px;
+  background-image: none;
+}
+.canvas-page-content > .canvas-view :is(.canvas-toolbar, .mind-tools, .mind-hint) {
+  display: none;
+}
+/* a canvas inside a page leaves the wheel to that page until it is worked on, and so do the pages on it */
+.inline-canvas .canvas-view:not(:focus-within) .canvas-page-body {
+  overflow: hidden;
+  overscroll-behavior: auto;
+}
+@media (hover: none) {
+  .canvas-page-open {
+    opacity: 1;
+  }
 }
 .canvas-image {
   display: block;
