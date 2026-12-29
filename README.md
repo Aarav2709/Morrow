@@ -71,6 +71,12 @@ Version **2.6.0**, on the [release page](https://github.com/Aarav2709/Morrow/rel
 
 The Android app is newer than the others and is not on Google Play, so Android asks once before installing it.
 
+For updates on Android, add Morrow to [Obtainium](https://github.com/ImranR98/Obtainium), which installs apps
+straight from their releases and tells you about new ones. Tap the badge on your phone, or paste
+`https://github.com/Aarav2709/Morrow` into its **Add App** page.
+
+[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="48">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Aarav2709/Morrow)
+
 ## Moving in
 
 - **From Obsidian**: choose **Open a folder** and pick your vault. Nothing in `.obsidian` is touched, and files
