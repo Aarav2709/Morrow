@@ -2484,7 +2484,8 @@ span.prop-place-cell {
   height: 8px;
   cursor: ns-resize;
 }
-.canvas-view.is-capturing :is(.canvas-toolbar, .canvas-handle, .canvas-resize, .canvas-resize-edge) {
+.canvas-view.is-capturing
+  :is(.canvas-toolbar, .canvas-handle, .canvas-resize, .canvas-resize-edge, .canvas-page-open) {
   visibility: hidden;
 }
 .canvas-toolbar {

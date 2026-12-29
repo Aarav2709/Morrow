@@ -1041,7 +1041,7 @@ function CanvasBoard({ pageId, doc, editable, embedded = false }: CanvasProps) {
             selected={selected.has(node.id)}
             editing={editing === node.id}
             editable={editable}
-            readable={view.zoom >= READABLE_ZOOM}
+            readable={capturing || view.zoom >= READABLE_ZOOM}
             writeAt={writeAt}
             onDone={stopWriting}
             onFit={(height) => growNode(node.id, height, true)}

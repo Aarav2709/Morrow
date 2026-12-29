@@ -244,6 +244,25 @@ export function useCanvasViewport(
   return { view, setView, toWorld, center, fit, fitTo, zoomAt };
 }
 
+// waits until a canvas shows all it has: two frames for the fitted view and the hidden toolbar, then its pages,
+// which are drawn one after another, and their pictures. one with very many is taken as far as it got
+const PICTURE_WAIT_MS = 5000;
+async function whenDrawn(root: HTMLElement): Promise<void> {
+  const until = performance.now() + PICTURE_WAIT_MS;
+  const seen = root.getBoundingClientRect();
+  const waitedFor = (element: Element) => {
+    // a canvas shown on this one keeps to the words of its pages
+    if (element.closest('.canvas-view') !== root) return false;
+    const at = element.getBoundingClientRect();
+    return at.right > seen.left && at.left < seen.right && at.bottom > seen.top && at.top < seen.bottom;
+  };
+  const missing = () =>
+    [...root.querySelectorAll('.canvas-page-text, .canvas-page-content:empty')].some(waitedFor) ||
+    [...root.querySelectorAll('img')].some((image) => !image.complete && image.loading !== 'lazy');
+  do await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  while (missing() && performance.now() < until);
+}
+
 export function useCanvasPicture({
   pageId,
   rootRef,
@@ -275,8 +294,7 @@ export function useCanvasPicture({
     clear();
     setCapturing(true);
     fit();
-    // two frames, so the fitted view and the hidden toolbar are painted before the picture is taken
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await whenDrawn(root);
     const rect = root.getBoundingClientRect();
     const title = displayTitle(getState().pages[pageId]);
     const result = await desktop
