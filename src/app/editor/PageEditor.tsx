@@ -70,9 +70,11 @@ import {
 import { CommentLayer } from './CommentLayer';
 import { FindBar } from './FindBar';
 import { useHasWritingBar, WritingBar } from './WritingBar';
+import { setEditable } from './editable';
 import { createExtensions } from './extensions';
 import { setHostPage } from './hostPage';
 import { OwnKeys } from './OwnKeys';
+import type { LiveEmbed } from './PageLink';
 import { anchorSlice, isBlockAnchor } from '../../core/anchors';
 
 interface Props {
@@ -117,7 +119,7 @@ function mountEmbed(
   editable: boolean,
   anchor: string | null,
   setAnchor: (anchor: string | null) => void,
-): (() => void) | null {
+): LiveEmbed | null {
   const state = getState();
   const page = state.pages[id];
   if (!page || id === hostId) return null;
@@ -131,7 +133,7 @@ function mountEmbed(
     element.append(host);
     const root = createRoot(host);
     root.render(<SyncedBlock sourceId={id} anchor={anchor} setAnchor={setAnchor} />);
-    return () => setTimeout(() => root.unmount());
+    return { unmount: () => setTimeout(() => root.unmount()) };
   }
   // after # a database names the view to show, anything else is a part of the page shown as text
   const wanted = anchor?.toLowerCase();
@@ -147,19 +149,21 @@ function mountEmbed(
   host.style.display = 'contents';
   element.append(host);
   const root = createRoot(host);
-  root.render(
-    <Suspense fallback={null}>
-      {page.database ? (
-        <EmbeddedDatabase pageId={id} editable={editable} viewId={view?.id ?? null} onPickView={setAnchor} />
-      ) : base ? (
-        <EmbeddedBase pageId={id} self={hostId} editable={editable} only={anchor} onPickView={setAnchor} />
-      ) : (
-        <EmbeddedCanvas pageId={id} editable={editable} />
-      )}
-    </Suspense>,
-  );
+  const show = (can: boolean) =>
+    root.render(
+      <Suspense fallback={null}>
+        {page.database ? (
+          <EmbeddedDatabase pageId={id} editable={can} viewId={view?.id ?? null} onPickView={setAnchor} />
+        ) : base ? (
+          <EmbeddedBase pageId={id} self={hostId} editable={can} only={anchor} onPickView={setAnchor} />
+        ) : (
+          <EmbeddedCanvas pageId={id} editable={can} />
+        )}
+      </Suspense>,
+    );
+  show(editable);
   // react cannot unmount a root in the middle of rendering another one
-  return () => setTimeout(() => root.unmount());
+  return { setEditable: show, unmount: () => setTimeout(() => root.unmount()) };
 }
 
 // the html of a page shown inside another, never the page itself so embeds cannot loop. with an anchor
@@ -865,7 +869,7 @@ export function PageEditor({
   }, [doc, editor]);
 
   useEffect(() => {
-    if (editor && !editor.isDestroyed) editor.setEditable(editable, false);
+    if (editor && !editor.isDestroyed) setEditable(editor, editable);
   }, [editor, editable]);
 
   // opens with the search match selected and in view

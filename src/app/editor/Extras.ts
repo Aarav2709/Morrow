@@ -558,6 +558,7 @@ export const CodeBlock = CodeBlockLowlight.extend({
         select.disabled = !editor.isEditable;
       };
       sync();
+      editor.on('editable', sync);
       select.addEventListener('click', (event) => {
         event.preventDefault();
         const pos = getPos();
@@ -813,6 +814,7 @@ export const CodeBlock = CodeBlockLowlight.extend({
             setTimeout(() => root.unmount(), 0);
           }
           stopWatching();
+          editor.off('editable', sync);
           caption.destroy();
         },
       };
@@ -898,6 +900,7 @@ export function calloutNodeView(): NodeViewRenderer {
       header.hidden = current.attrs.title == null && !current.attrs.fold;
     };
     sync();
+    editor.on('editable', sync);
     // the icon is picked like a page's, taking it away leaves the callout without one. the colour is in
     // the block's menu
     icon.addEventListener('click', () => {
@@ -942,6 +945,7 @@ export function calloutNodeView(): NodeViewRenderer {
       ignoreMutation: (mutation) =>
         header.contains(mutation.target as globalThis.Node) ||
         icon.contains(mutation.target as globalThis.Node),
+      destroy: () => editor.off('editable', sync),
     };
   };
 }

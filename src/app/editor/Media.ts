@@ -292,7 +292,7 @@ export function sizeAndPlace(
     for (const side of ['left', 'right']) dom.classList.toggle(`is-align-${side}`, align === side);
   };
   show(node);
-  if (!editor.isEditable) return show;
+  // out of sight while the page is only read, see editor.css
   for (const side of ['left', 'right'] as const) {
     const handle = document.createElement('span');
     handle.className = `image-resize is-${side}`;
@@ -336,21 +336,23 @@ export function captionUnder(dom: HTMLElement, node: ProseNode, getPos: NodePos,
   caption.textContent = String(node.attrs.caption ?? '');
   caption.dataset.placeholder = t('editor.captionPlaceholder');
   caption.hidden = !node.attrs.caption;
-  if (editor.isEditable) {
-    caption.contentEditable = 'plaintext-only';
-    caption.spellcheck = true;
-    caption.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === 'Escape') {
-        event.preventDefault();
-        caption.blur();
-      }
-    });
-    caption.addEventListener('blur', () => {
-      const words = (caption.textContent ?? '').replace(/\s+/g, ' ').trim();
-      if (!words) caption.hidden = true;
-      saveImage(editor, getPos, { caption: words });
-    });
-  }
+  caption.spellcheck = true;
+  const sync = () => {
+    caption.contentEditable = editor.isEditable ? 'plaintext-only' : 'false';
+  };
+  sync();
+  editor.on('editable', sync);
+  caption.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === 'Escape') {
+      event.preventDefault();
+      caption.blur();
+    }
+  });
+  caption.addEventListener('blur', () => {
+    const words = (caption.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!words) caption.hidden = true;
+    saveImage(editor, getPos, { caption: words });
+  });
   dom.appendChild(caption);
   // the block's menu asks for a caption on this picture
   const onAsk = (event: Event) => {
@@ -376,7 +378,10 @@ export function captionUnder(dom: HTMLElement, node: ProseNode, getPos: NodePos,
       caption.hidden = !words;
     },
     owns: (target: EventTarget | null) => target instanceof globalThis.Node && caption.contains(target),
-    destroy: () => document.removeEventListener('morrow:caption', onAsk),
+    destroy: () => {
+      editor.off('editable', sync);
+      document.removeEventListener('morrow:caption', onAsk);
+    },
   };
 }
 

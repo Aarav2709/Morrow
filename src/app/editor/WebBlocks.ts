@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { desktop, openExternal } from '../platform/desktop';
 import { getPreferences } from '../platform/preferences';
 import { sizeAndPlace } from './Media';
+import { drawnScale } from './pagePlace';
 import { findIcon, knownIcon, pageHead } from './siteIcons';
 import type { SiteIcon } from './siteIcons';
 
@@ -196,35 +197,34 @@ export const WebEmbed = Node.create({
       if (getPreferences().webContent && /^https:\/\//i.test(String(node.attrs.src))) void show();
       dom.append(bar, body);
       // dragged at its bottom edge to make it taller or shorter
-      if (editor.isEditable) {
-        const grip = document.createElement('div');
-        grip.className = 'web-embed-grip';
-        grip.addEventListener('pointerdown', (event) => {
-          event.preventDefault();
-          const startY = event.clientY;
-          const start = height();
-          let next = start;
-          // the frame would take the pointer while it passes over it
-          body.style.pointerEvents = 'none';
-          const move = (moved: PointerEvent) => {
-            next = Math.round(Math.min(1600, Math.max(40, start + moved.clientY - startY)));
-            body.style.height = `${next}px`;
-          };
-          const up = () => {
-            window.removeEventListener('pointermove', move);
-            window.removeEventListener('pointerup', up);
-            body.style.pointerEvents = '';
-            const pos = typeof getPos === 'function' ? getPos() : undefined;
-            if (pos === undefined || next === start) return;
-            editor.view.dispatch(
-              editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, height: next }),
-            );
-          };
-          window.addEventListener('pointermove', move);
-          window.addEventListener('pointerup', up);
-        });
-        dom.append(grip);
-      }
+      const grip = document.createElement('div');
+      grip.className = 'web-embed-grip';
+      grip.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        const startY = event.clientY;
+        const scale = drawnScale(dom);
+        const start = height();
+        let next = start;
+        // the frame would take the pointer while it passes over it
+        body.style.pointerEvents = 'none';
+        const move = (moved: PointerEvent) => {
+          next = Math.round(Math.min(1600, Math.max(40, start + (moved.clientY - startY) / scale)));
+          body.style.height = `${next}px`;
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          body.style.pointerEvents = '';
+          const pos = typeof getPos === 'function' ? getPos() : undefined;
+          if (pos === undefined || next === start) return;
+          editor.view.dispatch(
+            editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, height: next }),
+          );
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      });
+      dom.append(grip);
       const place = sizeAndPlace({ dom: block, frame: dom, sized: dom, least: 120 }, node, getPos, editor);
       return {
         dom: block,

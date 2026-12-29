@@ -231,6 +231,7 @@ export const Tabs = Node.create({
         }
       };
       editor.on('selectionUpdate', follow);
+      editor.on('editable', draw);
       // a match the find bar is at while its words are still being typed, which moves no cursor
       contentDOM.addEventListener(SHOW_EVENT, (event) => {
         const index = [...contentDOM.children].findIndex((panel) => panel.contains(event.target as Element));
@@ -252,7 +253,10 @@ export const Tabs = Node.create({
           (bar.contains(mutation.target) ||
             (mutation.type === 'attributes' && (mutation.target === contentDOM || mutation.target === dom))),
         stopEvent: (event) => bar.contains(event.target as HTMLElement),
-        destroy: () => editor.off('selectionUpdate', follow),
+        destroy: () => {
+          editor.off('selectionUpdate', follow);
+          editor.off('editable', draw);
+        },
       };
     };
   },

@@ -858,6 +858,10 @@
 .prose .image-block.ProseMirror-selectednode .image-resize {
   opacity: 1;
 }
+/* a page that is only read keeps its pictures and websites as large as they are */
+.ProseMirror[contenteditable='false'] :is(.image-resize, .web-embed-grip) {
+  display: none;
+}
 
 .prose .image-block.is-loading {
   background: var(--hover);

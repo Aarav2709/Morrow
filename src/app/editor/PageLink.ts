@@ -11,6 +11,13 @@ import { isBlockAnchor } from '../../core/anchors';
 import { renderSuggestion } from './SuggestionMenu';
 import { t } from '../i18n';
 
+// a page shown live inside another
+export interface LiveEmbed {
+  unmount: () => void;
+  // left out when a page that can be written in shows it in another way than one that is only read
+  setEditable?: (editable: boolean) => void;
+}
+
 export interface PageLinkOptions {
   // live title or null when the page is missing or trashed
   getTitle: (id: PageId) => string | null;
@@ -42,7 +49,7 @@ export interface PageLinkOptions {
     editable: boolean,
     anchor: string | null,
     setAnchor: (anchor: string | null) => void,
-  ) => (() => void) | null;
+  ) => LiveEmbed | null;
 }
 
 const CREATE_PREFIX = 'create:';
@@ -156,8 +163,16 @@ export const PageLink = Node.create<PageLinkOptions>({
       const wrapper = embedded ? document.createElement('span') : null;
       const body = embedded ? document.createElement('span') : null;
       let lastHtml: string | null = null;
-      let mounted: { id: PageId; anchor: string | null; unmount: () => void } | null = null;
+      let mounted: (LiveEmbed & { id: PageId; anchor: string | null }) | null = null;
       let clearBases: (() => void) | undefined;
+      const empty = () => {
+        mounted?.unmount();
+        mounted = null;
+        clearBases?.();
+        clearBases = undefined;
+        lastHtml = null;
+        body?.replaceChildren();
+      };
       if (wrapper && body) {
         wrapper.className = 'page-embed';
         wrapper.contentEditable = 'false';
@@ -196,11 +211,7 @@ export const PageLink = Node.create<PageLinkOptions>({
           : title === null
             ? t('editor.linkTrashed')
             : t('database.openTitle', { title });
-        if (body && mounted && (mounted.id !== id || mounted.anchor !== anchor)) {
-          mounted.unmount();
-          mounted = null;
-          body.replaceChildren();
-        }
+        if (mounted && (mounted.id !== id || mounted.anchor !== anchor)) empty();
         // a part of a page embeds as that part only, a whole database or canvas as the live thing, and a
         // database with one of its views after # as that view alone
         if (body && id && !mounted && this.options.mountEmbed) {
@@ -213,9 +224,9 @@ export const PageLink = Node.create<PageLinkOptions>({
               editor.state.tr.setNodeMarkup(pos, undefined, { ...live.attrs, anchor: next }),
             );
           };
-          const unmount = this.options.mountEmbed(id, body, editor.isEditable, anchor, setAnchor);
-          if (unmount) {
-            mounted = { id, anchor, unmount };
+          const embed = this.options.mountEmbed(id, body, editor.isEditable, anchor, setAnchor);
+          if (embed) {
+            mounted = { id, anchor, ...embed };
             lastHtml = null;
             body.hidden = false;
             wrapper?.classList.add('is-live');
@@ -261,6 +272,15 @@ export const PageLink = Node.create<PageLinkOptions>({
       });
       refresh();
       const unsubscribe = this.options.subscribe(refresh);
+      const onEditable = () => {
+        if (mounted?.setEditable) mounted.setEditable(editor.isEditable);
+        // a part of a page is written in right here, or only shown
+        else if (current.attrs.anchor) {
+          empty();
+          refresh();
+        }
+      };
+      if (embedded) editor.on('editable', onEditable);
       return {
         dom: wrapper ?? dom,
         update(updated) {
@@ -280,6 +300,7 @@ export const PageLink = Node.create<PageLinkOptions>({
         ignoreMutation: () => true,
         destroy: () => {
           unsubscribe();
+          editor.off('editable', onEditable);
           mounted?.unmount();
           clearBases?.();
         },
