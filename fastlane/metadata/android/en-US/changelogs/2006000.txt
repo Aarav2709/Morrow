@@ -1,0 +1,7 @@
+- Added a bar with the writing tools over the keyboard.
+- Added opening Obsidian's bases, as tables, cards or lists.
+- Added filter groups and saved filters and sorts to databases.
+- Added adding, finding and replacing files on the Files page.
+- Added separate colour themes for light and dark mode.
+- Made pages on a canvas editable right there.
+- Fixed the last words typed being lost when leaving a page quickly.

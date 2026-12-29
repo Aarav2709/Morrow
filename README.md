@@ -58,7 +58,7 @@ https://github.com/user-attachments/assets/6e0859f6-08d0-4084-bb30-48cd82ebc703
 
 ## Download
 
-Version **2.5.0**, on the [release page](https://github.com/Aarav2709/Morrow/releases/latest):
+Version **2.6.0**, on the [release page](https://github.com/Aarav2709/Morrow/releases/latest):
 
 | Your computer or phone                | File ending in      |
 | ------------------------------------- | ------------------- |
