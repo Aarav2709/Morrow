@@ -388,6 +388,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
       createFromTarget: options.createFromTarget,
       renderEmbed: options.renderEmbed,
       ...(options.mountEmbed ? { mountEmbed: options.mountEmbed } : {}),
+      ...(options.drawBases ? { drawBases: options.drawBases } : {}),
     }),
     SlashCommand.configure({ createChild: options.createChild, openChild: options.openChild }),
     EmojiSuggest,

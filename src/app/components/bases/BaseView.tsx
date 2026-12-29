@@ -267,7 +267,12 @@ export function BaseView({
         ) : view.rows.length === 0 && type !== 'table' ? (
           <p className="muted db-hint">{t('bases.nothing')}</p>
         ) : view.groups ? (
-          <BaseGroups key={viewPlace} view={view} place={viewPlace}>
+          <BaseGroups
+            key={viewPlace}
+            view={view}
+            label={labelOf(view.definition.groupBy!.property, base.definition)}
+            place={viewPlace}
+          >
             {(rows, group) => draw(rows, group.rows)}
           </BaseGroups>
         ) : (

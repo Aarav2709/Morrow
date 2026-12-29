@@ -1,5 +1,7 @@
 // a base with a file of its own, Books.base, as a page: one block of code that holds what the file says exactly
-import type { DocNode, PageMeta } from '../model';
+import { walk } from '../doc';
+import type { DocNode, PageMeta, WorkspaceState } from '../model';
+import { isEffectivelyTrashed } from '../tree';
 
 const LANGUAGE = 'base';
 
@@ -20,13 +22,39 @@ export function baseDoc(text: string): DocNode {
   };
 }
 
+export const isBaseBlock = (node: DocNode): boolean =>
+  node.type === 'codeBlock' && node.attrs?.language === LANGUAGE;
+
+export const blockText = (block: DocNode | undefined): string =>
+  (block?.content ?? []).map((node) => node.text ?? '').join('');
+
 export function isBaseDoc(doc: DocNode): boolean {
   const [block, ...rest] = doc.content ?? [];
-  return !!block && rest.length === 0 && block.type === 'codeBlock' && block.attrs?.language === LANGUAGE;
+  return !!block && rest.length === 0 && isBaseBlock(block);
 }
 
-export function baseText(doc: DocNode | undefined): string {
-  return (doc?.content?.[0]?.content ?? []).map((node) => node.text ?? '').join('');
+export const baseText = (doc: DocNode | undefined): string => blockText(doc?.content?.[0]);
+
+// the base a line shows when it is nothing but ![[File.base]], with the view named after its #
+export function embeddedBase(
+  { pages, docs }: WorkspaceState,
+  line: DocNode,
+): { text: string; view: string | null } | null {
+  const [link, ...rest] = line.type === 'paragraph' ? (line.content ?? []) : [];
+  if (link?.type !== 'pageLink' || rest.length || link.attrs?.embed !== true) return null;
+  const { id, anchor } = link.attrs;
+  if (typeof id !== 'string' || pages[id]?.kind !== 'base' || !docs[id]) return null;
+  if (isEffectivelyTrashed(pages, id)) return null;
+  return { text: baseText(docs[id]), view: typeof anchor === 'string' ? anchor : null };
+}
+
+export function showsBase(state: WorkspaceState, doc: DocNode): boolean {
+  let found = false;
+  walk(doc, (node) => {
+    found ||= isBaseBlock(node) || embeddedBase(state, node) !== null;
+    return !found;
+  });
+  return found;
 }
 
 // the text its file gets. one that says the same as before stays as it is to the letter

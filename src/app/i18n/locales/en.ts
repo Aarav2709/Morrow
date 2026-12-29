@@ -1173,7 +1173,6 @@ export const en = {
     pastePlayHere: 'Play it here',
     pasteKeepLink: 'Keep it as a link',
     hideCode: 'Hide code',
-    editBase: 'Edit base',
     editDiagram: 'Edit diagram',
     lowercase: 'Lowercase',
     embedPlaceholder: 'Paste a YouTube link or a path on this computer',

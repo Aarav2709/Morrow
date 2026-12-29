@@ -1186,7 +1186,6 @@ export const es: TranslationSchema = {
     pastePlayHere: 'Reproducirlo aquí',
     pasteKeepLink: 'Dejarlo como enlace',
     hideCode: 'Ocultar código',
-    editBase: 'Editar base',
     editDiagram: 'Editar diagrama',
     lowercase: 'Minúsculas',
     embedPlaceholder: 'Pega un enlace de YouTube o una ruta de este ordenador',

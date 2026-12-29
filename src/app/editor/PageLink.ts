@@ -31,6 +31,8 @@ export interface PageLinkOptions {
   createFromTarget: (target: string) => PageId | null;
   // an embedded page shows the other page's content as html, read only
   renderEmbed: (id: PageId, anchor: string | null) => string | null;
+  // turns the bases among that html, which has them as text, into their views. the result takes them away again
+  drawBases?: (body: HTMLElement, id: PageId) => () => void;
   // some pages, like databases, embed as a live view instead, the result removes it again
   // a database or canvas shown live, a database with #view after its name shows only that view. setAnchor
   // changes which view the embed shows
@@ -155,6 +157,7 @@ export const PageLink = Node.create<PageLinkOptions>({
       const body = embedded ? document.createElement('span') : null;
       let lastHtml: string | null = null;
       let mounted: { id: PageId; anchor: string | null; unmount: () => void } | null = null;
+      let clearBases: (() => void) | undefined;
       if (wrapper && body) {
         wrapper.className = 'page-embed';
         wrapper.contentEditable = 'false';
@@ -229,8 +232,10 @@ export const PageLink = Node.create<PageLinkOptions>({
           const shown = gone ? `<p class="page-embed-gone">${escapeHtml(t('editor.synced.gone'))}</p>` : html;
           if (shown !== lastHtml) {
             lastHtml = shown;
+            clearBases?.();
             body.innerHTML = shown ?? '';
             body.hidden = !shown;
+            clearBases = id && shown ? this.options.drawBases?.(body, id) : undefined;
           }
         }
       };
@@ -266,11 +271,17 @@ export const PageLink = Node.create<PageLinkOptions>({
           return true;
         },
         // a live embed handles its own clicks and typing, the editor leaves it alone
-        stopEvent: (event) => !!mounted && !!body?.contains(event.target as globalThis.Node),
+        stopEvent: (event) => {
+          const { target } = event;
+          return (
+            target instanceof Element && !!body?.contains(target) && (!!mounted || !!target.closest('.base'))
+          );
+        },
         ignoreMutation: () => true,
         destroy: () => {
           unsubscribe();
           mounted?.unmount();
+          clearBases?.();
         },
       };
     };

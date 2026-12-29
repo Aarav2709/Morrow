@@ -2,8 +2,7 @@
 import { useState } from 'react';
 import { propertyId } from '../../../core/bases/definition';
 import type { PropertyId } from '../../../core/bases/definition';
-import { isTotal, totalsFor } from '../../../core/bases/totals';
-import type { TotalName } from '../../../core/bases/totals';
+import { totalsFor } from '../../../core/bases/totals';
 import { moveKey } from '../../../core/database';
 import { t } from '../../i18n';
 import { useWorkspace } from '../../workspace';
@@ -12,28 +11,10 @@ import { Menu } from '../Menu';
 import { BaseCell, isName } from './BaseCell';
 import { BaseValue } from './BaseValue';
 import type { ViewProps } from './BaseView';
+import { totalWord } from './labels';
 
 const WIDTH = 180;
 const NAME_WIDTH = 260;
-
-const TOTAL_WORDS = {
-  Average: 'database.totals.average',
-  Min: 'database.totals.min',
-  Max: 'database.totals.max',
-  Sum: 'database.totals.sum',
-  Range: 'database.totals.range',
-  Median: 'database.totals.median',
-  Stddev: 'bases.stddev',
-  Earliest: 'database.dateTotals.min',
-  Latest: 'database.dateTotals.max',
-  Checked: 'database.checked',
-  Unchecked: 'database.unchecked',
-  Empty: 'database.totals.empty',
-  Filled: 'database.totals.filled',
-  Unique: 'bases.unique',
-} as const satisfies Record<TotalName, string>;
-
-const totalWord = (name: string) => (isTotal(name) ? t(TOTAL_WORDS[name]) : name);
 
 // what a column works out over all rows of the table or its group, picked from a menu
 function Total({ base, view, all, edit, id }: Omit<ViewProps, 'rows'> & { id: PropertyId }) {

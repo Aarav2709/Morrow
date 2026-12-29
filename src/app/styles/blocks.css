@@ -596,7 +596,15 @@
   .backlinks,
   .page-outline,
   .find-bar,
-  .comment-layer {
+  .comment-layer,
+  /* a database or a base is printed as the view it shows, without the buttons to change that */
+  .db-tools,
+  .db-tab:not(.is-active),
+  .db-tabs > .icon-button,
+  .db-new-rows,
+  .db-new-row,
+  .db-total:not(.is-set),
+  .base-note {
     display: none !important;
   }
   .page {

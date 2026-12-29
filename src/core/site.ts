@@ -26,6 +26,8 @@ export interface SiteOptions {
   // icons that are not emoji as html, which the app draws
   renderIcon?: (icon: string) => string | null;
   font?: SiteFont;
+  // pages that show more than they hold, such as the rows a base finds
+  drawn?: ReadonlyMap<PageId, DocNode>;
 }
 
 export interface SiteFile {
@@ -131,7 +133,7 @@ export function buildSite(state: WorkspaceState, options: SiteOptions): Site {
   };
   const files: SiteFile[] = [{ path: 'style.css', content: SITE_CSS }];
   for (const page of included) {
-    const doc = state.docs[page.id];
+    const doc = options.drawn?.get(page.id) ?? state.docs[page.id];
     let main = '';
     if (page.kind === 'database' && page.database) main = databaseHtml(state, page, context);
     else if (page.kind === 'canvas') main = canvasHtml(doc, context);

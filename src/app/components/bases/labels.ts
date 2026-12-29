@@ -5,6 +5,8 @@ import type { Operator, PropertyKind } from '../../../core/bases/conditions';
 import { readPropertyId } from '../../../core/bases/definition';
 import type { BaseDefinition, BaseViewType, PropertyId } from '../../../core/bases/definition';
 import { columnLabel } from '../../../core/bases/run';
+import { isTotal } from '../../../core/bases/totals';
+import type { TotalName } from '../../../core/bases/totals';
 import { t } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
 
@@ -84,3 +86,22 @@ const VIEW_WORDS: Record<BaseViewType, TranslationKey> = {
   kanban: 'database.viewBoard',
 };
 export const viewWord = (type: BaseViewType): string => t(VIEW_WORDS[type]);
+
+const TOTAL_WORDS = {
+  Average: 'database.totals.average',
+  Min: 'database.totals.min',
+  Max: 'database.totals.max',
+  Sum: 'database.totals.sum',
+  Range: 'database.totals.range',
+  Median: 'database.totals.median',
+  Stddev: 'bases.stddev',
+  Earliest: 'database.dateTotals.min',
+  Latest: 'database.dateTotals.max',
+  Checked: 'database.checked',
+  Unchecked: 'database.unchecked',
+  Empty: 'database.totals.empty',
+  Filled: 'database.totals.filled',
+  Unique: 'bases.unique',
+} as const satisfies Record<TotalName, string>;
+
+export const totalWord = (name: string) => (isTotal(name) ? t(TOTAL_WORDS[name]) : name);

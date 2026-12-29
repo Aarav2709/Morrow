@@ -82,6 +82,15 @@ export function vaultOf(state: WorkspaceState): Vault {
   return vault;
 }
 
+// for what is written once rather than kept up to date, when no base in view has listed the files yet
+export async function listedVault(state: WorkspaceState): Promise<Vault> {
+  if (!listeners.size)
+    files = await getSession()
+      .allFiles()
+      .catch(() => []);
+  return vaultOf(state);
+}
+
 export interface OpenBase {
   base: Base | null;
   vault: Vault;

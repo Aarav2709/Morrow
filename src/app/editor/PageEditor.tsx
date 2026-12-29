@@ -105,6 +105,9 @@ const EmbeddedCanvas = lazy(() =>
 const EmbeddedBase = lazy(() =>
   import('../components/bases/BasePage').then((module) => ({ default: module.EmbeddedBase })),
 );
+const BaseView = lazy(() =>
+  import('../components/bases/BaseView').then((module) => ({ default: module.BaseView })),
+);
 
 // databases, bases and canvases embed as the real thing, with their views or as a canvas you can draw on
 function mountEmbed(
@@ -183,6 +186,23 @@ function embedHtml(id: PageId, hostId: PageId, anchor: string | null): string | 
   });
   byAnchor.set(anchor ?? '', html);
   return html;
+}
+
+// the bases of a page shown inside another, which is there to read, as all of it is
+function drawBases(body: HTMLElement, id: PageId): () => void {
+  const roots = [...body.querySelectorAll('pre.language-base')].map((text) => {
+    const host = document.createElement('div');
+    host.className = 'inline-database';
+    text.replaceWith(host);
+    const root = createRoot(host);
+    root.render(
+      <Suspense fallback={null}>
+        <BaseView source={text.textContent ?? ''} self={id} editable={false} />
+      </Suspense>,
+    );
+    return root;
+  });
+  return () => setTimeout(() => roots.forEach((root) => root.unmount()));
 }
 
 // the editor adds an empty line after a list or table that ends a page, so there is somewhere to type.
@@ -730,6 +750,7 @@ export function PageEditor({
           renderEmbed: (id, target) => embedHtml(id, pageId, target),
           mountEmbed: (id, element, canEdit, anchor, setAnchor) =>
             mountEmbed(id, pageId, element, canEdit, anchor, setAnchor),
+          drawBases,
           createChild: (kind) => createPage({ parentId: pageId, kind, open: false }),
           openChild: (id) => {
             setUi({ focusTitle: id });

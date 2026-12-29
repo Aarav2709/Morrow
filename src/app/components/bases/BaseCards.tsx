@@ -18,6 +18,7 @@ import { holdsProperties, isName, ShownValue } from './BaseCell';
 import { BasePicture } from './BasePicture';
 import { groupColour, GroupName, MoreRows } from './BaseGroups';
 import type { ViewProps } from './BaseView';
+import { labelOf } from './labels';
 import { fileProps, pageProps, useBasePlace } from './place';
 
 function Card({ row, columns, image }: { row: BaseRow; columns: BaseColumn[]; image: PropertyId | null }) {
@@ -97,14 +98,14 @@ const DRAG = 'application/x-morrow-base-row';
 const give = (id: PageId, name: string, value: Value) =>
   runAll(setByName(getState(), id, { [name]: writtenValue(value) }, Date.now(), newId));
 
-export function BaseBoard({ view, onNew }: ViewProps) {
+export function BaseBoard({ base, view, onNew }: ViewProps) {
   const { editable } = useBasePlace();
   const [over, setOver] = useState<string | null>(null);
   const { groups, definition } = view;
   const by = definition.groupBy?.property;
   if (!groups || !by) return <p className="muted db-hint">{t('bases.boardHint')}</p>;
   const { source, name } = readPropertyId(by);
-  const label = view.columns.find((column) => column.id === by)?.label ?? name;
+  const label = labelOf(by, base.definition);
   const columns = view.columns.filter((column) => column.id !== by);
   // a card that is dragged to another column takes on what its cards have in common
   const canMove = (id: PageId | null): id is PageId => {

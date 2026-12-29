@@ -47,16 +47,18 @@ const folded = new Map<string, string[]>();
 
 export function BaseGroups({
   view,
+  label,
   place,
   children,
 }: {
   view: BaseView;
+  // the name of the property they are grouped by
+  label: string;
   // what the folded groups are remembered by
   place: string;
   children: (shown: BaseRow[], group: BaseGroup) => ReactNode;
 }) {
   const [closed, setClosed] = useState(() => folded.get(place) ?? []);
-  const label = view.columns.find(({ id }) => id === view.definition.groupBy?.property)?.label ?? '';
   const toggle = (key: string) => {
     const next = closed.includes(key) ? closed.filter((item) => item !== key) : [...closed, key];
     folded.set(place, next);

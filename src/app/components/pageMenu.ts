@@ -41,6 +41,7 @@ import {
   Sheet,
   SquareArrowOutUpRight,
   Table2,
+  TableProperties,
   Waypoints,
 } from 'lucide-react';
 import { cardsInDeck, collectCards } from '../../core/flashcards';
@@ -111,6 +112,11 @@ function otherPageEntries(parentId?: PageId | null): MenuEntry[] {
       label: t('sidebar.canvas'),
       icon: LayoutDashboard,
       onSelect: () => createPage({ parentId, kind: 'canvas' }),
+    },
+    {
+      label: t('bases.title'),
+      icon: TableProperties,
+      onSelect: () => createPage({ parentId, kind: 'base' }),
     },
     {
       label: t('sidebar.mindMap'),
@@ -412,7 +418,7 @@ export function pageMenuEntries(pageId: PageId, rename: () => void): MenuEntry[]
             },
           ]
         : []),
-      ...(page.kind === 'page'
+      ...(page.kind === 'page' || page.kind === 'base'
         ? [
             { label: t('pageMenu.exportHtml'), icon: FileCode2, onSelect: () => void exportPageHtml(pageId) },
             { label: t('pageMenu.exportDocx'), icon: FileType, onSelect: () => void exportPageDocx(pageId) },

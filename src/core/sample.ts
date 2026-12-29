@@ -743,6 +743,14 @@ export function sampleCommands(newId: () => PageId, now: number): Command[] {
           b('Add property'),
           '. They are saved at the top of the file the way other Markdown apps write them, so notes from Obsidian show theirs straight away. Move a page into a database and its properties become columns, move it out and they stay with the page.',
         ),
+        h(1, 'Bases'),
+        p(
+          'A base gathers pages from anywhere in your vault by what they share, such as a tag or a folder, and leaves them where they are. Click ',
+          k('+'),
+          ' next to Pages in the sidebar and choose Base, or type ',
+          k('/base'),
+          ' to have one on a page. Bases from Obsidian open as they are.',
+        ),
       ),
     ),
     {

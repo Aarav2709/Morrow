@@ -44,7 +44,8 @@ https://github.com/user-attachments/assets/6e0859f6-08d0-4084-bb30-48cd82ebc703
 - **Quick capture** from any app with Ctrl/Cmd + Alt + M, straight into today's note
 - **Date mentions**: type `@today`, `@friday` or any day
 - **Block links** with `[[Page#^id]]` and embeds with `![[Page]]`, the way Obsidian writes them
-- **Obsidian Bases**: a `base` code block shows a live table, cards or list
+- **Obsidian Bases**: `.base` files and `base` code blocks are live tables, cards, lists and boards, with filters,
+  formulas and values you change right there
 - **Search** with `"exact phrases"`, `-word` and `#tag`
 - **PDFs** with highlights, sticky notes and drawing
 - **Open any `.md` file** with Morrow from its folder, without making a vault
@@ -80,9 +81,9 @@ The Android app is newer than the others and is not on Google Play, so Android a
 <details>
 <summary><b>Where your data lives</b></summary>
 
-One Markdown file per page, with subpages in a folder named after it, canvases as `.canvas` files, and pictures
-and files in `attachments/`. Database values are readable frontmatter. A small `.morrow` folder in the vault
-keeps the page order, favourites and history; deleting it never touches a page.
+One Markdown file per page, with subpages in a folder named after it, canvases as `.canvas` files, bases as
+`.base` files, and pictures and files in `attachments/`. Database values are readable frontmatter. A small
+`.morrow` folder in the vault keeps the page order, favourites and history; deleting it never touches a page.
 
 Settings and automatic backups are kept in `%APPDATA%\Morrow` on Windows, `~/Library/Application Support/Morrow`
 on macOS and `~/.config/Morrow` on Linux. API keys are encrypted by your system's keychain.

@@ -32,6 +32,7 @@ import type {
   Snapshot,
   WorkspaceState,
 } from '../core/model';
+import { showsBase } from '../core/bases/page';
 import { databaseFromSubpages, fieldsForMove, releaseRow } from '../core/properties';
 import { atBottom, fileBlocks, filesOnPage, replaceFile, withoutLast } from '../core/files';
 import { buildSite, commentsHtml, docToHtml, standalonePage } from '../core/site';
@@ -892,12 +893,21 @@ export async function exportPageMarkdown(id: PageId): Promise<void> {
   saveFile(`${name}.zip`, zipBytes(entries), 'application/zip');
 }
 
+// pages that show a base, with what it finds as tables of their own. the way bases are worked out is only loaded
+// when there is one
+async function docsWithBases(state: WorkspaceState, ids: PageId[]): Promise<Map<PageId, DocNode>> {
+  const showing = ids.filter((id) => state.docs[id] && showsBase(state, state.docs[id]));
+  if (!showing.length) return new Map();
+  const { drawnDocs } = await import('./components/bases/exported');
+  return drawnDocs(state, showing);
+}
+
 // a page as one html file that opens in any browser, its pictures held inside it so nothing else is needed
 export async function exportPageHtml(id: PageId): Promise<void> {
   commitEditors();
   const state = getState();
   const page = state.pages[id];
-  const doc = state.docs[id];
+  const doc = (await docsWithBases(state, [id])).get(id) ?? state.docs[id];
   if (!page || !doc) return;
   if (page.encrypted) {
     toast(t('toasts.encryptedNotExported'), { tone: 'error' });
@@ -947,7 +957,7 @@ export async function exportPageDocx(id: PageId): Promise<void> {
   commitEditors();
   const state = getState();
   const page = state.pages[id];
-  const doc = state.docs[id];
+  const doc = (await docsWithBases(state, [id])).get(id) ?? state.docs[id];
   if (!page || !doc) return;
   if (page.encrypted) {
     toast(t('toasts.encryptedNotExported'), { tone: 'error' });
@@ -1126,6 +1136,10 @@ export async function publishSite(rootId: PageId | null = null): Promise<void> {
       font: getPreferences().font,
       rootId,
       title,
+      drawn: await docsWithBases(
+        state,
+        shown.map((page) => page.id),
+      ),
       renderMath: renderMathHtml,
       renderIcon,
     });

@@ -1183,7 +1183,6 @@ export const ru: TranslationSchema = {
     pastePlayHere: 'Воспроизводить здесь',
     pasteKeepLink: 'Оставить ссылкой',
     hideCode: 'Скрыть код',
-    editBase: 'Править выборку',
     editDiagram: 'Править диаграмму',
     lowercase: 'строчные',
     embedPlaceholder: 'Вставьте ссылку на YouTube или путь на этом компьютере',
