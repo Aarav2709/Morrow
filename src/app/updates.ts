@@ -69,11 +69,17 @@ export async function installUpdate(update: UpdateInfo): Promise<void> {
 }
 
 function offer(update: UpdateInfo): void {
+  // the settings say how it went, which are not open when it starts from here
+  const install = async () => {
+    await installUpdate(update);
+    if (state.kind === 'error') toast(state.message, { tone: 'error', durationMs: 15_000 });
+  };
   toast(t('updates.available', { version: update.version }), {
     durationMs: 15_000,
-    action: update.installable
-      ? { label: t('updates.installAndRestart'), run: () => void installUpdate(update) }
-      : { label: t('updates.download'), run: () => void installUpdate(update) },
+    action: {
+      label: update.installable ? t('updates.installAndRestart') : t('updates.download'),
+      run: () => void install(),
+    },
   });
 }
 

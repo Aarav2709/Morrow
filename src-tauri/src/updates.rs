@@ -169,6 +169,20 @@ pub async fn check() -> Result<Value, String> {
     Ok(info)
 }
 
+// windows won't open a file its virus protection objects to, or finds it taken away already. in its own words for
+// that it sounds as if morrow itself were infected
+fn start_error(error: &std::io::Error) -> String {
+    const VIRUS_INFECTED: i32 = 225;
+    const VIRUS_DELETED: i32 = 226;
+    let stopped = matches!(error.raw_os_error(), Some(VIRUS_INFECTED | VIRUS_DELETED))
+        || error.kind() == std::io::ErrorKind::NotFound;
+    if cfg!(windows) && stopped {
+        "The virus protection on this computer stopped the new version, so nothing was changed. That can happen while a version is new to it. Try again in a few days.".into()
+    } else {
+        error.to_string()
+    }
+}
+
 // downloads the new version, checks it is the file github says it is, then hands over to it
 pub async fn install<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -216,7 +230,7 @@ pub async fn install<R: tauri::Runtime>(
         std::process::Command::new(&file)
             .args(["/P", "/R"])
             .spawn()
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| start_error(&error))?;
         app.exit(0);
         return Ok(());
     }
@@ -246,8 +260,21 @@ pub async fn install<R: tauri::Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_newer, mac_image};
+    use super::{is_newer, mac_image, start_error};
     use serde_json::json;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn says_when_virus_protection_stopped_an_update() {
+        for number in [225, 226] {
+            let said = start_error(&Error::from_raw_os_error(number));
+            assert_eq!(said.contains("nothing was changed"), cfg!(windows));
+        }
+        let gone = start_error(&Error::from(ErrorKind::NotFound));
+        assert_eq!(gone.contains("nothing was changed"), cfg!(windows));
+        let other = Error::from(ErrorKind::PermissionDenied);
+        assert_eq!(start_error(&other), other.to_string());
+    }
 
     #[test]
     fn gives_a_mac_the_file_for_its_chip() {
