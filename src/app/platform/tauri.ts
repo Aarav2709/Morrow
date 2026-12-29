@@ -341,7 +341,13 @@ export function tauriBridge(): DesktopBridge | null {
     },
     updates: {
       check: () => invoke('update_check'),
-      install: () => invoke('update_install'),
+      install: async () => {
+        const downloaded = await invoke<{ ok: true } | { ok: false; error: string }>('update_download');
+        if (!downloaded.ok) return downloaded;
+        // the new version ends this one at once, so what was written meanwhile is saved the way it is on closing
+        await run('app.prepareToClose');
+        return invoke('update_install');
+      },
       onProgress: (listener) => subscribe<number>('update:progress', listener),
     },
     assistant: {

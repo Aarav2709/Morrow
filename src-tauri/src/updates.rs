@@ -17,6 +17,8 @@ struct Asset {
 }
 
 static LATEST_ASSET: Mutex<Option<Asset>> = Mutex::new(None);
+// the new version, downloaded and checked, until morrow hands over to it
+static DOWNLOADED: Mutex<Option<(String, Vec<u8>)>> = Mutex::new(None);
 
 // 1.10.0 is newer than 1.9.2, and a version with a suffix like 1.2.0-beta comes before 1.2.0
 pub fn is_newer(candidate: &str, current: &str) -> bool {
@@ -183,11 +185,8 @@ fn start_error(error: &std::io::Error) -> String {
     }
 }
 
-// downloads the new version, checks it is the file github says it is, then hands over to it
-pub async fn install<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    on_progress: impl Fn(f64),
-) -> Result<(), String> {
+// downloads the new version and checks it is the file github says it is
+pub async fn download(on_progress: impl Fn(f64)) -> Result<(), String> {
     let asset = LATEST_ASSET
         .lock()
         .map_err(|e| e.to_string())?
@@ -223,8 +222,19 @@ pub async fn install<R: tauri::Runtime>(
             return Err("The download did not match the release, so it was not installed.".into());
         }
     }
+    *DOWNLOADED.lock().map_err(|e| e.to_string())? = Some((asset.name, data));
+    Ok(())
+}
+
+// hands over to the downloaded version, which ends this one at once. what was written has to be saved by now
+pub fn install<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<(), String> {
+    let (name, data) = DOWNLOADED
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or("There is no update to install.")?;
     if cfg!(windows) {
-        let file = std::env::temp_dir().join(&asset.name);
+        let file = std::env::temp_dir().join(&name);
         std::fs::write(&file, &data).map_err(|error| error.to_string())?;
         // the installer replaces this copy where it is installed, shows only its progress, and starts it again
         std::process::Command::new(&file)

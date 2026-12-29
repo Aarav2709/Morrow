@@ -1705,13 +1705,16 @@ async fn update_check() -> Value {
 }
 
 #[tauri::command]
+async fn update_download<R: Runtime>(app: AppHandle<R>) -> Value {
+    match updates::download(move |share| to_window(&app, "update:progress", share)).await {
+        Ok(()) => json!({ "ok": true }),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+#[tauri::command]
 async fn update_install<R: Runtime>(app: AppHandle<R>) -> Value {
-    let handle = app.clone();
-    match updates::install(&app, move |share| {
-        to_window(&handle, "update:progress", share)
-    })
-    .await
-    {
+    match updates::install(&app) {
         Ok(()) => json!({ "ok": true }),
         Err(error) => json!({ "ok": false, "error": error }),
     }
@@ -2481,6 +2484,7 @@ pub fn run() {
             sync_request,
             sync_mark,
             update_check,
+            update_download,
             update_install,
             ai_settings,
             ai_configure,

@@ -23,6 +23,7 @@ vi.mock('@tauri-apps/api/window', () => ({
   }),
 }));
 
+const { invoke } = await import('@tauri-apps/api/core');
 const { tauriBridge } = await import('./tauri');
 
 const bridgeOn = (platform: string) => {
@@ -118,6 +119,40 @@ describe('full screen', () => {
     await settle();
     press();
     expect(native.startDragging).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('installing an update', () => {
+  afterEach(() => {
+    vi.mocked(invoke).mockImplementation(async () => undefined);
+    delete window.__TAURI_INTERNALS__;
+    delete window.__MORROW_INFO__;
+  });
+
+  const install = async (answer: { ok: true } | { ok: false; error: string }) => {
+    const bridge = bridgeOn('win32');
+    const steps: string[] = [];
+    bridge.onCommand(async (id) => {
+      await settle();
+      steps.push(id);
+    });
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      steps.push(command);
+      return answer;
+    });
+    return { result: await bridge.updates!.install(), steps };
+  };
+
+  it('saves what was written before the new version ends this one', async () => {
+    const { result, steps } = await install({ ok: true });
+    expect(result).toEqual({ ok: true });
+    expect(steps).toEqual(['update_download', 'app.prepareToClose', 'update_install']);
+  });
+
+  it('starts nothing when the download failed', async () => {
+    const { result, steps } = await install({ ok: false, error: 'The download failed (404).' });
+    expect(result).toEqual({ ok: false, error: 'The download failed (404).' });
+    expect(steps).toEqual(['update_download']);
   });
 });
 
