@@ -1054,13 +1054,14 @@ export function PageEditor({
 
   if (!editor) return <div className="editor-loading" aria-hidden="true" />;
 
-  // the find bar sits in the view's top corner, under the top bar and clear of the page's text
-  const findHost = finding ? (editor.view.dom.closest('.view') as HTMLElement | null) : null;
+  // the find bar sits in the view's top corner, under the top bar and clear of the page's text, and the count of
+  // picked words in the corner of the window. inside a page on a canvas they would move with that
+  const view = finding || selected ? editor.view.dom.closest<HTMLElement>('.view') : null;
   return (
     <div className="editor-host">
       {finding &&
-        findHost &&
-        createPortal(<FindBar editor={editor} seed={finding} onClose={() => setFinding(null)} />, findHost)}
+        view &&
+        createPortal(<FindBar editor={editor} seed={finding} onClose={() => setFinding(null)} />, view)}
       <EditorContent editor={editor} className="editor-surface" />
       {editable && (
         <>
@@ -1097,15 +1098,21 @@ export function PageEditor({
         />
       )}
       {cropping !== null && <CropDialog editor={editor} pos={cropping} onClose={() => setCropping(null)} />}
-      {selected && countsSelection && (
-        <div className="selection-count" role="status">
-          {tp('editor.selectedWords', selected.words, { count: selected.words.toLocaleString(getLocale()) })}
-          {' · '}
-          {tp('editor.selectedCharacters', selected.characters, {
-            count: selected.characters.toLocaleString(getLocale()),
-          })}
-        </div>
-      )}
+      {selected &&
+        countsSelection &&
+        view &&
+        createPortal(
+          <div className="selection-count" role="status">
+            {tp('editor.selectedWords', selected.words, {
+              count: selected.words.toLocaleString(getLocale()),
+            })}
+            {' · '}
+            {tp('editor.selectedCharacters', selected.characters, {
+              count: selected.characters.toLocaleString(getLocale()),
+            })}
+          </div>,
+          view,
+        )}
       {buttonSettings && editable && (
         <ButtonBlockSettings
           editor={editor}

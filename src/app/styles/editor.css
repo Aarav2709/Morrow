@@ -1534,3 +1534,7 @@ html.is-resizing-columns * {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+/* clear of a canvas's tools, which reach into the corner of a small window */
+.canvas-view ~ .selection-count {
+  bottom: calc(64px + var(--writing-bar, 0px));
+}

@@ -5,7 +5,6 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import type { Transaction } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { useEditorState } from '@tiptap/react';
-import { BubbleMenu } from '@tiptap/react/menus';
 import type { BubbleMenuProps } from '@tiptap/react/menus';
 import {
   ArrowDown,
@@ -71,7 +70,7 @@ import type { TextAlign } from './extensions';
 import { columnAt, moveColumn, removeAll } from './ColumnGrip';
 import { columnShares, setColumnShares } from './ColumnResize';
 import type { LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { writtenAlt } from '../../core/files';
 import { pageIdFromHref } from '../../core/links';
 import { COLORS } from '../../core/model';
@@ -88,6 +87,7 @@ import { attachSelection } from '../assistant/selection';
 import { pickFiles } from '../platform/files';
 import { foldSection } from './foldSection';
 import { replacePicture } from './Media';
+import { PageBar } from './PageBar';
 import { getPreferences, setPreferences, usePreferences } from '../platform/preferences';
 import { activeRoute, openPage } from '../router';
 import { moveBlock, selectedTextBlocks } from './BlockHandle';
@@ -517,7 +517,7 @@ export function FormattingMenu({
   const inTable = useEditorState({ editor, selector: ({ editor: e }) => e.isActive('table') });
 
   return (
-    <BubbleMenu editor={editor} pluginKey="formattingMenu" options={options} shouldShow={showFormatting}>
+    <PageBar editor={editor} pluginKey="formattingMenu" options={options} shouldShow={showFormatting}>
       <div
         className="toolbar popover"
         role="toolbar"
@@ -656,7 +656,7 @@ export function FormattingMenu({
           </>
         )}
       </div>
-    </BubbleMenu>
+    </PageBar>
   );
 }
 
@@ -737,7 +737,7 @@ export function LinkMenu({ editor }: { editor: Editor }) {
     () => ({ placement: 'bottom-start', offset: 6, flip: true, onHide: () => setEditing(false) }) as const,
   );
   return (
-    <BubbleMenu editor={editor} pluginKey="linkMenu" options={options} shouldShow={showLink}>
+    <PageBar editor={editor} pluginKey="linkMenu" options={options} shouldShow={showLink}>
       <div
         className="toolbar popover link-popover"
         onKeyDown={(event) => {
@@ -798,26 +798,27 @@ export function LinkMenu({ editor }: { editor: Editor }) {
           </>
         )}
       </div>
-    </BubbleMenu>
+    </PageBar>
   );
 }
 
+function tableAround(editor: Editor): DOMRect | null {
+  const table = findParentNode((node) => node.type.name === 'table')(editor.state.selection);
+  const dom = table ? (editor.view.nodeDOM(table.pos) as HTMLElement | null) : null;
+  return dom?.getBoundingClientRect() ?? null;
+}
+
 export function TableMenu({ editor }: { editor: Editor }) {
-  const reference = useCallback(() => {
-    const table = findParentNode((node) => node.type.name === 'table')(editor.state.selection);
-    const dom = table ? (editor.view.nodeDOM(table.pos) as HTMLElement | null) : null;
-    return dom ? { getBoundingClientRect: () => dom.getBoundingClientRect() } : null;
-  }, [editor]);
   const cells = useEditorState({
     editor,
     selector: ({ editor: e }) => ({ merge: e.can().mergeCells(), split: e.can().splitCell() }),
   });
   return (
-    <BubbleMenu
+    <PageBar
       editor={editor}
       pluginKey="tableMenu"
       options={TABLE_OPTIONS}
-      getReferencedVirtualElement={reference}
+      around={tableAround}
       shouldShow={showTable}
     >
       <div className="toolbar popover table-toolbar" role="toolbar" aria-label={t('slash.items.table.title')}>
@@ -901,7 +902,7 @@ export function TableMenu({ editor }: { editor: Editor }) {
           {t('editor.deleteTable')}
         </button>
       </div>
-    </BubbleMenu>
+    </PageBar>
   );
 }
 

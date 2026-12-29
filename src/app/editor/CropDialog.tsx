@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { croppedFrom, rememberCrop } from '../crops';
 import { t } from '../i18n';
 import { fileUrl, storeFiles } from '../platform/attachments';
@@ -207,7 +208,7 @@ export function CropDialog({ editor, pos, onClose }: { editor: Editor; pos: numb
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="dialog-backdrop crop-backdrop"
       onPointerDown={(event) => event.target === event.currentTarget && onClose()}
@@ -299,6 +300,7 @@ export function CropDialog({ editor, pos, onClose }: { editor: Editor; pos: numb
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
