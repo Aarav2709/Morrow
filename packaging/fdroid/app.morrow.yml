@@ -16,9 +16,9 @@ RepoType: git
 Repo: https://github.com/Aarav2709/Morrow.git
 
 Builds:
-  - versionName: 2.5.1
-    versionCode: 2005001
-    commit: e042e12a7bda99ceec99f19b37ba80f89f6aab38
+  - versionName: 2.6.0
+    versionCode: 2006000
+    commit: d4696d3767282a8b8d06c6be3ab50ab94363cf96
     timeout: 14400
     sudo:
       - apt-get update
@@ -49,5 +49,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: 'src-tauri/tauri.android.conf.json|"versionCode":\s*(\d+)|package.json|"version":\s*"([\d.]+)"'
-CurrentVersion: 2.5.1
-CurrentVersionCode: 2005001
+CurrentVersion: 2.6.0
+CurrentVersionCode: 2006000
