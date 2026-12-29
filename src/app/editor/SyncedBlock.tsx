@@ -10,6 +10,7 @@ import { t } from '../i18n';
 import { createPage, openToday } from '../operations';
 import { navigate, openPage } from '../router';
 import { blockText, getSession, getState, run } from '../workspace';
+import { useLastCommit } from './commits';
 import { createExtensions } from './extensions';
 import { OwnKeys } from './OwnKeys';
 import { useHasWritingBar, WritingBar } from './WritingBar';
@@ -35,6 +36,8 @@ export function SyncedBlock({
   const hasWritingBar = useHasWritingBar();
   const writing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // saves what is typed and not saved yet, null while there is nothing
+  const commit = useRef<(() => void) | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -70,7 +73,12 @@ export function SyncedBlock({
     editorProps: { attributes: { class: 'prose synced-block-body', 'aria-label': t('editor.synced.label') } },
     onUpdate: ({ editor: current }) => {
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => save((current.getJSON().content ?? []) as DocNode[]), SAVE_AFTER_MS);
+      commit.current = () => {
+        if (timer.current) clearTimeout(timer.current);
+        commit.current = null;
+        save((current.getJSON().content ?? []) as DocNode[]);
+      };
+      timer.current = setTimeout(commit.current, SAVE_AFTER_MS);
     },
   });
 
@@ -90,11 +98,11 @@ export function SyncedBlock({
     }
   };
 
-  // changes made to the block elsewhere show here, unless this is where it is being typed in
+  // changes made to the block elsewhere show here, unless this is where it is being typed in, or was until just now
   useEffect(() => {
     if (!editor) return;
     return getSession().subscribe(() => {
-      if (writing.current || editor.isDestroyed || editor.isFocused) return;
+      if (writing.current || commit.current || editor.isDestroyed || editor.isFocused) return;
       const slice = anchorSlice(getState().docs[sourceId] ?? { type: 'doc' }, anchorRef.current);
       if (!slice) return;
       if (JSON.stringify(slice.content ?? []) !== JSON.stringify(editor.getJSON().content ?? []))
@@ -102,12 +110,7 @@ export function SyncedBlock({
     });
   }, [editor, sourceId]);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  useLastCommit(() => commit.current?.());
 
   return (
     <div className="synced-block" title={t('editor.synced.hint')}>

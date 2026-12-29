@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core';
+import { useCallback, useEffect, useRef } from 'react';
 import { isMac } from '../platform/desktop';
 import { stepProperties } from '../workspace';
 
@@ -13,6 +14,24 @@ export function registerCommit(commit: () => void): () => void {
 
 export function commitEditors(): void {
   for (const commit of pending) commit();
+}
+
+// what is saved a moment after it is typed is also saved right as its page is left, or as morrow closes. gives back
+// what to call after that moment
+export function useLastCommit(commit: () => void): () => void {
+  const latest = useRef(commit);
+  useEffect(() => {
+    latest.current = commit;
+  });
+  const save = useCallback(() => latest.current(), []);
+  useEffect(() => {
+    const unregister = registerCommit(save);
+    return () => {
+      save();
+      unregister();
+    };
+  }, [save]);
+  return save;
 }
 
 export function setFocusedEditor(editor: Editor | null): void {

@@ -1,9 +1,10 @@
 // a base as the yaml in its file, written in directly. its views follow what is typed
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { readDefinition } from '../../../core/bases/definition';
 import { BaseError } from '../../../core/bases/expression';
 import { baseDoc, baseText } from '../../../core/bases/page';
 import type { PageId } from '../../../core/model';
+import { useLastCommit } from '../../editor/commits';
 import { t } from '../../i18n';
 import { run, useWorkspace } from '../../workspace';
 import { problemText } from './place';
@@ -36,11 +37,7 @@ export function BaseSource({ pageId, editable }: { pageId: PageId; editable: boo
     waiting.current = null;
     if (run({ type: 'page.setDoc', id: pageId, doc: baseDoc(written), now: Date.now() }).ok) setDraft(null);
   };
-  const latest = useRef(save);
-  useEffect(() => {
-    latest.current = save;
-  });
-  useEffect(() => () => latest.current(), []);
+  const saveLatest = useLastCommit(save);
 
   useLayoutEffect(() => {
     const element = area.current;
@@ -63,7 +60,7 @@ export function BaseSource({ pageId, editable }: { pageId: PageId; editable: boo
           if (waiting.current) clearTimeout(waiting.current.timer);
           waiting.current = {
             text: event.target.value,
-            timer: setTimeout(() => latest.current(), SAVE_DELAY_MS),
+            timer: setTimeout(saveLatest, SAVE_DELAY_MS),
           };
         }}
         onBlur={save}

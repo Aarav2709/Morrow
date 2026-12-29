@@ -5,6 +5,7 @@ import { docToMarkdown } from '../../core/markdown/serialize';
 import { displayTitle } from '../../core/model';
 import type { DocNode, FileMeta, PageId } from '../../core/model';
 import { resolveLinkTarget } from '../../core/search';
+import { useLastCommit } from '../editor/commits';
 import { getSession, getState, run } from '../workspace';
 import { t } from '../i18n';
 
@@ -25,7 +26,8 @@ export function SourceEditor({ pageId, doc, editable }: { pageId: PageId; doc: D
   );
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // what is typed and not saved yet
+  const waiting = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -46,8 +48,11 @@ export function SourceEditor({ pageId, doc, editable }: { pageId: PageId; doc: D
     element.style.height = `${Math.max(320, element.scrollHeight)}px`;
   }, [text]);
 
-  const save = (value: string) => {
-    if (!files) return;
+  const save = () => {
+    if (!files || !waiting.current) return;
+    clearTimeout(waiting.current.timer);
+    const value = waiting.current.text;
+    waiting.current = null;
     const byId = new Map(files.map((file) => [file.id, file]));
     const byName = new Map(files.map((file) => [file.name.toLowerCase(), file]));
     const parsed = markdownToDoc(value, {
@@ -67,12 +72,7 @@ export function SourceEditor({ pageId, doc, editable }: { pageId: PageId; doc: D
     run({ type: 'page.setDoc', id: pageId, doc: valid.value, now: Date.now() });
   };
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const saveLatest = useLastCommit(save);
 
   return (
     <div className="source-editor">
@@ -86,15 +86,10 @@ export function SourceEditor({ pageId, doc, editable }: { pageId: PageId; doc: D
         onChange={(event) => {
           const value = event.target.value;
           setText(value);
-          if (timer.current) clearTimeout(timer.current);
-          timer.current = setTimeout(() => save(value), SAVE_DELAY_MS);
+          if (waiting.current) clearTimeout(waiting.current.timer);
+          waiting.current = { text: value, timer: setTimeout(saveLatest, SAVE_DELAY_MS) };
         }}
-        onBlur={() => {
-          if (!timer.current) return;
-          clearTimeout(timer.current);
-          timer.current = null;
-          save(text);
-        }}
+        onBlur={save}
       />
       {error && (
         <p className="source-error" role="alert">
