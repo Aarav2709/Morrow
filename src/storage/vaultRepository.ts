@@ -1,6 +1,7 @@
 // stores the workspace as a folder of markdown files, one file per page with metadata in frontmatter
 import { baseDoc, baseFile } from '../core/bases/page';
 import { canvasDoc, canvasFromDoc, readCanvas, writeCanvas } from '../core/canvas';
+import { canBeFolder } from '../core/commands';
 import { decryptPage, encryptPage, isEncryptedText, newPageKey } from '../core/crypto';
 import { fileIdsInProperties, withFilesAt } from '../core/database';
 import type { PageKey } from '../core/crypto';
@@ -243,7 +244,11 @@ export class VaultRepository implements WorkspaceRepository {
     for (const [id, placement] of next) {
       const before = previous.get(id);
       if (placement.file !== null || !before?.file) continue;
-      ops.push({ op: 'remove', path: before.file });
+      const page = state.pages[id];
+      const expect = this.texts.get(id);
+      if (page?.kind !== 'folder' || !canBeFolder(state, page) || this.locked.has(id) || expect === undefined)
+        throw new Error(`Cannot safely turn ${before.file} into a folder.`);
+      ops.push({ op: 'remove', path: before.file, expect });
       previous.set(id, { ...before, file: null });
     }
 
@@ -1005,7 +1010,6 @@ export class VaultRepository implements WorkspaceRepository {
     const readable = new Set<PageId>();
     const texts = new Map<PageId, string>();
     const sources = new Map<PageId, PageSource | null>();
-    const becameFolders = new Set<PageId>();
     const pageOf = (id: PageId) => pages.get(id) ?? state.pages[id];
     // a page left with only its folder is one, a row of a database stays a row
     const asFolder = (page: PageMeta): PageMeta =>
@@ -1044,7 +1048,6 @@ export class VaultRepository implements WorkspaceRepository {
         }
         const hasChildren = childrenOf(state.pages, id, true).some((child) => !ids.includes(child.id));
         if (hasChildren && !change.dir) {
-          becameFolders.add(id);
           layout.set(id, { file: null, folder: this.layout.get(id)!.folder });
           docs[id] = emptyDoc();
           pages.set(id, asFolder({ ...state.pages[id]!, updatedAt: change.mtime || Date.now() }));
@@ -1080,7 +1083,6 @@ export class VaultRepository implements WorkspaceRepository {
       );
       docs[id] = emptyDoc();
       layout.set(id, { file: null, folder });
-      becameFolders.add(id);
       return id;
     };
 
@@ -1154,12 +1156,13 @@ export class VaultRepository implements WorkspaceRepository {
           const placement = layout.get(id);
           const page = pages.get(id);
           if (placement) this.layout.set(id, page ? { ...placement, wanted: desiredName(page) } : placement);
-          if (becameFolders.has(id)) this.folderOnly.add(id);
+          // Children can arrive before their parent's note in the same batch.
+          if (placement?.file === null) this.folderOnly.add(id);
           else this.folderOnly.delete(id);
           if (page?.kind === 'folder') this.folders.add(id);
           else this.folders.delete(id);
           if (texts.has(id)) this.texts.set(id, texts.get(id)!);
-          else if (becameFolders.has(id)) this.texts.delete(id);
+          else if (placement?.file === null) this.texts.delete(id);
           const source = sources.get(id);
           if (source) this.sources.set(id, source);
           if (unreadable.has(id)) this.locked.add(id);

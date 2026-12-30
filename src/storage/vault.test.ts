@@ -88,6 +88,36 @@ describe('folders', () => {
     expect(again.getState().pages['work']).toMatchObject({ kind: 'folder', title: 'Job', icon: '💼' });
   });
 
+  it.each(['page', 'database'] as const)(
+    'preserves a %s on the next unrelated trash operation',
+    async (kind) => {
+      const vault = new MemoryVault({ 'Archive/Old.md': 'Keep in trash\n' });
+      const session = await open(vault);
+      const note = kind === 'page' ? 'Four hours\n' : '---\nkind: database\n---\n';
+      vault.external({ 'Plan/Subject.md': 'Study\n', 'Plan.md': note });
+      const id = idOf(session, 'Plan');
+      await run(session, { type: 'page.trash', id: idOf(session, 'Archive'), now: 99 });
+      expect(vault.text('.trash/Archive/Old.md')).toBe('Keep in trash\n');
+      expect(vault.trashed).toEqual([]);
+      expect(vault.text('Plan.md')).toBe(note);
+      expect(vault.text('Plan/Subject.md')).toBe('Study\n');
+      const reopened = await open(vault);
+      expect(reopened.getState().pages[id]?.kind).toBe(kind);
+      expect(reopened.getState().pages[idOf(reopened, 'Subject')]?.parentId).toBe(id);
+    },
+  );
+
+  it('keeps an external edit that arrives while an empty page is becoming a folder', async () => {
+    const vault = new MemoryVault({ 'Plan.md': '' });
+    const session = await open(vault);
+    const id = idOf(session, 'Plan');
+    expect(session.execute({ type: 'page.setKind', id, kind: 'folder', now: 99 }).ok).toBe(true);
+    vault.files.set('Plan.md', 'Updated elsewhere\n');
+    expect(await session.flush()).toBe(false);
+    expect(vault.trashed).toEqual([]);
+    expect(vault.text('Plan.md')).toBe('Updated elsewhere\n');
+  });
+
   it('become a page once something is written on them, and an empty page a folder', async () => {
     const vault = new MemoryVault({ 'Recipes/Soup.md': 'Hot\n' });
     const session = await open(vault);

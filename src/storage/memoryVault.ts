@@ -124,6 +124,8 @@ export class MemoryVault implements VaultBridge {
         return { ok: true };
       }
       case 'remove':
+        if (op.expect !== undefined && this.files.has(op.path) && this.text(op.path) !== op.expect)
+          return { ok: false, code: 'error', message: 'changed on disk' };
         if (this.files.delete(op.path)) this.trashed.push(op.path);
         return { ok: true };
       case 'delete':
