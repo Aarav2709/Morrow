@@ -72,7 +72,7 @@ import { FindBar } from './FindBar';
 import { useHasWritingBar, WritingBar } from './WritingBar';
 import { setEditable } from './editable';
 import { createExtensions } from './extensions';
-import { setHostPage } from './hostPage';
+import { clearHostPage, setHostPage } from './hostPage';
 import { OwnKeys } from './OwnKeys';
 import type { LiveEmbed } from './PageLink';
 import { anchorSlice, isBlockAnchor } from '../../core/anchors';
@@ -834,6 +834,7 @@ export function PageEditor({
       commit();
       unregister();
       setFocusedEditor(null);
+      clearHostPage(instance);
       setEditor(null);
       setBlockMenu(null);
       setTextMenu(null);

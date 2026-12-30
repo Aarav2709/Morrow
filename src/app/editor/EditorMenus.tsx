@@ -57,6 +57,7 @@ import {
   Square,
   MessageSquareText,
   Strikethrough,
+  Table,
   Trash2,
   Type,
   Underline,
@@ -87,6 +88,7 @@ import { attachSelection } from '../assistant/selection';
 import { pickFiles } from '../platform/files';
 import { foldSection } from './foldSection';
 import { replacePicture } from './Media';
+import { insertTable } from './inserts';
 import { PageBar } from './PageBar';
 import { getPreferences, setPreferences, usePreferences } from '../platform/preferences';
 import { activeRoute, openPage } from '../router';
@@ -1948,10 +1950,23 @@ export function BlockMenu({
   pageTitle: string;
   onClose: () => void;
 }) {
+  const entries = blockMenuEntries(editor, request, pageTitle).all;
   return (
     <Menu
       anchor={request.rect}
-      entries={blockMenuEntries(editor, request, pageTitle).all}
+      entries={[
+        ...(editor.isEditable
+          ? [
+              {
+                label: t('editor.insertTable'),
+                icon: Table,
+                onSelect: () => insertTable(editor, request.pos),
+              },
+              { separator: true as const },
+            ]
+          : []),
+        ...entries,
+      ]}
       onClose={onClose}
       // beside the handle, or right at the pointer
       placement={request.rect.width === 0 ? 'bottom-start' : 'left-start'}

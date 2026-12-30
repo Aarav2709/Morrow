@@ -35,6 +35,7 @@ import {
   Maximize2,
   Network,
   PenLine,
+  Table,
   Table2,
   TableProperties,
   Keyboard,
@@ -92,6 +93,9 @@ import { getUi, openDialog, setUi, toast } from './ui';
 import { t } from './i18n';
 import { importMarkdown } from './importFiles';
 import { getState } from './workspace';
+import { focusedEditor } from './editor/commits';
+import { hostPage, pageEditor } from './editor/hostPage';
+import { insertTable } from './editor/inserts';
 import {
   createAcpSession,
   exportAcpSession,
@@ -245,6 +249,21 @@ export const ACTIONS: Action[] = [
     keywords: 'child nested',
     enabled: onLivePage,
     run: ({ pageId }) => pageId && createPage({ parentId: pageId }),
+  },
+  {
+    id: 'page.insertTable',
+    label: 'Insert table',
+    group: 'Page',
+    icon: Table,
+    keywords: 'insert add table grid rows columns markdown note',
+    enabled: ({ pageId }) =>
+      pageId !== null && !isEffectivelyTrashed(getState().pages, pageId) && pageEditor(pageId) !== null,
+    run: ({ pageId }) => {
+      const active = focusedEditor();
+      const editor =
+        pageId && active && hostPage(active) === pageId ? active : pageId ? pageEditor(pageId) : null;
+      if (editor) insertTable(editor);
+    },
   },
   {
     id: 'page.newDatabase',

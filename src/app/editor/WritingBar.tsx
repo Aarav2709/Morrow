@@ -14,6 +14,7 @@ import {
   Code,
   Code2,
   Ellipsis,
+  Image as ImageIcon,
   Info,
   Italic,
   KeyboardOff,
@@ -69,10 +70,11 @@ import {
 } from './EditorMenus';
 import { insertStored } from './Media';
 import { runSlashItem } from './SlashCommand';
+import { insertTable, insertTask } from './inserts';
 import { insertBlock } from './TextMenu';
 import type { TurnTarget } from './turnInto';
 
-type Panel = 'words' | 'colours' | 'link' | 'blocks';
+type Panel = 'words' | 'colours' | 'link' | 'insert' | 'blocks';
 
 // what the cursor's block can be made, named the way the list of blocks names them
 const TURNS: Array<[string, LucideIcon, TurnTarget]> = [
@@ -88,6 +90,17 @@ const INSERTS: Array<[string, LucideIcon]> = [
   ['divider', Minus],
   ['table', Table],
   ['math', Sigma],
+];
+// what the Insert panel offers straight away on a phone, named the way the slash menu names them
+const INSERT_OPTIONS: Array<[string, LucideIcon]> = [
+  ['task', ListChecks],
+  ['table', Table],
+  ['toggle', ChevronRight],
+  ['callout', Info],
+  ['divider', Minus],
+  ['math', Sigma],
+  ['image', ImageIcon],
+  ['code', Code2],
 ];
 const nameOf = (id: string) => t(`slash.items.${id}.title` as TranslationKey);
 
@@ -224,12 +237,46 @@ function Tools({
     const { from } = editor.state.selection;
     runSlashItem(editor, { from, to: from }, id, { createChild: () => null });
   };
+  const insertFromPanel = (id: string) => {
+    setPanel(null);
+    if (id === 'task') insertTask(editor);
+    else if (id === 'table') insertTable(editor);
+    else insert(id);
+  };
   const inPanel = panel === 'words' || panel === 'colours';
 
   return (
     <>
       {panel === 'link' && <LinkInput editor={editor} onDone={() => setPanel(null)} />}
       {panel === 'colours' && <ColorPanel editor={editor} onDone={() => setPanel('words')} />}
+      {panel === 'insert' && (
+        <div className="writing-panel">
+          <div className="writing-insert">
+            {INSERT_OPTIONS.map(([id, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                className="writing-insert-button"
+                onClick={() => insertFromPanel(id)}
+              >
+                <Icon aria-hidden="true" />
+                <span>{nameOf(id)}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="writing-insert-button is-wide"
+              onClick={() => {
+                setPanel(null);
+                insertBlock(editor);
+              }}
+            >
+              <Ellipsis aria-hidden="true" />
+              <span>{t('editor.allBlocks')}</span>
+            </button>
+          </div>
+        </div>
+      )}
       {panel === 'words' && (
         <div className="writing-panel">
           {/* a heading would take the line out of its list, and a table's cells have none */}
@@ -405,13 +452,10 @@ function Tools({
           }
         />
         <ToolButton
-          label={t('slash.menu.insertBlock')}
+          label={t('editor.insert')}
           icon={Plus}
-          onClick={() => {
-            // the list of blocks needs the room
-            setPanel(null);
-            insertBlock(editor);
-          }}
+          active={panel === 'insert'}
+          onClick={() => toggle('insert')}
         />
         {/* picked words are made a link, and one that is there is changed. anywhere else it is a link to a page */}
         <ToolButton
