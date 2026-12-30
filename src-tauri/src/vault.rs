@@ -87,7 +87,7 @@ fn single_allows(op: &VaultOp) -> bool {
         VaultOp::Rename { from, to, .. } => {
             (is_own(from) && is_own(to)) || (from == &name && !to.contains('/') && is_page(to))
         }
-        VaultOp::Remove { path } | VaultOp::Delete { path } | VaultOp::Rmdir { path } => {
+        VaultOp::Remove { path, .. } | VaultOp::Delete { path } | VaultOp::Rmdir { path } => {
             is_own(path)
         }
         VaultOp::Mkdir { .. } => true,
@@ -654,6 +654,7 @@ pub enum VaultOp {
     },
     Remove {
         path: String,
+        expect: Option<String>,
     },
     Mkdir {
         path: String,
@@ -726,12 +727,25 @@ fn apply_one(op: VaultOp) -> Result<Value> {
                 }
             }
         }
-        VaultOp::Remove { path } => {
+        VaultOp::Remove { path, expect } => {
             let absolute = resolve(&path)?;
             if !exists(&absolute) {
                 return Ok(json!({ "ok": true }));
             }
             check_real(&absolute)?;
+            if let Some(expected) = expect {
+                if !absolute.is_file()
+                    || absolute.is_symlink()
+                    || fs::read(&absolute).map_err(err)? != expected.as_bytes()
+                {
+                    return Ok(failed(
+                        "error",
+                        format!(
+                            "{path} changed on disk. Reload before converting it into a folder."
+                        ),
+                    ));
+                }
+            }
             // phones have no system trash, there the vault's own deleted folder keeps it
             #[cfg(desktop)]
             let trashed = trash::delete(&absolute).is_ok();
@@ -1586,6 +1600,7 @@ mod tests {
             single_allows(&rename("Other.md", "Read me.md")),
             single_allows(&VaultOp::Remove {
                 path: "Other.md".into(),
+                expect: None,
             }),
             single_allows(&VaultOp::Rmdir { path: "sub".into() }),
         ];

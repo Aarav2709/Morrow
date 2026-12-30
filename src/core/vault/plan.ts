@@ -9,7 +9,7 @@ export type VaultOp =
   // optional renames are skipped when the source is missing, used for folders that may not exist
   | { op: 'rename'; from: string; to: string; optional?: boolean }
   // moves the file to the system trash rather than deleting it
-  | { op: 'remove'; path: string }
+  | { op: 'remove'; path: string; expect?: string }
   // makes a folder that holds nothing yet, one that is there already stays as it is
   | { op: 'mkdir'; path: string }
   // removes a folder only when it is empty
