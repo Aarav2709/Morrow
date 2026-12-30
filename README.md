@@ -104,13 +104,12 @@ and Rust.
 
 ## How Morrow was made
 
-Morrow is built with the **help** of AI coding tools. I laid the foundation and did most of the frontend, while
-AI helped research features, wrote most of the backend, built larger features and handled most debugging. I
+Morrow is built with the **help** of AI coding tools. I laid the foundation, and most of the frontend is usually written by me. However, AI helped research features, wrote most of the backend, built larger features and handled most debugging. I
 decide what goes into Morrow and test every change myself.
 
 Big thanks to all the contributors, and reporters, your insights made this app how it is today.
 
-_**Also, a SUPER DUPER big thanks to Gleyce Cruz, for testing my app, the insane amount of bugs reported single handedly by her, and also for the fabulous suggestions and insights.**_
+> Also, a SUPER DUPER big thanks to Gleyce Cruz, for testing my app, the insane amount of bugs reported single handedly by her, and also for the fabulous suggestions and insights.
 
 ## Licence
 
