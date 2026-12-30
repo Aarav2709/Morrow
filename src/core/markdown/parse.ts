@@ -798,7 +798,7 @@ function inlineNodes(tokens: Token[], options: ParseOptions): DocNode[] {
         add(token.content);
         break;
       case 'softbreak':
-        // kept until callout titles are read, then becomes a space
+        // a single newline stays a line break in the editor, as it does in Obsidian and in the file
         out.push({ type: 'softBreak' });
         break;
       case 'hardbreak':
@@ -1011,7 +1011,7 @@ function sameMarks(a: DocMark[] = [], b: DocMark[] = []): boolean {
 
 // shapes the tree so the editor schema accepts it
 function normalize(input: DocNode): DocNode {
-  // callouts read their title from the raw first line, before line breaks turn into spaces
+  // callouts read their title from the raw first line, before line breaks are read as breaks
   const node = input.type === 'blockquote' ? toCallout(input) : input;
   const content = node.content?.flatMap((child) => liftMedia(normalize(child)));
   let next: DocNode = content ? { ...node, content } : { ...node };
@@ -1034,12 +1034,16 @@ function normalize(input: DocNode): DocNode {
   if (next.content?.some((child) => child.type === 'bulletList')) {
     next = { ...next, content: next.content.flatMap(splitTaskLists) };
   }
-  if (next.type === 'paragraph' || next.type === 'heading' || next.type === 'detailsSummary') {
+  if (next.type === 'heading' || next.type === 'detailsSummary') {
+    // a heading is one line in markdown, so a soft break there reads as a space
     const inline = mergeText(
       (next.content ?? []).map((child) =>
         child.type === 'softBreak' ? { type: 'text', text: ' ', ...marksOf(child) } : child,
       ),
     );
+    next = { ...next, content: inline.filter((child) => child.type !== 'text' || child.text) };
+  } else if (next.type === 'paragraph') {
+    const inline = mergeText(next.content ?? []);
     next = { ...next, content: inline.filter((child) => child.type !== 'text' || child.text) };
   }
   return next;

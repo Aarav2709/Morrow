@@ -47,7 +47,9 @@ function markdownOf(source: Editor, from: number, to: number): string {
   const slice = source.state.doc.slice(from, to);
   const content = slice.content.toJSON() as DocNode[] | null;
   // part of one paragraph comes as an inline run, the rest as whole blocks
-  const blocks = (content ?? []).every((node) => node.type === 'text' || node.type === 'hardBreak')
+  const blocks = (content ?? []).every(
+    (node) => node.type === 'text' || node.type === 'hardBreak' || node.type === 'softBreak',
+  )
     ? [{ type: 'paragraph', content: content ?? [] }]
     : (content ?? []);
   return docToMarkdown({ type: 'doc', content: blocks }).trim();

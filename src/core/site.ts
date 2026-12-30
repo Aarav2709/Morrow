@@ -337,6 +337,7 @@ function inline(nodes: DocNode[] = [], context: RenderContext): string {
         case 'text':
           return wrapMarks(escape(node.text ?? ''), node.marks);
         case 'hardBreak':
+        case 'softBreak':
           return '<br>';
         case 'inlineMath': {
           const latex = String(node.attrs?.latex ?? '');

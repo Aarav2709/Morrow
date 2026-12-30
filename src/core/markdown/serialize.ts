@@ -563,6 +563,12 @@ function inline(nodes: DocNode[], options: SerializeOptions, inTable = false): s
   };
 
   for (const node of nodes) {
+    if (node.type === 'softBreak') {
+      closeTo(0);
+      out += options.plain ? (inTable ? ' ' : '\n') : inTable ? '<br>' : '\n';
+      pendingSpace = '';
+      continue;
+    }
     if (node.type === 'hardBreak') {
       closeTo(0);
       out += options.plain ? (inTable ? ' ' : '\n') : pendingSpace + (inTable ? '<br>' : '\\\n');

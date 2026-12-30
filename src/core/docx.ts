@@ -103,7 +103,7 @@ export function docToDocx(doc: DocNode, options: DocxOptions): Record<string, Ui
             ? `<w:hyperlink r:id="${relationOfLink(href)}">${run}</w:hyperlink>`
             : run;
         }
-        if (node.type === 'hardBreak') return '<w:r><w:br/></w:r>';
+        if (node.type === 'hardBreak' || node.type === 'softBreak') return '<w:r><w:br/></w:r>';
         if (node.type === 'pageLink') {
           const id = typeof node.attrs?.id === 'string' ? node.attrs.id : null;
           return textRun(

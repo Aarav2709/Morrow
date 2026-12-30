@@ -602,6 +602,7 @@ export const KNOWN_NODE_TYPES = new Set([
   'codeBlock',
   'horizontalRule',
   'hardBreak',
+  'softBreak',
   'table',
   'tableRow',
   'tableHeader',

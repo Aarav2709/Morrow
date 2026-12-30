@@ -171,7 +171,7 @@ export function turnWrapped(editor: Editor, pos: number, target: TurnTarget): bo
     const text = blocks
       .map((block) =>
         block.textBetween(0, block.content.size, '\n', (leaf) =>
-          leaf.type.name === 'hardBreak' ? '\n' : '',
+          leaf.type.name === 'hardBreak' || leaf.type.name === 'softBreak' ? '\n' : '',
         ),
       )
       .join('\n');

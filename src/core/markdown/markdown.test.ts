@@ -91,6 +91,17 @@ describe('markdown import', () => {
     ]);
   });
 
+  it('keeps a single newline as a line break and writes it back as one newline', () => {
+    const doc = markdownToDoc('Line one\nLine two\n\nNext paragraph\n');
+    expect(doc.content![0]!.content!.map((node) => node.type)).toEqual(['text', 'softBreak', 'text']);
+    expect(docToMarkdown(doc)).toBe('Line one\nLine two\n\nNext paragraph\n');
+    expect(docToMarkdown(doc, { plain: true })).toBe('Line one\nLine two\n\nNext paragraph\n');
+  });
+
+  it('keeps a newline in a list item instead of joining its lines', () => {
+    expect(docToMarkdown(markdownToDoc('- one\n  two\n'))).toBe('- one\n  two\n');
+  });
+
   it('keeps inline formatting', () => {
     const marks = doc.content![1]!.content!.flatMap((node) => (node.marks ?? []).map((mark) => mark.type));
     expect(marks).toEqual(expect.arrayContaining(['bold', 'italic', 'code', 'link']));
