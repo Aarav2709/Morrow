@@ -52,6 +52,7 @@ describe('the menu of words', () => {
     const without = menuOf(target);
     expect(without).toContain('Paste');
     expect(without).toContain('Insert a block');
+    expect(without).toContain('Insert table');
     expect(without).not.toContain('Cut');
     expect(without).not.toContain('Format');
     target.commands.setTextSelection({ from: 1, to: 5 });

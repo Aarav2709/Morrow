@@ -94,6 +94,7 @@ const linkChild = (
 
 import { pluginBlocks } from '../plugins/registry';
 import { SAMPLE_BASE } from './bases';
+import { insertTable } from './inserts';
 
 const SAMPLE_DIAGRAM = `flowchart LR
   Idea --> Draft --> Review
@@ -313,7 +314,10 @@ export const BLOCK_ITEMS: BlockItem[] = [
     description: 'Rows and columns',
     icon: Table,
     keywords: 'grid spreadsheet',
-    run: (e, r) => chain(e, r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+    run: (e, r) => {
+      chain(e, r).run();
+      insertTable(e);
+    },
   },
   {
     id: 'math',

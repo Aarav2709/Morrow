@@ -35,6 +35,7 @@ import {
   Maximize2,
   Network,
   PenLine,
+  Table,
   Table2,
   TableProperties,
   Keyboard,
@@ -52,6 +53,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import type { Editor } from '@tiptap/core';
 import type { PageId } from '../core/model';
 import { isEffectivelyTrashed } from '../core/tree';
 import {
@@ -92,6 +94,9 @@ import { getUi, openDialog, setUi, toast } from './ui';
 import { t } from './i18n';
 import { importMarkdown } from './importFiles';
 import { getState } from './workspace';
+import { focusedEditor } from './editor/commits';
+import { hostPage, pageEditor } from './editor/hostPage';
+import { insertTable } from './editor/inserts';
 import {
   createAcpSession,
   exportAcpSession,
@@ -131,6 +136,15 @@ const hasSplit = () => {
 
 const onLivePage = ({ pageId }: ActionContext) =>
   pageId !== null && !isEffectivelyTrashed(getState().pages, pageId);
+
+// the editor an insert table command changes, only while its page can be edited
+const editableEditor = (pageId: PageId | null): Editor | null => {
+  if (pageId === null) return null;
+  const active = focusedEditor();
+  if (active && hostPage(active) === pageId && active.isEditable) return active;
+  const editor = pageEditor(pageId);
+  return editor?.isEditable ? editor : null;
+};
 
 export const ACTIONS: Action[] = [
   {
@@ -245,6 +259,19 @@ export const ACTIONS: Action[] = [
     keywords: 'child nested',
     enabled: onLivePage,
     run: ({ pageId }) => pageId && createPage({ parentId: pageId }),
+  },
+  {
+    id: 'page.insertTable',
+    label: 'Insert table',
+    group: 'Page',
+    icon: Table,
+    keywords: 'insert add table grid rows columns markdown note',
+    enabled: ({ pageId }) =>
+      pageId !== null && !isEffectivelyTrashed(getState().pages, pageId) && editableEditor(pageId) !== null,
+    run: ({ pageId }) => {
+      const editor = editableEditor(pageId);
+      if (editor) insertTable(editor);
+    },
   },
   {
     id: 'page.newDatabase',

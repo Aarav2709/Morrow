@@ -61,6 +61,7 @@ import {
   wasRightClicked,
 } from './EditorMenus';
 import { forgetSpelling, misspelledAt, ownSpelling } from './Spelling';
+import { insertTable } from './inserts';
 
 export interface TextMenuRequest {
   rect: DOMRect;
@@ -416,6 +417,15 @@ export function textMenuEntries(
             icon: Plus,
             shortcut: '/',
             onSelect: () => insertBlock(editor),
+          },
+        ]
+      : []),
+    ...(isEditable && !inCode
+      ? [
+          {
+            label: t('editor.insertTable'),
+            icon: Table,
+            onSelect: () => insertTable(editor),
           },
         ]
       : []),
