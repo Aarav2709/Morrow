@@ -2039,6 +2039,21 @@ describe('resizing columns', () => {
   });
 });
 
+describe('a single newline in a markdown file', () => {
+  it('shows as a line break and goes back as one newline', async () => {
+    const { markdownToDoc } = await import('../../core/markdown/parse');
+    const { docToMarkdown } = await import('../../core/markdown/serialize');
+    const target = make(markdownToDoc('one\ntwo\n'));
+    expect(json(target).content?.[0]?.content?.map((node) => node.type)).toEqual([
+      'text',
+      'softBreak',
+      'text',
+    ]);
+    expect(target.getHTML()).toContain('<br data-soft-break');
+    expect(docToMarkdown(json(target))).toBe('one\ntwo\n');
+  });
+});
+
 describe('a button block', () => {
   it('puts the blocks of its insert steps in the order of the steps', async () => {
     const { blockInserter } = await import('./ButtonBlock');

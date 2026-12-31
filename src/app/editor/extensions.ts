@@ -1,4 +1,4 @@
-import { Extension, InputRule, wrappingInputRule } from '@tiptap/core';
+import { Extension, InputRule, Node, wrappingInputRule } from '@tiptap/core';
 import type { AnyExtension } from '@tiptap/core';
 import { Blockquote } from '@tiptap/extension-blockquote';
 import { Code } from '@tiptap/extension-code';
@@ -50,6 +50,26 @@ export interface ExtensionOptions extends PageLinkOptions {
   // what an empty editor says, when it is not a page
   placeholder?: () => string;
 }
+
+// a single newline in markdown, written without a backslash or two trailing spaces. it shows as a line break
+// like a hard break but goes back to the file as one newline, so opening and editing a note in Morrow does
+// not turn the line breaks someone wrote in another editor into "\\" marks or join their lines
+const SoftBreak = Node.create({
+  name: 'softBreak',
+  inline: true,
+  group: 'inline',
+  selectable: false,
+  atom: true,
+  parseHTML() {
+    return [{ tag: 'br[data-soft-break]' }];
+  },
+  renderHTML() {
+    return ['br', { 'data-soft-break': '' }];
+  },
+  renderText() {
+    return '\n';
+  },
+});
 
 // obsidian block ids live on paragraphs and are written back as " ^id". pressing enter at the end of one
 // never hands its id to the new paragraph
@@ -321,6 +341,7 @@ export function createExtensions(options: ExtensionOptions): AnyExtension[] {
     RepeatingTasks,
     EmbedTitle,
     CodePreview,
+    SoftBreak,
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: {

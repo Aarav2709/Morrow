@@ -91,6 +91,17 @@ describe('markdown import', () => {
     ]);
   });
 
+  it('keeps a single newline as a line break and writes it back as one newline', () => {
+    const doc = markdownToDoc('Line one\nLine two\n\nNext paragraph\n');
+    expect(doc.content![0]!.content!.map((node) => node.type)).toEqual(['text', 'softBreak', 'text']);
+    expect(docToMarkdown(doc)).toBe('Line one\nLine two\n\nNext paragraph\n');
+    expect(docToMarkdown(doc, { plain: true })).toBe('Line one\nLine two\n\nNext paragraph\n');
+  });
+
+  it('keeps a newline in a list item instead of joining its lines', () => {
+    expect(docToMarkdown(markdownToDoc('- one\n  two\n'))).toBe('- one\n  two\n');
+  });
+
   it('keeps inline formatting', () => {
     const marks = doc.content![1]!.content!.flatMap((node) => (node.marks ?? []).map((mark) => mark.type));
     expect(marks).toEqual(expect.arrayContaining(['bold', 'italic', 'code', 'link']));
@@ -984,6 +995,18 @@ describe('table column widths', () => {
     const out = markdownToDoc('<!-- merged-cells: 0 1 1 5 -->\n| a | b |\n| --- | --- |\n| c | d |');
     expect(out.content![0]!.content![0]!.content).toHaveLength(2);
     expect(JSON.stringify(out)).not.toContain('colspan');
+  });
+});
+
+describe('single line breaks', () => {
+  it('keeps emphasis that runs across one open in the file', () => {
+    const source = '**bold across\nlines** and a [link](https://example.com)\nnext';
+    expect(docToMarkdown(markdownToDoc(source))).toBe(`${source}\n`);
+  });
+
+  it('closes emphasis before a line break that it does not cross', () => {
+    const source = '**bold**\nplain and [link](https://example.com)\nnext';
+    expect(docToMarkdown(markdownToDoc(source))).toBe(`${source}\n`);
   });
 });
 

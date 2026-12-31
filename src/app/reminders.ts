@@ -208,7 +208,7 @@ export function reminderText(doc: DocNode | undefined, date: string): string | n
     if (at >= 0) {
       const before = children
         .slice(0, at)
-        .map((child) => (child.type === 'hardBreak' ? '\n' : inlineText(child)))
+        .map((child) => (child.type === 'hardBreak' || child.type === 'softBreak' ? '\n' : inlineText(child)))
         .join('')
         .split('\n')
         .pop()!
