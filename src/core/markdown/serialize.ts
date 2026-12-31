@@ -562,10 +562,24 @@ function inline(nodes: DocNode[], options: SerializeOptions, inTable = false): s
     out += text;
   };
 
-  for (const node of nodes) {
+  for (const [index, node] of nodes.entries()) {
     if (node.type === 'softBreak') {
-      closeTo(0);
-      out += options.plain ? (inTable ? ' ' : '\n') : inTable ? '<br>' : '\n';
+      if (options.plain || inTable) {
+        closeTo(0);
+        out += options.plain ? (inTable ? ' ' : '\n') : '<br>';
+        pendingSpace = '';
+        continue;
+      }
+      // marks that run on past the line break stay open, so bold across lines is written as it was
+      const next = nodes[index + 1];
+      const nextMarks =
+        next?.type === 'text'
+          ? sortMarks(next.marks ?? []).filter((mark) => mark.type !== 'code')
+          : (next?.marks ?? []).filter((mark) => mark.type === 'comment');
+      let keep = 0;
+      while (keep < open.length && keep < nextMarks.length && sameMark(open[keep]!, nextMarks[keep]!)) keep++;
+      closeTo(keep);
+      out += '\n';
       pendingSpace = '';
       continue;
     }

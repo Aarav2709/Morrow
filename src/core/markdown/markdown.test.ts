@@ -998,6 +998,18 @@ describe('table column widths', () => {
   });
 });
 
+describe('single line breaks', () => {
+  it('keeps emphasis that runs across one open in the file', () => {
+    const source = '**bold across\nlines** and a [link](https://example.com)\nnext';
+    expect(docToMarkdown(markdownToDoc(source))).toBe(`${source}\n`);
+  });
+
+  it('closes emphasis before a line break that it does not cross', () => {
+    const source = '**bold**\nplain and [link](https://example.com)\nnext';
+    expect(docToMarkdown(markdownToDoc(source))).toBe(`${source}\n`);
+  });
+});
+
 describe('tabs', () => {
   it('keeps tabs, their titles and what is in them through a save and load', () => {
     const doc: DocNode = {
