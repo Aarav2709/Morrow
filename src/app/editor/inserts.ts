@@ -24,6 +24,20 @@ function placeBlock(editor: Editor, block: PmNode, blockPos: number | undefined,
   const node = doc.nodeAt(start);
   if (!node) return null;
   const $at = doc.resolve(start);
+  // a markdown table cell only holds words, so a block started in one goes after the whole table
+  for (let depth = $at.depth; depth > 0; depth--) {
+    if ($at.node(depth).type.name !== 'table') continue;
+    const at = $at.after(depth);
+    const parent = $at.node(depth - 1);
+    const index = $at.index(depth - 1) + 1;
+    if (!parent.canReplaceWith(index, index, block.type)) return null;
+    const tr = state.tr.insert(at, block);
+    const selection = TextSelection.near(tr.doc.resolve(Math.min(at + cursor, tr.doc.content.size)), 1);
+    tr.setSelection(selection).scrollIntoView();
+    view.dispatch(tr);
+    view.focus();
+    return at;
+  }
   const parent = $at.parent;
   const index = $at.index();
   let tr = state.tr;

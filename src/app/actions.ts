@@ -53,6 +53,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import type { Editor } from '@tiptap/core';
 import type { PageId } from '../core/model';
 import { isEffectivelyTrashed } from '../core/tree';
 import {
@@ -135,6 +136,15 @@ const hasSplit = () => {
 
 const onLivePage = ({ pageId }: ActionContext) =>
   pageId !== null && !isEffectivelyTrashed(getState().pages, pageId);
+
+// the editor an insert table command changes, only while its page can be edited
+const editableEditor = (pageId: PageId | null): Editor | null => {
+  if (pageId === null) return null;
+  const active = focusedEditor();
+  if (active && hostPage(active) === pageId && active.isEditable) return active;
+  const editor = pageEditor(pageId);
+  return editor?.isEditable ? editor : null;
+};
 
 export const ACTIONS: Action[] = [
   {
@@ -257,11 +267,9 @@ export const ACTIONS: Action[] = [
     icon: Table,
     keywords: 'insert add table grid rows columns markdown note',
     enabled: ({ pageId }) =>
-      pageId !== null && !isEffectivelyTrashed(getState().pages, pageId) && pageEditor(pageId) !== null,
+      pageId !== null && !isEffectivelyTrashed(getState().pages, pageId) && editableEditor(pageId) !== null,
     run: ({ pageId }) => {
-      const active = focusedEditor();
-      const editor =
-        pageId && active && hostPage(active) === pageId ? active : pageId ? pageEditor(pageId) : null;
+      const editor = editableEditor(pageId);
       if (editor) insertTable(editor);
     },
   },

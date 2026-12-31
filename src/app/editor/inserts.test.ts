@@ -116,3 +116,27 @@ describe('a new table', () => {
     expect(target.state.selection.$from.parent.textContent).toBe('');
   });
 });
+
+describe('blocks started inside a table', () => {
+  it('put a new table after the table instead of inside a cell', () => {
+    const target = make({ type: 'doc', content: [{ type: 'paragraph' }] });
+    target.commands.setTextSelection(1);
+    insertTable(target);
+    // the caret is now in the first header cell of the table
+    expect(insertTable(target)).toBeGreaterThan(0);
+    const doc = json(target);
+    expect(doc.content!.map((node) => node.type)).toEqual(['table', 'table']);
+    expect(doc.content![0]!.content![0]!.content![0]!.content!.map((node) => node.type)).toEqual(['paragraph']);
+    expect(target.state.selection.$from.node(-1).type.name).toBe('tableHeader');
+  });
+
+  it('put a new checklist after the table instead of inside a cell', () => {
+    const target = make({ type: 'doc', content: [{ type: 'paragraph' }] });
+    target.commands.setTextSelection(1);
+    insertTable(target);
+    expect(insertTask(target)).toBeGreaterThan(0);
+    const doc = json(target);
+    expect(doc.content!.map((node) => node.type)).toEqual(['table', 'taskList']);
+    expect(doc.content![0]!.content![0]!.content![0]!.content!.map((node) => node.type)).toEqual(['paragraph']);
+  });
+});
